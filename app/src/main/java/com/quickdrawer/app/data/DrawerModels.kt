@@ -77,7 +77,8 @@ data class DrawerConfig(
     val folderLabelLines: Int = 1,
     val folderShowNames: Boolean = true,
     val folderColumns: Int = 0,              // 0 = auto (up to 4)
-    val marginBottom: Int = -1               // -1 = same as marginV (top)
+    val marginBottom: Int = -1,              // -1 = same as marginV (top)
+    val keepAlive: Boolean = true            // foreground service keeps the drawer loaded
 )
 
 @Serializable

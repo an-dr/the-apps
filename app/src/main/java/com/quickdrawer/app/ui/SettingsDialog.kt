@@ -119,7 +119,7 @@ fun SettingsDialog(
                     containerColor = Color.Transparent,
                     contentColor = Accent
                 ) {
-                    listOf("Layout", "Icons", "Folders", "Look", "Motion", "Backup").forEachIndexed { i, name ->
+                    listOf("Layout", "Icons", "Folders", "Look", "Motion", "System").forEachIndexed { i, name ->
                         Tab(
                             selected = tab == i,
                             onClick = { tab = i },
@@ -498,6 +498,11 @@ fun SettingsDialog(
 
                         }
                         else -> {
+                            SectionTitle("Speed")
+                            ToggleRow("Keep loaded in memory", "Opens instantly. Shows a quiet notification you can hide in its notification settings.", config.keepAlive) {
+                                onConfigChange(config.copy(keepAlive = it))
+                            }
+                            Spacer(Modifier.height(14.dp))
                             SectionTitle("Backup")
                             Text("Everything: settings, groups, icons, folders and app order. Apps are matched by package name, so a backup also works on another phone.", fontSize = 12.sp)
                             Spacer(Modifier.height(12.dp))

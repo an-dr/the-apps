@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
         val store = CategoryStore(applicationContext)
         applyColors(store.load())
+        KeepAliveService.sync(this)
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -71,9 +72,11 @@ class MainActivity : ComponentActivity() {
                     isLoading = isLoading,
                     config = config,
                     onConfigChange = { updated ->
+                        val keepChanged = updated.keepAlive != config.keepAlive
                         config = updated
                         applyColors(updated)
                         store.save(updated)
+                        if (keepChanged) KeepAliveService.sync(this@MainActivity)
                     },
                     onLaunchApp = { entry, bounds ->
                         launchApp(entry, if (config.inAppAnimations) bounds else null)
