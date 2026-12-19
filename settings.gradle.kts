@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "QuickDrawer"
+rootProject.name = "TheApps"
 include(":app")

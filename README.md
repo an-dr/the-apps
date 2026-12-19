@@ -1,4 +1,4 @@
-# QuickDrawer
+# The Apps
 
 A lightweight, Smart Launcher-style popup app drawer for Android—without replacing your launcher.
 
@@ -13,8 +13,8 @@ A lightweight, Smart Launcher-style popup app drawer for Android—without repla
 
 ### Option A: Zero local setup (GitHub Actions)
 1. Push this folder to a new GitHub repository (private or public).
-2. Open the **Actions** tab → wait ~2 minutes for **Build QuickDrawer APK** to finish.
-3. Download **QuickDrawer-debug-apk** from the workflow Artifacts, unzip, and install `app-debug.apk` on your phone.
+2. Open the **Actions** tab → wait ~2 minutes for **Build The Apps APK** to finish.
+3. Download **TheApps-debug-apk** from the workflow Artifacts, unzip, and install `app-debug.apk` on your phone.
 
 ### Option B: Build locally
 - Open this folder in **Android Studio** and click **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
