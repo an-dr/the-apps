@@ -66,6 +66,14 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.foundation.shape.CircleShape
 import com.quickdrawer.app.data.DrawerStyle
 import com.quickdrawer.app.data.SearchMode
 import androidx.compose.animation.EnterExitState
@@ -165,6 +173,12 @@ fun DrawerScreen(
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
     var appMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var appToRename by remember { mutableStateOf<AppEntry?>(null) }
+    // Multi-select (Nothing OS style)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var selectMode by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var showMovePicker by remember { mutableStateOf(false) }
+    val exitSelect = { selectMode = false; selected = emptySet() }
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToManage by remember { mutableStateOf<CategoryDef?>(null) }
 
@@ -210,6 +224,50 @@ fun DrawerScreen(
             appOverrides = config.appOverrides + (app.packageName to groupId),
             folders = foldersWithout(setOf(app.key()))
         ))
+    }
+
+    fun selectedApps(): List<AppEntry> = apps.filter { it.key() in selected }
+
+    fun moveSelectionTo(groupId: String) {
+        val sel = selectedApps()
+        onConfigChange(config.copy(
+            appOverrides = config.appOverrides + sel.associate { it.packageName to groupId },
+            folders = foldersWithout(sel.map { it.key() }.toSet())
+        ))
+        selectMode = false; selected = emptySet()
+    }
+
+    /** Selected apps dropped on [target]: join its folder, or make a new folder with it. */
+    fun mergeSelection(target: GridItem, groupId: String) {
+        val sel = selectedApps().filter { it.key() != target.key }
+        val keys = sel.map { it.key() }
+        val base = foldersWithout(keys.toSet())
+        val overrides = config.appOverrides + sel.associate { it.packageName to groupId }
+        when (target) {
+            is FolderItem -> onConfigChange(config.copy(
+                appOverrides = overrides,
+                folders = base.map { if (it.id == target.folder.id) it.copy(apps = (it.apps + keys).distinct()) else it }
+            ))
+            is AppItem -> {
+                val f = FolderDef(UUID.randomUUID().toString().take(8), "Folder", groupId, listOf(target.key) + keys)
+                onConfigChange(config.copy(
+                    appOverrides = overrides + (target.app.packageName to groupId),
+                    folders = foldersWithout(setOf(target.key), base) + f
+                ))
+            }
+        }
+        selectMode = false; selected = emptySet()
+    }
+
+    fun folderFromSelection(groupId: String) {
+        val keys = selectedApps().map { it.key() }
+        if (keys.size < 2) return
+        val f = FolderDef(UUID.randomUUID().toString().take(8), "Folder", groupId, keys)
+        onConfigChange(config.copy(
+            appOverrides = config.appOverrides + selectedApps().associate { it.packageName to groupId },
+            folders = foldersWithout(keys.toSet()) + f
+        ))
+        selectMode = false; selected = emptySet()
     }
 
     fun moveFolderTo(f: FolderItem, groupId: String) {
@@ -645,22 +703,55 @@ fun DrawerScreen(
                                 columns = if (LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
                                     config.columnsLandscape else config.columnsPortrait,
                                 hiddenKey = openFolderId?.let { "folder:$it" },
+                                selectMode = selectMode,
+                                selected = selected,
+                                onToggleSelect = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key },
                                 onLaunch = onLaunchApp,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
                                 onMenuDismiss = { appForMenu = null },
                                 onMenu = { it, r -> when (it) { is AppItem -> { appMenuAnchor = r; appForMenu = it.app }; is FolderItem -> { folderOrigin = r; openFolderId = it.folder.id } } },
-                                onMerge = { dragged, target -> merge(dragged, target, catId) },
+                                onMerge = { dragged, target ->
+                                    if (selectMode && dragged.key in selected) mergeSelection(target, catId)
+                                    else merge(dragged, target, catId)
+                                },
                                 onReorder = { keys ->
                                     onConfigChange(config.copy(appOrder = config.appOrder + (catId to keys)))
                                 },
                                 onDropOnTab = { item, tabId ->
                                     when (item) {
-                                        is AppItem -> moveAppTo(item.app, tabId)
+                                        is AppItem -> if (selectMode && item.key in selected) moveSelectionTo(tabId) else moveAppTo(item.app, tabId)
                                         is FolderItem -> moveFolderTo(item, tabId)
                                     }
                                 }
                             )
                         }
+                        }
+                        AnimatedVisibility(
+                            visible = selectMode,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            SelectionBar(
+                                count = selected.size,
+                                onMove = { showMovePicker = true },
+                                onFolder = { folderFromSelection(selectedCategoryId) },
+                                onHide = {
+                                    onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + selectedApps().map { it.packageName }))
+                                    exitSelect()
+                                },
+                                onUninstall = {
+                                    selectedApps().map { it.packageName }.distinct().forEach { pkg ->
+                                        runCatching {
+                                            context.startActivity(
+                                                android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.fromParts("package", pkg, null))
+                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }
+                                    exitSelect()
+                                },
+                                onDone = exitSelect
+                            )
                         }
                     }
                 }
@@ -683,18 +774,50 @@ fun DrawerScreen(
                 .offset { IntOffset((drag.pointer.x - half).roundToInt(), (drag.pointer.y - half).roundToInt()) }
                 .graphicsLayer { alpha = 0.92f; shadowElevation = 12f }
             when (dragged) {
-                is AppItem -> Image(
-                    bitmap = iconFor(dragged.app),
-                    contentDescription = null,
-                    colorFilter = iconFilter,
-                    modifier = overlay.size((config.iconSize + 10).dp).clip(appIconShape)
-                )
+                is AppItem -> Box(overlay) {
+                    val count = if (selectMode && dragged.key in selected) selected.size else 1
+                    if (count > 1) Image(
+                        bitmap = iconFor(dragged.app), contentDescription = null, colorFilter = iconFilter,
+                        modifier = Modifier.offset(6.dp, 6.dp).size((config.iconSize + 10).dp).graphicsLayer { alpha = 0.5f }.clip(appIconShape)
+                    )
+                    Image(
+                        bitmap = iconFor(dragged.app),
+                        contentDescription = null,
+                        colorFilter = iconFilter,
+                        modifier = Modifier.size((config.iconSize + 10).dp).clip(appIconShape)
+                    )
+                    if (count > 1) Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(Accent)
+                    ) { Text("$count", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
                 is FolderItem -> FolderIcon(dragged.apps, (config.iconSize + 10).dp, iconFor, iconFilter, folderLook, overlay)
             }
         }
     }
 
     BackHandler(onBack = animatedDismiss)
+    BackHandler(enabled = selectMode, onBack = exitSelect)
+
+    if (showMovePicker) {
+        AlertDialog(
+            onDismissRequest = { showMovePicker = false },
+            containerColor = DialogBg,
+            titleContentColor = TextPrimary,
+            title = { Text("Move ${selected.size} apps to") },
+            text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    config.categories.forEach { cat ->
+                        MenuRow(iconForKey(cat.iconKey), cat.name.ifBlank { "(unnamed)" }) {
+                            showMovePicker = false
+                            moveSelectionTo(cat.id)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMovePicker = false }) { Text("Cancel", color = Accent) } }
+        )
+    }
 
     if (showSettings) {
         SettingsDialog(
@@ -722,6 +845,7 @@ fun DrawerScreen(
             onMoveTo = { moveAppTo(app, it) },
             onEdit = { appToRename = app },
             onHide = { onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + app.packageName)) },
+            onSelect = { selectMode = true; selected = setOf(app.key()) },
             onDismiss = { appForMenu = null }
         )
     }
@@ -930,5 +1054,33 @@ private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
         Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(text, color = TextPrimary)
+    }
+}
+
+@Composable
+private fun SelectionBar(
+    count: Int,
+    onMove: () -> Unit,
+    onFolder: () -> Unit,
+    onHide: () -> Unit,
+    onUninstall: () -> Unit,
+    onDone: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(SearchBg)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        IconButton(onClick = onDone) { Icon(Icons.Rounded.Close, "Done", tint = TextSecondary) }
+        Text("$count selected", color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        val enabled = count > 0
+        IconButton(onClick = onMove, enabled = enabled) { Icon(Icons.Rounded.DriveFileMove, "Move to group", tint = if (enabled) TextPrimary else TextSecondary) }
+        IconButton(onClick = onFolder, enabled = count >= 2) { Icon(Icons.Rounded.CreateNewFolder, "Make folder", tint = if (count >= 2) TextPrimary else TextSecondary) }
+        IconButton(onClick = onHide, enabled = enabled) { Icon(Icons.Rounded.VisibilityOff, "Hide", tint = if (enabled) TextPrimary else TextSecondary) }
+        IconButton(onClick = onUninstall, enabled = enabled) { Icon(Icons.Rounded.Delete, "Uninstall", tint = if (enabled) TextPrimary else TextSecondary) }
     }
 }

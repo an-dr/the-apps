@@ -60,6 +60,8 @@ import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.FolderBg
 import com.quickdrawer.app.data.FolderStyle
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.delay
@@ -208,6 +210,9 @@ fun AppGrid(
     iconShape: Shape,
     folderLook: FolderLook,
     hiddenKey: String? = null,
+    selectMode: Boolean = false,
+    selected: Set<String> = emptySet(),
+    onToggleSelect: (AppItem) -> Unit = {},
     iconSize: Dp = 46.dp,
     labelSize: Int = 11,
     labelLines: Int = 1,
@@ -230,6 +235,7 @@ fun AppGrid(
     val currentOnDrop by rememberUpdatedState(onDropOnTab)
     val currentOnMenu by rememberUpdatedState(onMenu)
     val currentOnMenuDismiss by rememberUpdatedState(onMenuDismiss)
+    val selectModeState by rememberUpdatedState(selectMode)
     val currentOnMerge by rememberUpdatedState(onMerge)
     val currentItems by rememberUpdatedState(items)
 
@@ -286,7 +292,7 @@ fun AppGrid(
                                 suppressClick = true // the release after a long-press must not launch
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 // Pixel-style: the app menu appears right away; moving the finger turns it into a drag
-                                if (item is AppItem) currentOnMenu(item, iconBounds)
+                                if (item is AppItem && !selectModeState) currentOnMenu(item, iconBounds)
                             },
                             onDrag = { change, amount ->
                                 change.consume()
@@ -353,6 +359,7 @@ fun AppGrid(
                     }
                     .clickable(interactionSource = interaction, indication = LocalIndication.current) {
                         if (suppressClick) { suppressClick = false; return@clickable }
+                        if (selectMode && item is AppItem) { onToggleSelect(item); return@clickable }
                         when (item) {
                             is FolderItem -> onOpenFolder(item, iconBounds)
                             is AppItem -> if (anim) {
@@ -367,12 +374,33 @@ fun AppGrid(
                     .onGloballyPositioned { iconBounds = it.boundsInWindow() }
                     .graphicsLayer { scaleX = scale; scaleY = scale }
                 when (item) {
-                    is AppItem -> Image(
-                        bitmap = iconFor(item.app),
-                        contentDescription = item.label,
-                        colorFilter = iconFilter,
-                        modifier = iconMod.size(iconSize).clip(iconShape)
-                    )
+                    is AppItem -> Box {
+                        val isSel = k in selected
+                        val selScale by animateFloatAsState(if (isSel) 0.86f else 1f, spring(dampingRatio = 0.6f, stiffness = 800f), label = "sel")
+                        Image(
+                            bitmap = iconFor(item.app),
+                            contentDescription = item.label,
+                            colorFilter = iconFilter,
+                            modifier = iconMod.size(iconSize).graphicsLayer { scaleX = selScale; scaleY = selScale }.clip(iconShape)
+                        )
+                        if (selectMode) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 4.dp, y = (-4).dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSel) Accent else Color.Black.copy(alpha = 0.45f))
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                            ) {
+                                if (isSel) androidx.compose.material3.Icon(
+                                    androidx.compose.material.icons.Icons.Rounded.Check, null,
+                                    tint = Color.Black, modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
                     is FolderItem -> FolderIcon(item.apps, iconSize, iconFor, iconFilter, folderLook, iconMod)
                 }
                 if (showNames) {
