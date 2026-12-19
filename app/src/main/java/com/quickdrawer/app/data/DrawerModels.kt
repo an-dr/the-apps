@@ -76,7 +76,8 @@ data class DrawerConfig(
     val folderLabelSize: Int = 11,
     val folderLabelLines: Int = 1,
     val folderShowNames: Boolean = true,
-    val folderColumns: Int = 0               // 0 = auto (up to 4)
+    val folderColumns: Int = 0,              // 0 = auto (up to 4)
+    val marginBottom: Int = -1               // -1 = same as marginV (top)
 )
 
 @Serializable

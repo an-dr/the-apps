@@ -116,7 +116,7 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
                         start = if (sheet) 0.dp else (config.marginH / 2).coerceAtMost(16).dp + 6.dp,
                         end = if (sheet) 0.dp else (config.marginH / 2).coerceAtMost(16).dp + 6.dp,
                         top = (config.marginV / 6).coerceAtMost(24).dp + 8.dp,
-                        bottom = if (sheet) 0.dp else (config.marginV / 6).coerceAtMost(24).dp + 8.dp
+                        bottom = if (sheet) 0.dp else ((if (config.marginBottom < 0) config.marginV else config.marginBottom) / 6).coerceAtMost(24).dp + 8.dp
                     )
             ) {
                 val content: @Composable (Modifier) -> Unit = { m ->

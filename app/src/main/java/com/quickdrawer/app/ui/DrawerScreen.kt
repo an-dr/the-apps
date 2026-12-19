@@ -371,7 +371,7 @@ fun DrawerScreen(
         val sheet = config.drawerStyle == DrawerStyle.SHEET
         val mH = if (sheet) 0.dp else config.marginH.dp
         val mTop = config.marginV.dp
-        val mBottom = if (sheet) 0.dp else config.marginV.dp
+        val mBottom = if (sheet) 0.dp else (if (config.marginBottom < 0) config.marginV else config.marginBottom).dp
         // The drawer always sits inside the status/navigation bars; margins are added on top.
         val padStart = bars.calculateStartPadding(dir) + mH
         val padEnd = bars.calculateEndPadding(dir) + mH

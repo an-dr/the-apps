@@ -375,7 +375,10 @@ fun SettingsDialog(
                 )
                 Spacer(Modifier.height(14.dp))
                 SectionTitle("Drawer size")
-                LabeledSlider(
+                val sheet = config.drawerStyle == DrawerStyle.SHEET
+                val bottomMargin = if (config.marginBottom < 0) config.marginV else config.marginBottom
+                if (sheet) Text("Bottom sheet sits on the bottom edge across the full width, so only the top margin applies.", fontSize = 11.sp)
+                if (!sheet) LabeledSlider(
                     label = "Side margin",
                     valueText = "${config.marginH} dp",
                     value = config.marginH.toFloat(),
@@ -383,11 +386,18 @@ fun SettingsDialog(
                     onChange = { onConfigChange(config.copy(marginH = it.roundToInt())) }
                 )
                 LabeledSlider(
-                    label = "Top & bottom margin",
+                    label = "Top margin",
                     valueText = "${config.marginV} dp",
                     value = config.marginV.toFloat(),
-                    range = 0f..240f,
-                    onChange = { onConfigChange(config.copy(marginV = it.roundToInt())) }
+                    range = 0f..400f,
+                    onChange = { onConfigChange(config.copy(marginV = it.roundToInt(), marginBottom = bottomMargin)) }
+                )
+                if (!sheet) LabeledSlider(
+                    label = "Bottom margin",
+                    valueText = "$bottomMargin dp",
+                    value = bottomMargin.toFloat(),
+                    range = 0f..400f,
+                    onChange = { onConfigChange(config.copy(marginBottom = it.roundToInt())) }
                 )
                 LabeledSlider(
                     label = "Corner radius",
@@ -396,7 +406,7 @@ fun SettingsDialog(
                     range = 0f..40f,
                     onChange = { onConfigChange(config.copy(cornerRadius = it.roundToInt())) }
                 )
-                TextButton(onClick = { onConfigChange(config.copy(marginH = 0, marginV = 0, cornerRadius = 0)) }) {
+                TextButton(onClick = { onConfigChange(config.copy(marginH = 0, marginV = 0, marginBottom = 0, cornerRadius = 0)) }) {
                     Text("Fullscreen", color = Accent)
                 }
                 Spacer(Modifier.height(14.dp))
