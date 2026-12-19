@@ -308,7 +308,6 @@ fun DrawerScreen(
     }
 
     val drag = remember { DragState() }
-    val animatedDismissHolder = remember { arrayOfNulls<() -> Unit>(1) }
 
     // Search bar can be hidden and pulled down
     var searchRevealed by remember { mutableStateOf(false) }
@@ -438,7 +437,6 @@ fun DrawerScreen(
         withTimeoutOrNull(250) { snapshotFlow { insetsReady.value }.first { it } }
         shown = true
     }
-    SideEffect { dismissRef[0] = { animatedDismissHolder[0]?.invoke() } }
     val animatedDismiss: () -> Unit = {
         onClosing() // background clears first, then the drawer leaves
         if (config.animation == OpenAnimation.NONE) animScope.launch { delay(160); onDismiss() } else {
@@ -449,7 +447,8 @@ fun DrawerScreen(
                 onDismiss()
             }
         }
-    }    animatedDismissHolder[0] = animatedDismiss
+    }
+    SideEffect { dismissRef[0] = animatedDismiss }
 
 
     // Full-screen scrim: tap outside card to dismiss
