@@ -380,7 +380,7 @@ fun DrawerScreen(
             containerColor = Color(0xFF1D2230),
             titleContentColor = TextPrimary,
             textContentColor = TextSecondary,
-            title = { Text("Delete "${cat.name}"?") },
+            title = { Text("Delete \"${cat.name}\"?") },
             text = { Text("Apps in this group will return to their default categories.") },
             confirmButton = {
                 TextButton(onClick = {
