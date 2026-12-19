@@ -47,7 +47,9 @@ class MainActivity : ComponentActivity() {
                     applyWindowBackground(config, blurSupported)
                 }
                 LaunchedEffect(Unit) {
-                    animateBackground(config, blurSupported, 1f, if (config.animation == com.quickdrawer.app.data.OpenAnimation.NONE) 120L else config.animationMs.toLong())
+                    // Drawer first, then the background blur/dim eases in
+                    if (config.animation != com.quickdrawer.app.data.OpenAnimation.NONE) kotlinx.coroutines.delay(config.animationMs.toLong())
+                    animateBackground(config, blurSupported, 1f, 220L)
                 }
 
                 LaunchedEffect(Unit) {
@@ -92,7 +94,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDismiss = { finish() },
-                    onClosing = { animateBackground(config, blurSupported, 0f, (config.animationMs * 0.8f).toLong()) },
+                    onClosing = { animateBackground(config, blurSupported, 0f, 160L) },
                     blurSupported = blurSupported,
                     appVersion = BuildConfig.VERSION_NAME,
                     onExport = { store.exportJson(config) },

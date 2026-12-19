@@ -403,10 +403,14 @@ fun DrawerScreen(
     val animScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { shown = true }
     val animatedDismiss: () -> Unit = {
-        onClosing()
-        if (config.animation == OpenAnimation.NONE) onDismiss() else {
-            shown = false
-            animScope.launch { delay(config.animationMs.toLong()); onDismiss() }
+        onClosing() // background clears first, then the drawer leaves
+        if (config.animation == OpenAnimation.NONE) animScope.launch { delay(160); onDismiss() } else {
+            animScope.launch {
+                delay(160)
+                shown = false
+                delay(config.animationMs.toLong())
+                onDismiss()
+            }
         }
     }
 
