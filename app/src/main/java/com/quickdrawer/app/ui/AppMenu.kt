@@ -1,0 +1,221 @@
+package com.quickdrawer.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon as AndroidIcon
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.CategoryDef
+import kotlin.math.roundToInt
+
+/** Pixel-launcher-style popup next to the long-pressed icon. */
+@Composable
+fun AppMenu(
+    app: AppEntry,
+    icon: ImageBitmap,
+    anchor: Rect?,
+    categories: List<CategoryDef>,
+    currentGroupId: String,
+    border: BorderStroke?,
+    onMoveTo: (String) -> Unit,
+    onEdit: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val topInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
+    var showGroups by remember { mutableStateOf(false) }
+    var above by remember { mutableStateOf(true) }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 700f)) }
+    BackHandler(onBack = onDismiss)
+
+    val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.25f * appear.value))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+    ) {
+        val shape = RoundedCornerShape(24.dp)
+        Column(
+            Modifier
+                .layout { m, c ->
+                    val pl = m.measure(c.copy(minWidth = 0, minHeight = 0))
+                    val margin = 12.dp.roundToPx()
+                    val gap = 8.dp.roundToPx()
+                    val top = topInset + margin
+                    val bottom = c.maxHeight - bottomInset - margin
+                    val a = anchor ?: Rect(c.maxWidth / 2f, c.maxHeight / 2f, c.maxWidth / 2f, c.maxHeight / 2f)
+                    val x = (a.center.x - pl.width / 2f).roundToInt()
+                        .coerceIn(margin, (c.maxWidth - pl.width - margin).coerceAtLeast(margin))
+                    val fitsAbove = a.top - gap - pl.height >= top
+                    above = fitsAbove
+                    val y = (if (fitsAbove) a.top - gap - pl.height else a.bottom + gap).roundToInt()
+                        .coerceIn(top, (bottom - pl.height).coerceAtLeast(top))
+                    layout(c.maxWidth, c.maxHeight) { pl.place(x, y) }
+                }
+                .width(260.dp)
+                .graphicsLayer {
+                    val s = 0.85f + 0.15f * appear.value
+                    scaleX = s; scaleY = s; alpha = appear.value.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0.5f, if (above) 1f else 0f)
+                }
+                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .clip(shape)
+                .background(DialogBg)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                Spacer(Modifier.width(12.dp))
+                Text(app.label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
+            MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
+            MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
+            MenuItem(Icons.Rounded.AddToHomeScreen, "Add to home screen") { run { pinToHome(context, app, icon) } }
+            MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
+            MenuItem(
+                Icons.Rounded.DriveFileMove, "Move to group",
+                trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
+            ) { showGroups = !showGroups }
+            if (showGroups) {
+                Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    categories.forEach { cat ->
+                        val sel = cat.id == currentGroupId
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { run { onMoveTo(cat.id) } }
+                                .background(if (sel) Accent.copy(alpha = 0.15f) else Color.Transparent)
+                                .padding(start = 48.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
+                        ) {
+                            Icon(iconForKey(cat.iconKey), null, tint = if (sel) Accent else TextSecondary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(cat.name.ifBlank { "(unnamed)" }, color = if (sel) TextPrimary else TextSecondary, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(icon: ImageVector, text: String, trailing: ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Icon(icon, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(text, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        if (trailing != null) Icon(trailing, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+    }
+}
+
+private fun openAppInfo(context: Context, app: AppEntry) {
+    context.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+}
+
+private fun uninstall(context: Context, app: AppEntry) {
+    try {
+        context.startActivity(
+            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (e: Exception) {
+        Toast.makeText(context, "Can't uninstall ${app.label}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Asks the current home screen to pin a shortcut that launches the app. */
+private fun pinToHome(context: Context, app: AppEntry, icon: ImageBitmap) {
+    val sm = context.getSystemService(ShortcutManager::class.java)
+    if (sm == null || !sm.isRequestPinShortcutSupported) {
+        Toast.makeText(context, "Your home screen doesn't support adding shortcuts", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val intent = Intent(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .setClassName(app.packageName, app.activityName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val info = ShortcutInfo.Builder(context, "app:${app.packageName}/${app.activityName}")
+        .setShortLabel(app.label.ifBlank { app.packageName })
+        .setIcon(AndroidIcon.createWithBitmap(icon.asAndroidBitmap()))
+        .setIntent(intent)
+        .build()
+    sm.requestPinShortcut(info, null)
+}

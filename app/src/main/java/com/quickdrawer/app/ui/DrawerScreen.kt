@@ -156,6 +156,8 @@ fun DrawerScreen(
     var selectedCategoryId by remember { mutableStateOf(config.categories.firstOrNull()?.id ?: CategoryIds.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
+    var appMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var appToRename by remember { mutableStateOf<AppEntry?>(null) }
     var showAddCategory by remember { mutableStateOf(false) }
     var categoryToManage by remember { mutableStateOf<CategoryDef?>(null) }
 
@@ -561,7 +563,7 @@ fun DrawerScreen(
                                 hiddenKey = openFolderId?.let { "folder:$it" },
                                 onLaunch = onLaunchApp,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
-                                onMenu = { when (it) { is AppItem -> appForMenu = it.app; is FolderItem -> { folderOrigin = null; openFolderId = it.folder.id } } },
+                                onMenu = { it, r -> when (it) { is AppItem -> { appMenuAnchor = r; appForMenu = it.app }; is FolderItem -> { folderOrigin = r; openFolderId = it.folder.id } } },
                                 onMerge = { dragged, target -> merge(dragged, target, catId) },
                                 onReorder = { keys ->
                                     onConfigChange(config.copy(appOrder = config.appOrder + (catId to keys)))
@@ -621,85 +623,49 @@ fun DrawerScreen(
         )
     }
 
-    // Long-press app dialog: reassign category or open App Info
+    // Long-press app menu (Pixel-style popup at the icon)
     appForMenu?.let { app ->
-        val assignableCategories = config.categories
-        val currentCatId = groupOf(app) ?: CategoryIds.ALL
+        AppMenu(
+            app = app,
+            icon = iconFor(app),
+            anchor = appMenuAnchor,
+            categories = config.categories,
+            currentGroupId = groupOf(app) ?: CategoryIds.ALL,
+            border = drawerBorder,
+            onMoveTo = { moveAppTo(app, it) },
+            onEdit = { appToRename = app },
+            onDismiss = { appForMenu = null }
+        )
+    }
 
+    appToRename?.let { app ->
+        var newName by remember(app.key()) { mutableStateOf(app.label) }
         AlertDialog(
-            onDismissRequest = { appForMenu = null },
+            onDismissRequest = { appToRename = null },
             containerColor = DialogBg,
             titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        bitmap = app.icon,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp)
-                }
-            },
+            title = { Text("Edit name") },
             text = {
-                Column {
-                    Text("Move to group:", fontSize = 12.sp, color = TextSecondary)
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.height(210.dp)) {
-                        items(assignableCategories) { cat ->
-                            val isSelected = cat.id == currentCatId
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) Accent.copy(alpha = 0.2f) else Color.Transparent)
-                                    .clickable {
-                                        moveAppTo(app, cat.id)
-                                        appForMenu = null
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp)
-                            ) {
-                                Icon(
-                                    iconForKey(cat.iconKey),
-                                    contentDescription = null,
-                                    tint = if (isSelected) Accent else TextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    cat.name.ifBlank { "(unnamed)" },
-                                    color = if (isSelected) TextPrimary else TextSecondary,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                        }
-                    }
-                    HorizontalDivider(color = Color(0xFF2E3548), modifier = Modifier.padding(vertical = 6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                appForMenu = null
-                                onOpenAppInfo(app)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 10.dp)
-                    ) {
-                        Icon(Icons.Rounded.Info, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text("App Info", color = TextPrimary)
-                    }
-                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             },
             confirmButton = {
-                TextButton(onClick = { appForMenu = null }) {
-                    Text("Close", color = Accent)
-                }
+                TextButton(onClick = {
+                    val n = newName.trim()
+                    onConfigChange(config.copy(customLabels =
+                        if (n.isEmpty()) config.customLabels - app.key() else config.customLabels + (app.key() to n)))
+                    appToRename = null
+                }) { Text("Save", color = Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    onConfigChange(config.copy(customLabels = config.customLabels - app.key()))
+                    appToRename = null
+                }) { Text("Original name", color = TextSecondary) }
             }
         )
     }

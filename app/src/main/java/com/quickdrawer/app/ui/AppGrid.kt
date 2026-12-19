@@ -209,7 +209,7 @@ fun AppGrid(
     hiddenKey: String? = null,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onOpenFolder: (FolderItem, Rect?) -> Unit,
-    onMenu: (GridItem) -> Unit,
+    onMenu: (GridItem, Rect?) -> Unit,
     onReorder: (List<String>) -> Unit,
     onDropOnTab: (GridItem, String) -> Unit,
     onMerge: (AppItem, GridItem) -> Unit
@@ -239,6 +239,7 @@ fun AppGrid(
             val interaction = remember { MutableInteractionSource() }
             val pressed by interaction.collectIsPressedAsState()
             var launching by remember { mutableStateOf(false) }
+            var suppressClick by remember { mutableStateOf(false) }
             val isDragged = drag.item?.key == k
             val isMergeTarget = drag.mergeKey == k
             val scale by animateFloatAsState(
@@ -274,6 +275,7 @@ fun AppGrid(
                                 start = coords?.localToRoot(off) ?: Offset.Zero
                                 drag.pointer = start
                                 drag.item = item
+                                suppressClick = true // the release after a long-press must not launch
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             },
                             onDrag = { change, amount ->
@@ -321,20 +323,23 @@ fun AppGrid(
                                 val tab = drag.hoverTabId
                                 val mergeTarget = drag.mergeKey?.let { mk -> order.firstOrNull { it.key == mk } }
                                 when {
-                                    !moved -> currentOnMenu(item)
+                                    !moved -> currentOnMenu(item, iconBounds)
                                     tab != null -> currentOnDrop(item, tab)
                                     mergeTarget != null && item is AppItem -> currentOnMerge(item, mergeTarget)
                                     reorder -> currentOnReorder(order.map { it.key })
                                 }
                                 drag.reset()
+                                scope.launch { delay(80); suppressClick = false }
                             },
                             onDragCancel = {
+                                scope.launch { delay(80); suppressClick = false }
                                 order = currentItems
                                 drag.reset()
                             }
                         )
                     }
                     .clickable(interactionSource = interaction, indication = LocalIndication.current) {
+                        if (suppressClick) { suppressClick = false; return@clickable }
                         when (item) {
                             is FolderItem -> onOpenFolder(item, iconBounds)
                             is AppItem -> if (anim) {

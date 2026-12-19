@@ -61,7 +61,8 @@ data class DrawerConfig(
     val swipeGroups: Boolean = true,
     val searchMode: SearchMode = SearchMode.ALWAYS,
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
-    val folderAnchored: Boolean = true   // open folder over its icon (native) vs screen centre
+    val folderAnchored: Boolean = true,  // open folder over its icon (native) vs screen centre
+    val customLabels: Map<String, String> = emptyMap() // app key -> name
 )
 
 @Serializable

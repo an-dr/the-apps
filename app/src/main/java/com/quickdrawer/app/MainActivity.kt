@@ -52,8 +52,17 @@ class MainActivity : ComponentActivity() {
                     isLoading = false
                 }
 
+                LaunchedEffect(resumeTick) {
+                    // Back from App info / uninstall: pick up removed or renamed apps
+                    if (resumeTick > 1) apps = AppRepository.getApps(applicationContext, forceRefresh = true)
+                }
+                val labelled = remember(apps, config.customLabels) {
+                    if (config.customLabels.isEmpty()) apps
+                    else apps.map { a -> config.customLabels["${a.packageName}/${a.activityName}"]?.let { a.copy(label = it) } ?: a }
+                        .sortedBy { it.label.lowercase() }
+                }
                 DrawerScreen(
-                    apps = apps,
+                    apps = labelled,
                     isLoading = isLoading,
                     config = config,
                     onConfigChange = { updated ->
@@ -107,6 +116,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private var resumeTick by androidx.compose.runtime.mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick++
     }
 
     private fun applyColors(cfg: DrawerConfig) {
