@@ -33,6 +33,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +70,7 @@ fun CategoryRail(
     vertical: Boolean,
     slideToSelect: Boolean,
     showNames: Boolean,
+    animate: Boolean = true,
     onSelect: (CategoryDef) -> Unit,
     onLongPress: (CategoryDef) -> Unit,
     onAddClick: () -> Unit
@@ -110,13 +116,16 @@ fun CategoryRail(
 
     val tab: @Composable (CategoryDef) -> Unit = { cat ->
         val selected = cat.id == selectedId
+        val bg by animateColorAsState(if (selected) Accent.copy(alpha = 0.22f) else Color.Transparent, tween(if (animate) 180 else 0), label = "tabBg")
+        val tint by animateColorAsState(if (selected) Accent else TextSecondary, tween(if (animate) 180 else 0), label = "tabTint")
+        val tabScale by animateFloatAsState(if (selected && animate) 1.08f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "tabScale")
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .width(if (vertical) 54.dp else 60.dp)
                 .onGloballyPositioned { itemBounds[cat.id] = it.boundsInRoot() }
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (selected) Accent.copy(alpha = 0.22f) else Color.Transparent)
+                .background(bg)
                 .combinedClickable(
                     onClick = { onSelect(cat) },
                     onLongClick = { onLongPress(cat) }
@@ -126,8 +135,8 @@ fun CategoryRail(
             Icon(
                 imageVector = iconForKey(cat.iconKey),
                 contentDescription = cat.name.ifBlank { cat.iconKey },
-                tint = if (selected) Accent else TextSecondary,
-                modifier = Modifier.size(22.dp)
+                tint = tint,
+                modifier = Modifier.size(22.dp).graphicsLayer { scaleX = tabScale; scaleY = tabScale }
             )
             if (showNames && cat.name.isNotBlank()) {
             Spacer(Modifier.height(3.dp))

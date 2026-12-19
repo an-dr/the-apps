@@ -35,8 +35,14 @@ data class DrawerConfig(
     val showAppNames: Boolean = true,
     val iconFilter: IconFilter = IconFilter.ORIGINAL,
     val iconShape: IconShape = IconShape.ORIGINAL,
-    val iconTint: Long = 0xFF7AA2F7
+    val iconTint: Long = 0xFF7AA2F7,
+    val animation: OpenAnimation = OpenAnimation.SCALE,
+    val animationMs: Int = 220,
+    val inAppAnimations: Boolean = true
 )
+
+@Serializable
+enum class OpenAnimation { NONE, FADE, SCALE, SLIDE, POP }
 
 @Serializable
 enum class IconFilter { ORIGINAL, MUTED, GRAYSCALE, TINTED }

@@ -66,6 +66,34 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
+import com.quickdrawer.app.data.OpenAnimation
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 internal val CardBg = Color(0xF2161922)
@@ -82,7 +110,7 @@ fun DrawerScreen(
     isLoading: Boolean,
     config: DrawerConfig,
     onConfigChange: (DrawerConfig) -> Unit,
-    onLaunchApp: (AppEntry) -> Unit,
+    onLaunchApp: (AppEntry, Rect?) -> Unit,
     onOpenAppInfo: (AppEntry) -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
@@ -98,26 +126,36 @@ fun DrawerScreen(
 
     val validCategoryIds = remember(config.categories) { config.categories.map { it.id }.toSet() }
 
-    val filteredApps = remember(apps, selectedCategoryId, searchQuery, config) {
+    fun appsFor(catId: String, query: String): List<AppEntry> {
         val visible = apps.filterNot { it.packageName in config.hiddenPackages }
-        val byQuery = if (searchQuery.isNotBlank()) {
-            val q = searchQuery.trim().lowercase()
+        return if (query.isNotBlank()) {
+            val q = query.trim().lowercase()
             visible.filter { it.label.lowercase().contains(q) }
-        } else if (selectedCategoryId == CategoryIds.ALL) {
+        } else if (catId == CategoryIds.ALL) {
             visible
         } else {
             visible.filter { app ->
                 val assigned = config.appOverrides[app.packageName]
                     ?.takeIf { it in validCategoryIds }
                     ?: app.defaultCategoryId
-                assigned == selectedCategoryId
+                assigned == catId
             }
         }
-        byQuery
     }
 
     val iconFilter = remember(config.iconFilter, config.iconTint) { iconColorFilter(config.iconFilter, config.iconTint) }
     val appIconShape = remember(config.iconShape) { iconShape(config.iconShape) }
+
+    // Appearance animation: enter on first frame, play exit before dismissing
+    var shown by remember { mutableStateOf(false) }
+    val animScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { shown = true }
+    val animatedDismiss: () -> Unit = {
+        if (config.animation == OpenAnimation.NONE) onDismiss() else {
+            shown = false
+            animScope.launch { delay(config.animationMs.toLong()); onDismiss() }
+        }
+    }
 
     // Full-screen scrim: tap outside card to dismiss
     Box(
@@ -126,10 +164,15 @@ fun DrawerScreen(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss
+                onClick = animatedDismiss
             ),
         contentAlignment = Alignment.Center
     ) {
+        AnimatedVisibility(
+            visible = shown || config.animation == OpenAnimation.NONE,
+            enter = drawerEnter(config.animation, config.animationMs, config.tabPosition),
+            exit = drawerExit(config.animation, config.animationMs, config.tabPosition)
+        ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.93f)
@@ -157,6 +200,7 @@ fun DrawerScreen(
                             selectedCategoryId = it.id
                         },
                         showNames = config.showGroupNames,
+                        animate = config.inAppAnimations,
                         onLongPress = { cat -> categoryToManage = cat },
                         onAddClick = { showAddCategory = true }
                     )
@@ -204,14 +248,40 @@ fun DrawerScreen(
 
                         Spacer(Modifier.height(10.dp))
 
-                        if (isLoading) {
+                        val anim = config.inAppAnimations
+                        AnimatedContent(
+                            targetState = Triple(isLoading, selectedCategoryId, searchQuery.isNotBlank()),
+                            transitionSpec = {
+                                if (!anim) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    val from = config.categories.indexOfFirst { it.id == initialState.second }
+                                    val to = config.categories.indexOfFirst { it.id == targetState.second }
+                                    val dir = if (to >= from) 1 else -1
+                                    val spec = tween<IntOffset>(240, easing = FastOutSlowInEasing)
+                                    if (vertical) {
+                                        (slideInVertically(spec) { dir * it / 6 } + fadeIn(tween(200, 40))) togetherWith
+                                            (slideOutVertically(spec) { -dir * it / 6 } + fadeOut(tween(120)))
+                                    } else {
+                                        (slideInHorizontally(spec) { dir * it / 6 } + fadeIn(tween(200, 40))) togetherWith
+                                            (slideOutHorizontally(spec) { -dir * it / 6 } + fadeOut(tween(120)))
+                                    }
+                                }
+                            },
+                            label = "groupChange",
+                            modifier = Modifier.fillMaxSize()
+                        ) { (loading, catId, searching) ->
+                        val list = remember(apps, catId, searching, searchQuery, config) {
+                            appsFor(catId, if (searching) searchQuery else "")
+                        }
+                        if (loading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = Accent)
                             }
-                        } else if (filteredApps.isEmpty()) {
+                        } else if (list.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = if (searchQuery.isNotBlank()) "No matching apps" else "No apps in this group",
+                                    text = if (searching) "No matching apps" else "No apps in this group",
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
@@ -225,15 +295,40 @@ fun DrawerScreen(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 items(
-                                    items = filteredApps,
+                                    items = list,
                                     key = { "${it.packageName}/${it.activityName}" }
                                 ) { app ->
+                                    var iconBounds by remember { mutableStateOf<Rect?>(null) }
+                                    val interaction = remember { MutableInteractionSource() }
+                                    val pressed by interaction.collectIsPressedAsState()
+                                    var launching by remember { mutableStateOf(false) }
+                                    val scale by animateFloatAsState(
+                                        targetValue = when {
+                                            !anim -> 1f
+                                            launching -> 1.18f
+                                            pressed -> 0.86f
+                                            else -> 1f
+                                        },
+                                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
+                                        label = "iconScale"
+                                    )
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
+                                            .then(if (anim) Modifier.animateItem() else Modifier)
                                             .clip(RoundedCornerShape(14.dp))
                                             .combinedClickable(
-                                                onClick = { onLaunchApp(app) },
+                                                interactionSource = interaction,
+                                                indication = LocalIndication.current,
+                                                onClick = {
+                                                    if (anim) {
+                                                        launching = true
+                                                        animScope.launch {
+                                                            delay(110)
+                                                            onLaunchApp(app, iconBounds)
+                                                        }
+                                                    } else onLaunchApp(app, iconBounds)
+                                                },
                                                 onLongClick = { appForMenu = app }
                                             )
                                             .padding(vertical = 6.dp, horizontal = 2.dp)
@@ -243,6 +338,8 @@ fun DrawerScreen(
                                             contentDescription = app.label,
                                             colorFilter = iconFilter,
                                             modifier = Modifier
+                                                .onGloballyPositioned { iconBounds = it.boundsInWindow() }
+                                                .graphicsLayer { scaleX = scale; scaleY = scale }
                                                 .size(46.dp)
                                                 .clip(appIconShape)
                                         )
@@ -262,6 +359,7 @@ fun DrawerScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
 
@@ -273,7 +371,10 @@ fun DrawerScreen(
                 }
             }
         }
+        }
     }
+
+    BackHandler(onBack = animatedDismiss)
 
     if (showSettings) {
         SettingsDialog(

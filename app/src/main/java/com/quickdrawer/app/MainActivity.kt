@@ -57,8 +57,8 @@ class MainActivity : ComponentActivity() {
                         config = updated
                         store.save(updated)
                     },
-                    onLaunchApp = { entry ->
-                        launchApp(entry)
+                    onLaunchApp = { entry, bounds ->
+                        launchApp(entry, if (config.inAppAnimations) bounds else null)
                     },
                     onOpenAppInfo = { entry ->
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -117,14 +117,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun launchApp(entry: AppEntry) {
+    private fun launchApp(entry: AppEntry, from: androidx.compose.ui.geometry.Rect?) {
+        // Native "grow from the icon" launch animation
+        val options = from?.let {
+            android.app.ActivityOptions.makeScaleUpAnimation(
+                window.decorView, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()
+            ).toBundle()
+        }
         try {
             val intent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
                 component = ComponentName(entry.packageName, entry.activityName)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             }
-            startActivity(intent)
+            startActivity(intent, options)
         } catch (_: Exception) {
             packageManager.getLaunchIntentForPackage(entry.packageName)?.let {
                 it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -36,6 +36,7 @@ import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.IconFilter
 import com.quickdrawer.app.data.IconShape
+import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
 
@@ -109,6 +110,28 @@ fun SettingsDialog(
                 )
                 ToggleRow("Show app names", null, config.showAppNames) {
                     onConfigChange(config.copy(showAppNames = it))
+                }
+
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Open animation")
+                ChipRow(
+                    options = OpenAnimation.entries,
+                    selected = config.animation,
+                    label = { prettyEnum(it) },
+                    onSelect = { onConfigChange(config.copy(animation = it)) }
+                )
+                if (config.animation != OpenAnimation.NONE) {
+                    LabeledSlider(
+                        label = "Duration",
+                        valueText = "${config.animationMs} ms",
+                        value = config.animationMs.toFloat(),
+                        range = 80f..600f,
+                        onChange = { onConfigChange(config.copy(animationMs = (it / 10).roundToInt() * 10)) }
+                    )
+                }
+
+                ToggleRow("In-app animations", "Group switching, icon press and app launch", config.inAppAnimations) {
+                    onConfigChange(config.copy(inAppAnimations = it))
                 }
 
                 Spacer(Modifier.height(14.dp))

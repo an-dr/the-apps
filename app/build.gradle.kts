@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,7 +8,7 @@ plugins {
 
 // Versioning: versionName comes from version.properties (bump MAJOR/MINOR by hand),
 // the patch and versionCode come from the CI run number so every build upgrades the last one.
-val versionProps = java.util.Properties().apply {
+val versionProps = Properties().apply {
     rootProject.file("version.properties").inputStream().use { load(it) }
 }
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
