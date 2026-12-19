@@ -1,0 +1,46 @@
+package com.quickdrawer.app.data
+
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.serialization.Serializable
+
+data class AppEntry(
+    val packageName: String,
+    val activityName: String,
+    val label: String,
+    val defaultCategoryId: String,
+    val icon: ImageBitmap
+)
+
+@Serializable
+data class CategoryDef(
+    val id: String,
+    val name: String,
+    val iconKey: String,
+    val isBuiltIn: Boolean = false
+)
+
+@Serializable
+data class DrawerConfig(
+    val categories: List<CategoryDef> = defaultCategories(),
+    val appOverrides: Map<String, String> = emptyMap(), // packageName -> categoryId
+    val hiddenPackages: Set<String> = emptySet(),
+    val railOnRight: Boolean = false
+)
+
+object CategoryIds {
+    const val ALL = "all"
+    const val SOCIAL = "social"
+    const val MEDIA = "media"
+    const val GAMES = "games"
+    const val TOOLS = "tools"
+    const val OTHER = "other"
+}
+
+fun defaultCategories(): List<CategoryDef> = listOf(
+    CategoryDef(CategoryIds.ALL, "All", "apps", isBuiltIn = true),
+    CategoryDef(CategoryIds.SOCIAL, "Social", "forum", isBuiltIn = true),
+    CategoryDef(CategoryIds.MEDIA, "Media", "play", isBuiltIn = true),
+    CategoryDef(CategoryIds.GAMES, "Games", "games", isBuiltIn = true),
+    CategoryDef(CategoryIds.TOOLS, "Tools", "build", isBuiltIn = true),
+    CategoryDef(CategoryIds.OTHER, "Other", "folder", isBuiltIn = true),
+)
