@@ -211,7 +211,7 @@ fun AppGrid(
     labelSize: Int = 11,
     labelLines: Int = 1,
     rowSpacing: Dp = 12.dp,
-    columnWidth: Dp = 0.dp,
+    columns: Int = 0,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onOpenFolder: (FolderItem, Rect?) -> Unit,
     onMenu: (GridItem, Rect?) -> Unit,
@@ -233,7 +233,7 @@ fun AppGrid(
     val currentItems by rememberUpdatedState(items)
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(if (columnWidth > 0.dp) columnWidth else iconSize + 30.dp),
+        columns = if (columns > 0) GridCells.Fixed(columns) else GridCells.Adaptive(iconSize + 30.dp),
         contentPadding = PaddingValues(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(rowSpacing),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

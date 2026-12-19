@@ -70,9 +70,12 @@ fun SettingsDialog(
     onExport: () -> String,
     onImport: (String) -> Boolean,
     onConfigChange: (DrawerConfig) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    previewApps: List<com.quickdrawer.app.data.AppEntry> = emptyList()
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var replay by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(config.animation, config.animationMs) { replay++ }
     val context = androidx.compose.ui.platform.LocalContext.current
     var backupMsg by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -99,6 +102,16 @@ fun SettingsDialog(
         title = { Text("Settings") },
         text = {
             Column {
+                if (tab != 4 && previewApps.isNotEmpty()) {
+                    Box {
+                        SettingsPreview(config, previewApps, replay)
+                        androidx.compose.material3.TextButton(
+                            onClick = { replay++ },
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) { Text("▶ Replay", color = Color.White, fontSize = 11.sp) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 PrimaryTabRow(
                     selectedTabIndex = tab,
                     containerColor = Color.Transparent,
@@ -234,14 +247,25 @@ fun SettingsDialog(
                             range = 0f..40f,
                             onChange = { onConfigChange(config.copy(rowSpacing = it.roundToInt())) }
                         )
-                        LabeledSlider(
-                            label = "Column width",
-                            valueText = if (config.columnWidth == 0) "Auto" else "${config.columnWidth} dp",
-                            value = config.columnWidth.toFloat(),
-                            range = 0f..140f,
-                            onChange = { v -> onConfigChange(config.copy(columnWidth = if (v < 50f) 0 else v.roundToInt())) }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Columns, portrait", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = listOf(0, 3, 4, 5, 6, 7, 8),
+                            selected = config.columnsPortrait,
+                            label = { if (it == 0) "Auto" else "$it" },
+                            onSelect = { onConfigChange(config.copy(columnsPortrait = it)) }
                         )
-                        Text("Column width sets how many columns fit: smaller = more columns. Below 50 = automatic.", fontSize = 11.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Columns, landscape", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = listOf(0, 4, 5, 6, 7, 8, 9, 10),
+                            selected = config.columnsLandscape,
+                            label = { if (it == 0) "Auto" else "$it" },
+                            onSelect = { onConfigChange(config.copy(columnsLandscape = it)) }
+                        )
+                        Text("Auto fits as many as the icon size allows.", fontSize = 11.sp)
 
                         Spacer(Modifier.height(14.dp))
                         SectionTitle("Folders")

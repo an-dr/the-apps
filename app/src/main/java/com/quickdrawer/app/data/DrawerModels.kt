@@ -67,7 +67,9 @@ data class DrawerConfig(
     val labelSize: Int = 11,      // sp
     val labelLines: Int = 1,
     val rowSpacing: Int = 12,     // dp between rows
-    val columnWidth: Int = 0      // dp per cell, 0 = auto from icon size
+    val columnWidth: Int = 0,     // legacy, unused
+    val columnsPortrait: Int = 0, // 0 = auto
+    val columnsLandscape: Int = 0
 )
 
 @Serializable

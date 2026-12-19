@@ -84,6 +84,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.mutableFloatStateOf
@@ -629,7 +630,8 @@ fun DrawerScreen(
                                 labelSize = config.labelSize,
                                 labelLines = config.labelLines,
                                 rowSpacing = config.rowSpacing.dp,
-                                columnWidth = config.columnWidth.dp,
+                                columns = if (LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                                    config.columnsLandscape else config.columnsPortrait,
                                 hiddenKey = openFolderId?.let { "folder:$it" },
                                 onLaunch = onLaunchApp,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
@@ -690,7 +692,8 @@ fun DrawerScreen(
             onExport = onExport,
             onImport = onImport,
             onConfigChange = onConfigChange,
-            onDismiss = { showSettings = false }
+            onDismiss = { showSettings = false },
+            previewApps = apps.filterNot { it.packageName in config.hiddenPackages }.take(18)
         )
     }
 

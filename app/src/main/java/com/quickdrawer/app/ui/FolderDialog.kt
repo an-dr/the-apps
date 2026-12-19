@@ -144,6 +144,8 @@ fun FolderDialog(
     BackHandler(onBack = close)
 
     val p = progress.value
+    // While animating, icons are drawn in an overlay above everything (the grid would clip them)
+    val settled = p >= 0.999f && !closing
     val card = cardBounds
     val tile = origin ?: card?.let { Rect(it.center - Offset(60f, 60f), Size(120f, 120f)) }
     val tileBg = when (look.bg) {
@@ -239,20 +241,7 @@ fun FolderDialog(
                             colorFilter = iconFilter,
                             modifier = Modifier
                                 .onGloballyPositioned { finalIcon[k] = it.boundsInRoot() }
-                                .graphicsLayer {
-                                    val f = finalIcon[k]
-                                    val s = if (tile != null) previewRect(tile, i, look.style) else null
-                                    if (f == null || s == null || f.width == 0f) {
-                                        alpha = 0f
-                                    } else {
-                                        val q = progress.value
-                                        val sc = lerpF(s.width / f.width, 1f, q)
-                                        scaleX = sc; scaleY = sc
-                                        translationX = (s.center.x - f.center.x) * (1f - q)
-                                        translationY = (s.center.y - f.center.y) * (1f - q)
-                                        alpha = if (i < previewCount(look.style)) 1f else q.coerceIn(0f, 1f)
-                                    }
-                                }
+                                .graphicsLayer { alpha = if (settled) 1f else 0f }
                                 .size(48.dp)
                                 .clip(iconShape)
                         )
@@ -264,6 +253,26 @@ fun FolderDialog(
                         )
                     }
                 }
+            }
+        }
+
+        // Flying icons: from their spot in the folder tile to their place in the open folder
+        if (!settled && tile != null) {
+            folder.apps.forEachIndexed { i, app ->
+                val f = finalIcon[app.key()] ?: return@forEachIndexed
+                val start = previewRect(tile, i, look.style)
+                val r = lerpRect(start, f, p.coerceIn(0f, 1.1f))
+                val inPreview = i < previewCount(look.style)
+                Image(
+                    bitmap = iconFor(app),
+                    contentDescription = null,
+                    colorFilter = iconFilter,
+                    modifier = Modifier
+                        .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+                        .size(with(density) { r.width.coerceAtLeast(1f).toDp() })
+                        .graphicsLayer { alpha = if (inPreview) 1f else p.coerceIn(0f, 1f) }
+                        .clip(iconShape)
+                )
             }
         }
     }
