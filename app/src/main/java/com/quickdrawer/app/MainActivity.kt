@@ -76,7 +76,8 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDismiss = { finish() },
-                    blurSupported = blurSupported
+                    blurSupported = blurSupported,
+                    appVersion = BuildConfig.VERSION_NAME
                 )
 
                 androidx.compose.runtime.DisposableEffect(Unit) {

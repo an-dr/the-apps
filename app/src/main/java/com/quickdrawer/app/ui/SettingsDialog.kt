@@ -1,6 +1,14 @@
 package com.quickdrawer.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.DrawerConfig
+import com.quickdrawer.app.data.IconFilter
+import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
 
@@ -33,6 +43,7 @@ import kotlin.math.roundToInt
 fun SettingsDialog(
     config: DrawerConfig,
     blurSupported: Boolean,
+    appVersion: String,
     onConfigChange: (DrawerConfig) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -48,21 +59,56 @@ fun SettingsDialog(
                 ChipRow(
                     options = TabPosition.entries,
                     selected = config.tabPosition,
-                    label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    label = { prettyEnum(it) },
                     onSelect = { onConfigChange(config.copy(tabPosition = it)) }
                 )
 
+                ToggleRow("Slide to select", "Touch the tabs and slide your finger to switch", config.slideToSelect) {
+                    onConfigChange(config.copy(slideToSelect = it))
+                }
+
+                ToggleRow("Show group names", "Off: tabs show icons only", config.showGroupNames) {
+                    onConfigChange(config.copy(showGroupNames = it))
+                }
+
                 Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Slide to select", color = TextPrimary, fontSize = 14.sp)
-                        Text("Touch the tabs and slide your finger to switch", fontSize = 11.sp)
+                SectionTitle("App icons")
+                ChipRow(
+                    options = IconFilter.entries,
+                    selected = config.iconFilter,
+                    label = { prettyEnum(it) },
+                    onSelect = { onConfigChange(config.copy(iconFilter = it)) }
+                )
+                if (config.iconFilter == IconFilter.TINTED) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TintSwatches.forEach { c ->
+                            Box(
+                                Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(c))
+                                    .border(
+                                        width = if (c == config.iconTint) 2.dp else 0.dp,
+                                        color = TextPrimary,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onConfigChange(config.copy(iconTint = c)) }
+                            )
+                        }
                     }
-                    Switch(
-                        checked = config.slideToSelect,
-                        onCheckedChange = { onConfigChange(config.copy(slideToSelect = it)) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Accent)
-                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Shape", color = TextPrimary, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                ChipRow(
+                    options = IconShape.entries,
+                    selected = config.iconShape,
+                    label = { prettyEnum(it) },
+                    onSelect = { onConfigChange(config.copy(iconShape = it)) }
+                )
+                ToggleRow("Show app names", null, config.showAppNames) {
+                    onConfigChange(config.copy(showAppNames = it))
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -70,7 +116,7 @@ fun SettingsDialog(
                 ChipRow(
                     options = BackgroundMode.entries,
                     selected = config.background,
-                    label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    label = { prettyEnum(it) },
                     enabled = { it != BackgroundMode.BLUR || blurSupported },
                     onSelect = { onConfigChange(config.copy(background = it)) }
                 )
@@ -110,8 +156,27 @@ fun SettingsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Done", color = Accent) }
+        },
+        dismissButton = {
+            Text("v$appVersion", fontSize = 11.sp, color = TextSecondary)
         }
     )
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 14.sp)
+            if (subtitle != null) Text(subtitle, fontSize = 11.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Accent)
+        )
+    }
 }
 
 @Composable
@@ -128,7 +193,10 @@ private fun <T> ChipRow(
     enabled: (T) -> Boolean = { true },
     onSelect: (T) -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState())
+    ) {
         options.forEach { opt ->
             FilterChip(
                 selected = opt == selected,

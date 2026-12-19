@@ -5,6 +5,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Versioning: versionName comes from version.properties (bump MAJOR/MINOR by hand),
+// the patch and versionCode come from the CI run number so every build upgrades the last one.
+val versionProps = java.util.Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
+val appVersionName = "${versionProps["MAJOR"]}.${versionProps["MINOR"]}.$buildNumber"
+val appVersionCode = 100 + buildNumber
+
 android {
     namespace = "com.quickdrawer.app"
     compileSdk = 36
@@ -13,8 +22,18 @@ android {
         applicationId = "com.quickdrawer.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+    }
+
+    signingConfigs {
+        // Fixed key committed to the repo so every CI build can upgrade the installed app.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -38,6 +57,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

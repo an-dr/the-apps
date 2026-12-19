@@ -86,7 +86,8 @@ fun DrawerScreen(
     onOpenAppInfo: (AppEntry) -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
-    blurSupported: Boolean = false
+    blurSupported: Boolean = false,
+    appVersion: String = ""
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var selectedCategoryId by remember { mutableStateOf(CategoryIds.ALL) }
@@ -114,6 +115,9 @@ fun DrawerScreen(
         }
         byQuery
     }
+
+    val iconFilter = remember(config.iconFilter, config.iconTint) { iconColorFilter(config.iconFilter, config.iconTint) }
+    val appIconShape = remember(config.iconShape) { iconShape(config.iconShape) }
 
     // Full-screen scrim: tap outside card to dismiss
     Box(
@@ -152,9 +156,8 @@ fun DrawerScreen(
                             searchQuery = ""
                             selectedCategoryId = it.id
                         },
-                        onLongPress = { cat ->
-                            if (!cat.isBuiltIn) categoryToManage = cat
-                        },
+                        showNames = config.showGroupNames,
+                        onLongPress = { cat -> categoryToManage = cat },
                         onAddClick = { showAddCategory = true }
                     )
                 }
@@ -238,10 +241,12 @@ fun DrawerScreen(
                                         Image(
                                             bitmap = app.icon,
                                             contentDescription = app.label,
+                                            colorFilter = iconFilter,
                                             modifier = Modifier
                                                 .size(46.dp)
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(appIconShape)
                                         )
+                                        if (config.showAppNames) {
                                         Spacer(Modifier.height(5.dp))
                                         Text(
                                             text = app.label,
@@ -252,6 +257,7 @@ fun DrawerScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
                                         )
+                                        }
                                     }
                                 }
                             }
@@ -273,6 +279,7 @@ fun DrawerScreen(
         SettingsDialog(
             config = config,
             blurSupported = blurSupported,
+            appVersion = appVersion,
             onConfigChange = onConfigChange,
             onDismiss = { showSettings = false }
         )
@@ -332,7 +339,7 @@ fun DrawerScreen(
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    cat.name,
+                                    cat.name.ifBlank { "(unnamed)" },
                                     color = if (isSelected) TextPrimary else TextSecondary,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                 )
@@ -365,167 +372,39 @@ fun DrawerScreen(
         )
     }
 
-    // Add custom category dialog
-    if (showAddCategory) {
-        AddCategoryDialog(
-            onDismiss = { showAddCategory = false },
-            onCreate = { name, iconKey ->
-                val newCat = CategoryDef(
-                    id = "custom_${UUID.randomUUID().toString().take(8)}",
-                    name = name.trim(),
-                    iconKey = iconKey,
-                    isBuiltIn = false
-                )
-                onConfigChange(config.copy(categories = config.categories + newCat))
-                selectedCategoryId = newCat.id
-                showAddCategory = false
-            }
-        )
-    }
-
-    // Delete custom category dialog
-    categoryToManage?.let { cat ->
-        AlertDialog(
-            onDismissRequest = { categoryToManage = null },
-            containerColor = Color(0xFF1D2230),
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
-            title = { Text("Delete \"${cat.name}\"?") },
-            text = { Text("Apps in this group will return to their default categories.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val remaining = config.categories.filterNot { it.id == cat.id }
-                    val cleanedOverrides = config.appOverrides.filterValues { it != cat.id }
-                    onConfigChange(config.copy(categories = remaining, appOverrides = cleanedOverrides))
-                    if (selectedCategoryId == cat.id) selectedCategoryId = CategoryIds.ALL
-                    categoryToManage = null
-                }) {
-                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = Color(0xFFF7768E), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Delete", color = Color(0xFFF7768E))
+    // Create / edit group dialog
+    if (showAddCategory || categoryToManage != null) {
+        val editing = categoryToManage
+        GroupEditDialog(
+            existing = editing,
+            onDismiss = { showAddCategory = false; categoryToManage = null },
+            onSave = { name, iconKey ->
+                if (editing == null) {
+                    val newCat = CategoryDef(
+                        id = "custom_${UUID.randomUUID().toString().take(8)}",
+                        name = name,
+                        iconKey = iconKey,
+                        isBuiltIn = false
+                    )
+                    onConfigChange(config.copy(categories = config.categories + newCat))
+                    selectedCategoryId = newCat.id
+                } else {
+                    onConfigChange(config.copy(categories = config.categories.map {
+                        if (it.id == editing.id) it.copy(name = name, iconKey = iconKey) else it
+                    }))
                 }
+                showAddCategory = false; categoryToManage = null
             },
-            dismissButton = {
-                TextButton(onClick = { categoryToManage = null }) {
-                    Text("Cancel", color = TextSecondary)
+            onDelete = if (editing != null && !editing.isBuiltIn) {
+                {
+                    val remaining = config.categories.filterNot { it.id == editing.id }
+                    val cleanedOverrides = config.appOverrides.filterValues { it != editing.id }
+                    onConfigChange(config.copy(categories = remaining, appOverrides = cleanedOverrides))
+                    if (selectedCategoryId == editing.id) selectedCategoryId = CategoryIds.ALL
+                    categoryToManage = null
                 }
-            }
+            } else null
         )
     }
 }
 
-@Composable
-private fun SearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(SearchBg)
-            .padding(horizontal = 12.dp)
-    ) {
-        Icon(
-            Icons.Rounded.Search,
-            contentDescription = null,
-            tint = TextSecondary,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
-                Text("Search apps...", color = TextSecondary, fontSize = 14.sp)
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
-                cursorBrush = SolidColor(Accent),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        if (value.isNotEmpty()) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = "Clear",
-                tint = TextSecondary,
-                modifier = Modifier
-                    .size(18.dp)
-                    .clickable { onValueChange("") }
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddCategoryDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String, String) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var selectedIcon by remember { mutableStateOf("folder") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1D2230),
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
-        title = { Text("New Group") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Group name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-                Text("Icon:", fontSize = 12.sp, color = TextSecondary)
-                Spacer(Modifier.height(8.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(6),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.height(86.dp)
-                ) {
-                    items(SelectableIconKeys) { key ->
-                        val isSelected = key == selectedIcon
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) Accent.copy(alpha = 0.25f) else SearchBg)
-                                .clickable { selectedIcon = key }
-                        ) {
-                            Icon(
-                                iconForKey(key),
-                                contentDescription = key,
-                                tint = if (isSelected) Accent else TextSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = { onCreate(name, selectedIcon) }
-            ) {
-                Text("Create", color = if (name.isNotBlank()) Accent else TextSecondary)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
-            }
-        }
-    )
-}

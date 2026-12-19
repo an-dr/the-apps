@@ -64,6 +64,7 @@ fun CategoryRail(
     selectedId: String,
     vertical: Boolean,
     slideToSelect: Boolean,
+    showNames: Boolean,
     onSelect: (CategoryDef) -> Unit,
     onLongPress: (CategoryDef) -> Unit,
     onAddClick: () -> Unit
@@ -120,14 +121,15 @@ fun CategoryRail(
                     onClick = { onSelect(cat) },
                     onLongClick = { onLongPress(cat) }
                 )
-                .padding(vertical = 8.dp, horizontal = 2.dp)
+                .padding(vertical = if (showNames) 8.dp else 12.dp, horizontal = 2.dp)
         ) {
             Icon(
                 imageVector = iconForKey(cat.iconKey),
-                contentDescription = cat.name,
+                contentDescription = cat.name.ifBlank { cat.iconKey },
                 tint = if (selected) Accent else TextSecondary,
                 modifier = Modifier.size(22.dp)
             )
+            if (showNames && cat.name.isNotBlank()) {
             Spacer(Modifier.height(3.dp))
             Text(
                 text = cat.name,
@@ -136,6 +138,7 @@ fun CategoryRail(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            }
         }
     }
 

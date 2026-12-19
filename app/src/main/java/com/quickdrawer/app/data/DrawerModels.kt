@@ -30,8 +30,19 @@ data class DrawerConfig(
     val background: BackgroundMode = BackgroundMode.DIM,
     val blurRadius: Int = 40,
     val dimAmount: Float = 0.55f,
-    val panelOpacity: Float = 0.95f
+    val panelOpacity: Float = 0.95f,
+    val showGroupNames: Boolean = true,
+    val showAppNames: Boolean = true,
+    val iconFilter: IconFilter = IconFilter.ORIGINAL,
+    val iconShape: IconShape = IconShape.ORIGINAL,
+    val iconTint: Long = 0xFF7AA2F7
 )
+
+@Serializable
+enum class IconFilter { ORIGINAL, MUTED, GRAYSCALE, TINTED }
+
+@Serializable
+enum class IconShape { ORIGINAL, CIRCLE, SQUIRCLE, SQUARE }
 
 @Serializable
 enum class TabPosition { LEFT, RIGHT, TOP, BOTTOM }

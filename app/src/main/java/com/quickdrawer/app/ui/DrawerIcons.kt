@@ -1,38 +1,54 @@
 package com.quickdrawer.app.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ShoppingCart
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
 
-val SelectableIconKeys = listOf(
-    "folder", "star", "work", "code", "home",
-    "cart", "heart", "settings", "games", "play", "forum", "build"
+private val IconMap: Map<String, ImageVector> = linkedMapOf(
+    "apps" to Icons.Rounded.Apps,
+    "folder" to Icons.Rounded.Folder,
+    "star" to Icons.Rounded.Star,
+    "heart" to Icons.Rounded.Favorite,
+    "home" to Icons.Rounded.Home,
+    "work" to Icons.Rounded.Work,
+    "code" to Icons.Rounded.Code,
+    "terminal" to Icons.Rounded.Terminal,
+    "build" to Icons.Rounded.Build,
+    "settings" to Icons.Rounded.Settings,
+    "forum" to Icons.Rounded.Forum,
+    "chat" to Icons.Rounded.Chat,
+    "mail" to Icons.Rounded.Email,
+    "phone" to Icons.Rounded.Phone,
+    "people" to Icons.Rounded.People,
+    "play" to Icons.Rounded.PlayCircle,
+    "music" to Icons.Rounded.MusicNote,
+    "movie" to Icons.Rounded.Movie,
+    "camera" to Icons.Rounded.PhotoCamera,
+    "photo" to Icons.Rounded.Image,
+    "games" to Icons.Rounded.SportsEsports,
+    "puzzle" to Icons.Rounded.Extension,
+    "book" to Icons.Rounded.MenuBook,
+    "school" to Icons.Rounded.School,
+    "news" to Icons.Rounded.Newspaper,
+    "cart" to Icons.Rounded.ShoppingCart,
+    "money" to Icons.Rounded.AccountBalanceWallet,
+    "bank" to Icons.Rounded.AccountBalance,
+    "map" to Icons.Rounded.Map,
+    "car" to Icons.Rounded.DirectionsCar,
+    "flight" to Icons.Rounded.Flight,
+    "food" to Icons.Rounded.Restaurant,
+    "fitness" to Icons.Rounded.FitnessCenter,
+    "health" to Icons.Rounded.MonitorHeart,
+    "pets" to Icons.Rounded.Pets,
+    "cloud" to Icons.Rounded.Cloud,
+    "lock" to Icons.Rounded.Lock,
+    "smart_home" to Icons.Rounded.Lightbulb,
+    "print" to Icons.Rounded.Print,
+    "calendar" to Icons.Rounded.CalendarMonth,
+    "bolt" to Icons.Rounded.Bolt,
+    "rocket" to Icons.Rounded.RocketLaunch,
 )
 
-fun iconForKey(key: String): ImageVector = when (key) {
-    "apps" -> Icons.Rounded.Apps
-    "forum" -> Icons.Rounded.Forum
-    "play" -> Icons.Rounded.PlayCircle
-    "games" -> Icons.Rounded.SportsEsports
-    "build" -> Icons.Rounded.Build
-    "star" -> Icons.Rounded.Star
-    "work" -> Icons.Rounded.Work
-    "code" -> Icons.Rounded.Code
-    "home" -> Icons.Rounded.Home
-    "cart" -> Icons.Rounded.ShoppingCart
-    "heart" -> Icons.Rounded.Favorite
-    "settings" -> Icons.Rounded.Settings
-    else -> Icons.Rounded.Folder
-}
+val SelectableIconKeys: List<String> = IconMap.keys.toList()
+
+fun iconForKey(key: String): ImageVector = IconMap[key] ?: Icons.Rounded.Folder
