@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -112,6 +114,7 @@ fun FolderDialog(
     onRename: (String) -> Unit,
     origin: Rect?,
     border: BorderStroke?,
+    anchored: Boolean = true,
     onDismiss: () -> Unit
 ) {
     var name by remember(folder.folder.id) { mutableStateOf(folder.folder.name) }
@@ -122,6 +125,8 @@ fun FolderDialog(
     val finalIcon = remember { mutableStateMapOf<String, Rect>() }
     val density = LocalDensity.current
     val cardRadiusPx = with(density) { 28.dp.toPx() }
+    val topInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
 
     LaunchedEffect(cardBounds != null) {
         if (cardBounds != null) progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
@@ -174,7 +179,20 @@ fun FolderDialog(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .align(Alignment.Center)
+                .then(
+                    if (anchored && origin != null) Modifier.layout { measurable, c ->
+                        // Native-style: centre the folder over its icon, kept inside the safe area
+                        val pl = measurable.measure(c.copy(minWidth = 0, minHeight = 0))
+                        val margin = 8.dp.roundToPx()
+                        val top = topInset + margin
+                        val bottom = c.maxHeight - bottomInset - margin
+                        val x = (origin.center.x - pl.width / 2f).roundToInt()
+                            .coerceIn(margin, (c.maxWidth - pl.width - margin).coerceAtLeast(margin))
+                        val y = (origin.center.y - pl.height / 2f).roundToInt()
+                            .coerceIn(top, (bottom - pl.height).coerceAtLeast(top))
+                        layout(c.maxWidth, c.maxHeight) { pl.place(x, y) }
+                    } else Modifier.align(Alignment.Center)
+                )
                 .fillMaxWidth(0.86f)
                 .widthIn(max = 460.dp)
                 .onGloballyPositioned { if (cardBounds == null) cardBounds = it.boundsInRoot() }

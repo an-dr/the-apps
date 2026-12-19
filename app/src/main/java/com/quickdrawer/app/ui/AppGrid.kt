@@ -206,6 +206,7 @@ fun AppGrid(
     iconFilter: ColorFilter?,
     iconShape: Shape,
     folderLook: FolderLook,
+    hiddenKey: String? = null,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onOpenFolder: (FolderItem, Rect?) -> Unit,
     onMenu: (GridItem) -> Unit,
@@ -259,7 +260,7 @@ fun AppGrid(
                 modifier = Modifier
                     .then(if (anim) Modifier.animateItem() else Modifier)
                     .onGloballyPositioned { coords = it; itemBounds[k] = it.boundsInRoot() }
-                    .graphicsLayer { alpha = if (isDragged) 0.25f else 1f }
+                    .graphicsLayer { alpha = if (k == hiddenKey) 0f else if (isDragged) 0.25f else 1f }
                     .clip(RoundedCornerShape(14.dp))
                     .background(mergeBg)
                     .pointerInput(k) {

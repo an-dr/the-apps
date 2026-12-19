@@ -83,6 +83,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.Velocity
 import com.quickdrawer.app.data.BorderStyle
@@ -392,26 +393,37 @@ fun DrawerScreen(
                         modifier = paneModifier
                             .nestedScroll(pullConn)
                             .pointerInput(config.swipeGroups, config.searchMode) {
-                                // Horizontal swipe = switch group; pull down where nothing scrolls = show search
+                                // Runs in the Initial pass (before the scrolling grid) so a horizontal swipe is
+                                // claimed even over scrollable content. Long-press drags are left alone.
                                 val slop = viewConfiguration.touchSlop
+                                val longPress = viewConfiguration.longPressTimeoutMillis
                                 awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                     var total = Offset.Zero
-                                    var horizontal: Boolean? = null
+                                    var mode = 0 // 0 undecided, 1 horizontal swipe, 2 vertical/other
+                                    var othersConsumed = false
                                     while (true) {
-                                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                                        val ch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                                         if (!ch.pressed) break
-                                        if (ch.isConsumed) return@awaitEachGesture // grid scroll / icon drag took it
                                         total += ch.positionChange()
-                                        if (horizontal == null && total.getDistance() > slop * 1.5f) {
-                                            horizontal = kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.2f
+                                        if (mode == 0) {
+                                            if (ch.uptimeMillis - down.uptimeMillis > longPress) mode = 2
+                                            else if (config.swipeGroups && kotlin.math.abs(total.x) > slop && kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.5f) mode = 1
+                                            else if (kotlin.math.abs(total.y) > slop) mode = 2
+                                        }
+                                        if (mode == 1) ch.consume()
+                                        if (mode == 2) {
+                                            // see whether the grid / an icon drag used it (Final pass)
+                                            val fin = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
+                                            if (fin == null || !fin.pressed) break
+                                            if (fin.isConsumed) othersConsumed = true
                                         }
                                     }
                                     val threshold = 56.dp.toPx()
-                                    if (horizontal == true && config.swipeGroups && kotlin.math.abs(total.x) > threshold) {
+                                    if (mode == 1 && kotlin.math.abs(total.x) > threshold) {
                                         switchGroupBy(if (total.x < 0) 1 else -1)
-                                    } else if (horizontal == false && total.y > threshold) {
-                                        revealSearch()
+                                    } else if (mode == 2 && !othersConsumed && total.y > threshold) {
+                                        revealSearch() // pull down where nothing scrolls (empty group)
                                     }
                                 }
                             }
@@ -546,6 +558,7 @@ fun DrawerScreen(
                                 iconFilter = iconFilter,
                                 iconShape = appIconShape,
                                 folderLook = folderLook,
+                                hiddenKey = openFolderId?.let { "folder:$it" },
                                 onLaunch = onLaunchApp,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
                                 onMenu = { when (it) { is AppItem -> appForMenu = it.app; is FolderItem -> { folderOrigin = null; openFolderId = it.folder.id } } },
@@ -735,6 +748,7 @@ fun DrawerScreen(
                 },
                 onRename = { n -> onConfigChange(config.copy(folders = config.folders.map { if (it.id == fid) it.copy(name = n) else it })) },
                 look = folderLook,
+                anchored = config.folderAnchored,
                 origin = folderOrigin,
                 border = drawerBorder,
                 onDismiss = { openFolderId = null }

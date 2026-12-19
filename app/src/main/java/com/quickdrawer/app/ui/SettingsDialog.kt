@@ -227,6 +227,9 @@ fun SettingsDialog(
                         ToggleRow("Show app count badge", null, config.folderShowCount) {
                             onConfigChange(config.copy(folderShowCount = it))
                         }
+                        ToggleRow("Open over the folder icon", "Off: open in the middle of the screen", config.folderAnchored) {
+                            onConfigChange(config.copy(folderAnchored = it))
+                        }
                         ToggleRow("Folders first", "Keep folders at the top of each group", config.foldersFirst) {
                             onConfigChange(config.copy(foldersFirst = it))
                         }

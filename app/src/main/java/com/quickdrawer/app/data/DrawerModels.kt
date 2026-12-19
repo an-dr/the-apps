@@ -60,7 +60,8 @@ data class DrawerConfig(
     val tabRows: Int = 0,                 // 0 = auto, 1 or 2
     val swipeGroups: Boolean = true,
     val searchMode: SearchMode = SearchMode.ALWAYS,
-    val drawerStyle: DrawerStyle = DrawerStyle.CARD
+    val drawerStyle: DrawerStyle = DrawerStyle.CARD,
+    val folderAnchored: Boolean = true   // open folder over its icon (native) vs screen centre
 )
 
 @Serializable
