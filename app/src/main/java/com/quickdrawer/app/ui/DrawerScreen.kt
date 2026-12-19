@@ -153,7 +153,8 @@ fun DrawerScreen(
     blurSupported: Boolean = false,
     appVersion: String = "",
     onExport: () -> String = { "" },
-    onImport: (String) -> Boolean = { false }
+    onImport: (String) -> Boolean = { false },
+    onClosing: () -> Unit = {}
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
@@ -182,7 +183,7 @@ fun DrawerScreen(
         val visible = apps.filterNot { it.packageName in config.hiddenPackages }
         if (query.isNotBlank()) {
             val q = query.trim().lowercase()
-            return visible.filter { it.label.lowercase().contains(q) }.map(::AppItem)
+            return apps.filter { it.label.lowercase().contains(q) }.map(::AppItem) // hidden apps stay searchable
         }
         val byKey = visible.associateBy { it.key() }
         val folders = config.folders.filter { it.groupId == catId }
@@ -344,6 +345,7 @@ fun DrawerScreen(
     val animScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { shown = true }
     val animatedDismiss: () -> Unit = {
+        onClosing()
         if (config.animation == OpenAnimation.NONE) onDismiss() else {
             shown = false
             animScope.launch { delay(config.animationMs.toLong()); onDismiss() }
@@ -703,7 +705,8 @@ fun DrawerScreen(
             onImport = onImport,
             onConfigChange = onConfigChange,
             onDismiss = { showSettings = false },
-            previewApps = apps.filterNot { it.packageName in config.hiddenPackages }.take(18)
+            previewApps = apps.filterNot { it.packageName in config.hiddenPackages }.take(18),
+            allApps = apps
         )
     }
 
@@ -718,6 +721,7 @@ fun DrawerScreen(
             border = drawerBorder,
             onMoveTo = { moveAppTo(app, it) },
             onEdit = { appToRename = app },
+            onHide = { onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + app.packageName)) },
             onDismiss = { appForMenu = null }
         )
     }

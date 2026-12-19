@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(config.background, config.blurRadius, config.dimAmount, blurSupported) {
                     applyWindowBackground(config, blurSupported)
                 }
+                LaunchedEffect(Unit) {
+                    animateBackground(config, blurSupported, 1f, if (config.animation == com.quickdrawer.app.data.OpenAnimation.NONE) 120L else config.animationMs.toLong())
+                }
 
                 LaunchedEffect(Unit) {
                     apps = AppRepository.getApps(applicationContext)
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDismiss = { finish() },
+                    onClosing = { animateBackground(config, blurSupported, 0f, (config.animationMs * 0.8f).toLong()) },
                     blurSupported = blurSupported,
                     appVersion = BuildConfig.VERSION_NAME,
                     onExport = { store.exportJson(config) },
@@ -134,12 +138,29 @@ class MainActivity : ComponentActivity() {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && windowManager.isCrossWindowBlurEnabled
 
     /** Blur/dim whatever is behind this translucent window (home screen or the app underneath). */
+    /** 0 = no blur/dim, 1 = full; animated so the background eases in and out with the drawer. */
+    private var bgLevel = 0f
+    private var bgAnimator: android.animation.ValueAnimator? = null
+
+    private fun animateBackground(cfg: DrawerConfig, blurSupported: Boolean, to: Float, ms: Long) {
+        bgAnimator?.cancel()
+        bgAnimator = android.animation.ValueAnimator.ofFloat(bgLevel, to).apply {
+            duration = ms.coerceAtLeast(120L)
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener {
+                bgLevel = it.animatedValue as Float
+                applyWindowBackground(cfg, blurSupported)
+            }
+            start()
+        }
+    }
+
     private fun applyWindowBackground(cfg: DrawerConfig, blurSupported: Boolean) {
         val useBlur = cfg.background == BackgroundMode.BLUR && blurSupported
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (useBlur) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply { blurBehindRadius = cfg.blurRadius }
+                window.attributes = window.attributes.apply { blurBehindRadius = (cfg.blurRadius * bgLevel).toInt() }
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             }
@@ -148,7 +169,7 @@ class MainActivity : ComponentActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.setDimAmount(cfg.dimAmount)
+            window.setDimAmount(cfg.dimAmount * bgLevel)
         }
     }
 

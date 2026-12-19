@@ -71,7 +71,8 @@ fun SettingsDialog(
     onImport: (String) -> Boolean,
     onConfigChange: (DrawerConfig) -> Unit,
     onDismiss: () -> Unit,
-    previewApps: List<com.quickdrawer.app.data.AppEntry> = emptyList()
+    previewApps: List<com.quickdrawer.app.data.AppEntry> = emptyList(),
+    allApps: List<com.quickdrawer.app.data.AppEntry> = emptyList()
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var replay by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -170,6 +171,20 @@ fun SettingsDialog(
                     label = { if (it == SearchMode.ALWAYS) "Always shown" else "Pull down to show" },
                     onSelect = { onConfigChange(config.copy(searchMode = it)) }
                 )
+                val hidden = allApps.filter { it.packageName in config.hiddenPackages }.distinctBy { it.packageName }
+                SectionTitle("Hidden apps (${hidden.size})")
+                if (hidden.isEmpty()) Text("Long-press an app and choose Hide. Hidden apps still show up in search.", fontSize = 11.sp)
+                hidden.forEach { a ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        androidx.compose.foundation.Image(a.icon, null, Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)))
+                        Spacer(Modifier.size(10.dp))
+                        Text(a.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = {
+                            onConfigChange(config.copy(hiddenPackages = config.hiddenPackages - a.packageName))
+                        }) { Text("Unhide", color = Accent) }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 ToggleRow("Group title above apps", null, config.showGroupTitle) {
                     onConfigChange(config.copy(showGroupTitle = it))
                 }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -81,6 +82,7 @@ fun AppMenu(
     border: BorderStroke?,
     onMoveTo: (String) -> Unit,
     onEdit: () -> Unit,
+    onHide: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -138,6 +140,7 @@ fun AppMenu(
             MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
             MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
             MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
+            MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
             MenuItem(
                 Icons.Rounded.DriveFileMove, "Move to group",
                 trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
