@@ -476,8 +476,8 @@ fun SettingsDialog(
                         4 -> {
                         SectionTitle("Open animation")
                         ChipRow(
-                            options = OpenAnimation.entries,
-                            selected = config.animation,
+                            options = listOf(OpenAnimation.NONE, OpenAnimation.FADE),
+                            selected = effectiveAnimation(config.animation),
                             label = { prettyEnum(it) },
                             onSelect = { onConfigChange(config.copy(animation = it)) }
                         )

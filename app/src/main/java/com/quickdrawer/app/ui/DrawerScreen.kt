@@ -463,7 +463,7 @@ fun DrawerScreen(
             transitionSpec = { tween(config.animationMs, easing = FastOutSlowInEasing) },
             label = "reveal"
         ) { if (it == EnterExitState.Visible) 1f else 0f }
-        val revealMod = if (config.animation == OpenAnimation.REVEAL) Modifier.graphicsLayer {
+        val revealMod = if (false) Modifier.graphicsLayer {
             clip = true
             shape = GenericShape { size, _ ->
                 val c = Offset(size.width / 2f, if (config.tabPosition == TabPosition.TOP) 0f else size.height)

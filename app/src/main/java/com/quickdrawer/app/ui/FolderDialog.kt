@@ -78,18 +78,23 @@ private fun lerpRect(a: Rect, b: Rect, t: Float) =
     Rect(lerpF(a.left, b.left, t), lerpF(a.top, b.top, t), lerpF(a.right, b.right, t), lerpF(a.bottom, b.bottom, t))
 
 /** Where app #i sits inside the closed folder tile, so it can fly from there to its place in the open folder. */
-private fun previewRect(tile: Rect, i: Int, style: FolderStyle): Rect {
+private fun previewRect(tile: Rect, i: Int, style: FolderStyle, count: Int): Rect {
     val s = tile.width
     fun sq(l: Float, t: Float, size: Float) = Rect(Offset(tile.left + l, tile.top + t), Size(size, size))
     val hidden = Rect(tile.center - Offset(s * 0.05f, s * 0.05f), Size(s * 0.1f, s * 0.1f))
     return when (style) {
+        // Mirrors FolderIcon: rows are full width (left-aligned), and the used rows are centred vertically
         FolderStyle.GRID4 -> if (i < 4) {
             val mini = 0.33f * s; val gap = 0.06f * s; val off = 0.14f * s
-            sq(off + (i % 2) * (mini + gap), off + (i / 2) * (mini + gap), mini)
+            val rows = (minOf(count, 4) + 1) / 2
+            val top = (s - (rows * mini + (rows - 1) * gap)) / 2f
+            sq(off + (i % 2) * (mini + gap), top + (i / 2) * (mini + gap), mini)
         } else hidden
         FolderStyle.GRID9 -> if (i < 9) {
             val gap = 0.04f * s; val mini = (0.78f * s - 2 * gap) / 3; val off = 0.11f * s
-            sq(off + (i % 3) * (mini + gap), off + (i / 3) * (mini + gap), mini)
+            val rows = (minOf(count, 9) + 2) / 3
+            val top = (s - (rows * mini + (rows - 1) * gap)) / 2f
+            sq(off + (i % 3) * (mini + gap), top + (i / 3) * (mini + gap), mini)
         } else hidden
         FolderStyle.STACK -> if (i < 3) {
             val step = 0.12f * s; val off = 0.09f * s
@@ -286,7 +291,7 @@ fun FolderDialog(
         if (!showReal && tile != null) {
             folder.apps.forEachIndexed { i, app ->
                 val f = finalIcon[app.key()] ?: return@forEachIndexed
-                val start = previewRect(tile, i, look.style)
+                val start = previewRect(tile, i, look.style, folder.apps.size)
                 val inPreview = i < previewCount(look.style)
                 Image(
                     bitmap = iconFor(app),

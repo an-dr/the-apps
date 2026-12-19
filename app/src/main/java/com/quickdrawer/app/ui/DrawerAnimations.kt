@@ -23,7 +23,11 @@ import androidx.compose.ui.Alignment
 import com.quickdrawer.app.data.TabPosition
 
 /** SLIDE comes in from the side the tabs are on, so it follows the layout. */
-fun drawerEnter(anim: OpenAnimation, ms: Int, pos: TabPosition): EnterTransition {
+/** Only None and Fade are offered: anything richer is hidden behind the system's own app-launch animation. */
+fun effectiveAnimation(anim: OpenAnimation) = if (anim == OpenAnimation.NONE) OpenAnimation.NONE else OpenAnimation.FADE
+
+fun drawerEnter(animIn: OpenAnimation, ms: Int, pos: TabPosition): EnterTransition {
+    val anim = effectiveAnimation(animIn)
     val fade = fadeIn(tween(ms, easing = LinearOutSlowInEasing))
     return when (anim) {
         OpenAnimation.NONE -> EnterTransition.None
@@ -47,7 +51,8 @@ fun drawerEnter(anim: OpenAnimation, ms: Int, pos: TabPosition): EnterTransition
     }
 }
 
-fun drawerExit(anim: OpenAnimation, ms: Int, pos: TabPosition): ExitTransition {
+fun drawerExit(animIn: OpenAnimation, ms: Int, pos: TabPosition): ExitTransition {
+    val anim = effectiveAnimation(animIn)
     val t = (ms * 0.8f).toInt()
     val fade = fadeOut(tween(t, easing = FastOutLinearInEasing))
     return when (anim) {
