@@ -2,9 +2,6 @@ package com.quickdrawer.app.ui
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ShortcutInfo
-import android.content.pm.ShortcutManager
-import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
@@ -32,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
@@ -55,7 +51,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.IntOffset
@@ -142,7 +137,6 @@ fun AppMenu(
             HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
             MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
             MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
-            MenuItem(Icons.Rounded.AddToHomeScreen, "Add to home screen") { run { pinToHome(context, app, icon) } }
             MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
             MenuItem(
                 Icons.Rounded.DriveFileMove, "Move to group",
@@ -203,23 +197,4 @@ private fun uninstall(context: Context, app: AppEntry) {
     } catch (e: Exception) {
         Toast.makeText(context, "Can't uninstall ${app.label}", Toast.LENGTH_SHORT).show()
     }
-}
-
-/** Asks the current home screen to pin a shortcut that launches the app. */
-private fun pinToHome(context: Context, app: AppEntry, icon: ImageBitmap) {
-    val sm = context.getSystemService(ShortcutManager::class.java)
-    if (sm == null || !sm.isRequestPinShortcutSupported) {
-        Toast.makeText(context, "Your home screen doesn't support adding shortcuts", Toast.LENGTH_SHORT).show()
-        return
-    }
-    val intent = Intent(Intent.ACTION_MAIN)
-        .addCategory(Intent.CATEGORY_LAUNCHER)
-        .setClassName(app.packageName, app.activityName)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    val info = ShortcutInfo.Builder(context, "app:${app.packageName}/${app.activityName}")
-        .setShortLabel(app.label.ifBlank { app.packageName })
-        .setIcon(AndroidIcon.createWithBitmap(icon.asAndroidBitmap()))
-        .setIntent(intent)
-        .build()
-    sm.requestPinShortcut(info, null)
 }
