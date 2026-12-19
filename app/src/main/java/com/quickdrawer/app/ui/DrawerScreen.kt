@@ -166,7 +166,8 @@ fun DrawerScreen(
     appVersion: String = "",
     onExport: () -> String = { "" },
     onImport: (String) -> Boolean = { false },
-    onClosing: () -> Unit = {}
+    onClosing: () -> Unit = {},
+    onDismissProgress: (Float) -> Unit = {}
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
@@ -335,9 +336,20 @@ fun DrawerScreen(
         val from = pullPx
         searchScope.launch { animate(from, 0f, animationSpec = spring(stiffness = 600f)) { v, _ -> pullPx = v } }
     }
+    val screenH = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    // Background blur/dim follows the drag: fully cleared by the time the drawer is a third of the way down
+    LaunchedEffect(Unit) {
+        snapshotFlow { dismissPx }.collect { px -> onDismissProgress((px / (screenH / 3f)).coerceIn(0f, 1f)) }
+    }
     val releaseDismiss: () -> Unit = {
-        if (dismissPx >= dismissThreshold) dismissRef[0]?.invoke()
-        else {
+        if (dismissPx >= dismissThreshold) {
+            // keep going: slide the whole drawer off the bottom, then close
+            val from = dismissPx
+            searchScope.launch {
+                animate(from, screenH, animationSpec = tween(220, easing = FastOutSlowInEasing)) { v, _ -> dismissPx = v }
+                onDismiss()
+            }
+        } else {
             val from = dismissPx
             searchScope.launch { animate(from, 0f, animationSpec = spring(stiffness = 600f)) { v, _ -> dismissPx = v } }
         }
@@ -503,10 +515,7 @@ fun DrawerScreen(
                 .fillMaxSize()
                 .padding(start = padStart, end = padEnd, top = padTop, bottom = padBottom)
                 .then(revealMod)
-                .graphicsLayer {
-                    translationY = dismissPx
-                    alpha = 1f - (dismissPx / (dismissThreshold * 3f)).coerceIn(0f, 0.6f)
-                }
+                .graphicsLayer { translationY = dismissPx }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

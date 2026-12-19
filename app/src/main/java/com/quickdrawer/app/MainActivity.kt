@@ -98,6 +98,15 @@ class MainActivity : ComponentActivity() {
                     },
                     onDismiss = { finish() },
                     onClosing = { animateBackground(config, blurSupported, 0f, 160L) },
+                    onDismissProgress = { f ->
+                        // only while the user drags; leaves the opening fade-in alone otherwise
+                        if (f > 0f || lastDragFraction > 0f) {
+                            bgAnimator?.cancel()
+                            bgLevel = 1f - f
+                            applyWindowBackground(config, blurSupported)
+                        }
+                        lastDragFraction = f
+                    },
                     blurSupported = blurSupported,
                     appVersion = BuildConfig.VERSION_NAME,
                     onExport = { store.exportJson(config) },
@@ -145,6 +154,7 @@ class MainActivity : ComponentActivity() {
     /** Blur/dim whatever is behind this translucent window (home screen or the app underneath). */
     /** 0 = no blur/dim, 1 = full; animated so the background eases in and out with the drawer. */
     private var bgLevel = 0f
+    private var lastDragFraction = 0f
     private var bgAnimator: android.animation.ValueAnimator? = null
 
     private fun animateBackground(cfg: DrawerConfig, blurSupported: Boolean, to: Float, ms: Long) {
