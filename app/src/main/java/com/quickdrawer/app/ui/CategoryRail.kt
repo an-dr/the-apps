@@ -71,11 +71,13 @@ fun CategoryRail(
     slideToSelect: Boolean,
     showNames: Boolean,
     animate: Boolean = true,
+    tabBounds: MutableMap<String, Rect> = remember { mutableStateMapOf() },
+    hoverId: String? = null,
     onSelect: (CategoryDef) -> Unit,
     onLongPress: (CategoryDef) -> Unit,
     onAddClick: () -> Unit
 ) {
-    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    val itemBounds = tabBounds
     var railOrigin by remember { mutableStateOf(Offset.Zero) }
     val haptic = LocalHapticFeedback.current
     val currentCategories by rememberUpdatedState(categories)
@@ -116,9 +118,10 @@ fun CategoryRail(
 
     val tab: @Composable (CategoryDef) -> Unit = { cat ->
         val selected = cat.id == selectedId
-        val bg by animateColorAsState(if (selected) Accent.copy(alpha = 0.22f) else Color.Transparent, tween(if (animate) 180 else 0), label = "tabBg")
+        val hovered = cat.id == hoverId
+        val bg by animateColorAsState(if (hovered) Accent.copy(alpha = 0.45f) else if (selected) Accent.copy(alpha = 0.22f) else Color.Transparent, tween(if (animate) 180 else 0), label = "tabBg")
         val tint by animateColorAsState(if (selected) Accent else TextSecondary, tween(if (animate) 180 else 0), label = "tabTint")
-        val tabScale by animateFloatAsState(if (selected && animate) 1.08f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "tabScale")
+        val tabScale by animateFloatAsState(if (hovered) 1.3f else if (selected && animate) 1.08f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "tabScale")
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier

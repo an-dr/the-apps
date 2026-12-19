@@ -8,7 +8,8 @@ data class AppEntry(
     val activityName: String,
     val label: String,
     val defaultCategoryId: String,
-    val icon: ImageBitmap
+    val icon: ImageBitmap,      // system-shaped icon
+    val fullIcon: ImageBitmap   // unmasked square (adaptive layers / legacy on a plate), for custom shapes
 )
 
 @Serializable
@@ -38,8 +39,14 @@ data class DrawerConfig(
     val iconTint: Long = 0xFF7AA2F7,
     val animation: OpenAnimation = OpenAnimation.SCALE,
     val animationMs: Int = 220,
-    val inAppAnimations: Boolean = true
+    val inAppAnimations: Boolean = true,
+    val autoGroup: Boolean = true,              // put apps into groups by their Play category
+    val sortMode: SortMode = SortMode.NAME,
+    val appOrder: Map<String, List<String>> = emptyMap() // groupId -> app keys (manual sort)
 )
+
+@Serializable
+enum class SortMode { NAME, MANUAL }
 
 @Serializable
 enum class OpenAnimation { NONE, FADE, SCALE, SLIDE, POP }
@@ -57,7 +64,7 @@ enum class TabPosition { LEFT, RIGHT, TOP, BOTTOM }
 enum class BackgroundMode { NONE, DIM, BLUR }
 
 object CategoryIds {
-    const val ALL = "all"
+    const val ALL = "all" // shown as "Ungrouped": apps not in any group
     const val SOCIAL = "social"
     const val MEDIA = "media"
     const val GAMES = "games"
@@ -66,10 +73,9 @@ object CategoryIds {
 }
 
 fun defaultCategories(): List<CategoryDef> = listOf(
-    CategoryDef(CategoryIds.ALL, "All", "apps", isBuiltIn = true),
+    CategoryDef(CategoryIds.ALL, "Ungrouped", "inbox", isBuiltIn = true),
     CategoryDef(CategoryIds.SOCIAL, "Social", "forum", isBuiltIn = true),
     CategoryDef(CategoryIds.MEDIA, "Media", "play", isBuiltIn = true),
     CategoryDef(CategoryIds.GAMES, "Games", "games", isBuiltIn = true),
     CategoryDef(CategoryIds.TOOLS, "Tools", "build", isBuiltIn = true),
-    CategoryDef(CategoryIds.OTHER, "Other", "folder", isBuiltIn = true),
 )

@@ -66,6 +66,12 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import com.quickdrawer.app.data.SortMode
+import com.quickdrawer.app.data.IconShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -126,22 +132,35 @@ fun DrawerScreen(
 
     val validCategoryIds = remember(config.categories) { config.categories.map { it.id }.toSet() }
 
+    /** Effective group of an app, or null = ungrouped. Override "all" means explicitly ungrouped. */
+    fun groupOf(app: AppEntry): String? {
+        config.appOverrides[app.packageName]?.let { o ->
+            return o.takeIf { it in validCategoryIds && it != CategoryIds.ALL }
+        }
+        if (!config.autoGroup) return null
+        return app.defaultCategoryId.takeIf { it in validCategoryIds && it != CategoryIds.ALL }
+    }
+
     fun appsFor(catId: String, query: String): List<AppEntry> {
         val visible = apps.filterNot { it.packageName in config.hiddenPackages }
-        return if (query.isNotBlank()) {
+        if (query.isNotBlank()) {
             val q = query.trim().lowercase()
-            visible.filter { it.label.lowercase().contains(q) }
-        } else if (catId == CategoryIds.ALL) {
-            visible
-        } else {
-            visible.filter { app ->
-                val assigned = config.appOverrides[app.packageName]
-                    ?.takeIf { it in validCategoryIds }
-                    ?: app.defaultCategoryId
-                assigned == catId
-            }
+            return visible.filter { it.label.lowercase().contains(q) }
         }
+        val inGroup = if (catId == CategoryIds.ALL) visible.filter { groupOf(it) == null }
+                      else visible.filter { groupOf(it) == catId }
+        if (config.sortMode != SortMode.MANUAL) return inGroup
+        val order = config.appOrder[catId].orEmpty().withIndex().associate { it.value to it.index }
+        return inGroup.sortedWith(compareBy({ order[it.key()] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
     }
+
+    fun moveAppTo(app: AppEntry, groupId: String) {
+        onConfigChange(config.copy(appOverrides = config.appOverrides + (app.packageName to groupId)))
+    }
+
+    val drag = remember { DragState() }
+    val iconFor: (AppEntry) -> ImageBitmap = if (config.iconShape == IconShape.ORIGINAL) { a -> a.icon } else { a -> a.fullIcon }
+
 
     val iconFilter = remember(config.iconFilter, config.iconTint) { iconColorFilter(config.iconFilter, config.iconTint) }
     val appIconShape = remember(config.iconShape) { iconShape(config.iconShape) }
@@ -201,6 +220,8 @@ fun DrawerScreen(
                         },
                         showNames = config.showGroupNames,
                         animate = config.inAppAnimations,
+                        tabBounds = drag.tabBounds,
+                        hoverId = drag.hoverTabId,
                         onLongPress = { cat -> categoryToManage = cat },
                         onAddClick = { showAddCategory = true }
                     )
@@ -281,83 +302,29 @@ fun DrawerScreen(
                         } else if (list.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = if (searching) "No matching apps" else "No apps in this group",
+                                    text = if (searching) "No matching apps" else if (catId == CategoryIds.ALL) "Every app is in a group" else "No apps in this group",
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
                             }
                         } else {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(if (vertical) 4 else 5),
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(
-                                    items = list,
-                                    key = { "${it.packageName}/${it.activityName}" }
-                                ) { app ->
-                                    var iconBounds by remember { mutableStateOf<Rect?>(null) }
-                                    val interaction = remember { MutableInteractionSource() }
-                                    val pressed by interaction.collectIsPressedAsState()
-                                    var launching by remember { mutableStateOf(false) }
-                                    val scale by animateFloatAsState(
-                                        targetValue = when {
-                                            !anim -> 1f
-                                            launching -> 1.18f
-                                            pressed -> 0.86f
-                                            else -> 1f
-                                        },
-                                        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
-                                        label = "iconScale"
-                                    )
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .then(if (anim) Modifier.animateItem() else Modifier)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .combinedClickable(
-                                                interactionSource = interaction,
-                                                indication = LocalIndication.current,
-                                                onClick = {
-                                                    if (anim) {
-                                                        launching = true
-                                                        animScope.launch {
-                                                            delay(110)
-                                                            onLaunchApp(app, iconBounds)
-                                                        }
-                                                    } else onLaunchApp(app, iconBounds)
-                                                },
-                                                onLongClick = { appForMenu = app }
-                                            )
-                                            .padding(vertical = 6.dp, horizontal = 2.dp)
-                                    ) {
-                                        Image(
-                                            bitmap = app.icon,
-                                            contentDescription = app.label,
-                                            colorFilter = iconFilter,
-                                            modifier = Modifier
-                                                .onGloballyPositioned { iconBounds = it.boundsInWindow() }
-                                                .graphicsLayer { scaleX = scale; scaleY = scale }
-                                                .size(46.dp)
-                                                .clip(appIconShape)
-                                        )
-                                        if (config.showAppNames) {
-                                        Spacer(Modifier.height(5.dp))
-                                        Text(
-                                            text = app.label,
-                                            color = TextPrimary,
-                                            fontSize = 11.sp,
-                                            lineHeight = 13.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        }
-                                    }
-                                }
-                            }
+                            AppGrid(
+                                apps = list,
+                                columns = if (vertical) 4 else 5,
+                                showNames = config.showAppNames,
+                                anim = anim,
+                                reorderEnabled = config.sortMode == SortMode.MANUAL && !searching,
+                                drag = drag,
+                                iconFor = iconFor,
+                                iconFilter = iconFilter,
+                                iconShape = appIconShape,
+                                onLaunch = onLaunchApp,
+                                onMenu = { appForMenu = it },
+                                onReorder = { keys ->
+                                    onConfigChange(config.copy(appOrder = config.appOrder + (catId to keys)))
+                                },
+                                onDropOnTab = { app, tabId -> moveAppTo(app, tabId) }
+                            )
                         }
                         }
                     }
@@ -371,6 +338,22 @@ fun DrawerScreen(
                 }
             }
         }
+        }
+
+        // Floating icon while dragging
+        drag.app?.let { a ->
+            val half = with(LocalDensity.current) { 28.dp.toPx() }
+            Image(
+                bitmap = iconFor(a),
+                contentDescription = null,
+                colorFilter = iconFilter,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset { IntOffset((drag.pointer.x - half).roundToInt(), (drag.pointer.y - half * 2.4f).roundToInt()) }
+                    .size(56.dp)
+                    .graphicsLayer { alpha = 0.92f; shadowElevation = 12f }
+                    .clip(appIconShape)
+            )
         }
     }
 
@@ -388,10 +371,8 @@ fun DrawerScreen(
 
     // Long-press app dialog: reassign category or open App Info
     appForMenu?.let { app ->
-        val assignableCategories = config.categories.filter { it.id != CategoryIds.ALL }
-        val currentCatId = config.appOverrides[app.packageName]
-            ?.takeIf { it in validCategoryIds }
-            ?: app.defaultCategoryId
+        val assignableCategories = config.categories
+        val currentCatId = groupOf(app) ?: CategoryIds.ALL
 
         AlertDialog(
             onDismissRequest = { appForMenu = null },
@@ -425,9 +406,7 @@ fun DrawerScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (isSelected) Accent.copy(alpha = 0.2f) else Color.Transparent)
                                     .clickable {
-                                        val updated = config.appOverrides.toMutableMap()
-                                        updated[app.packageName] = cat.id
-                                        onConfigChange(config.copy(appOverrides = updated))
+                                        moveAppTo(app, cat.id)
                                         appForMenu = null
                                     }
                                     .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -496,10 +475,12 @@ fun DrawerScreen(
                 }
                 showAddCategory = false; categoryToManage = null
             },
-            onDelete = if (editing != null && !editing.isBuiltIn) {
+            onDelete = if (editing != null && editing.id != CategoryIds.ALL) {
                 {
                     val remaining = config.categories.filterNot { it.id == editing.id }
-                    val cleanedOverrides = config.appOverrides.filterValues { it != editing.id }
+                    // Apps in it become ungrouped (explicit, so auto-group doesn't pull them back)
+                    val cleanedOverrides = config.appOverrides.mapValues { (_, v) -> if (v == editing.id) CategoryIds.ALL else v } +
+                        apps.filter { groupOf(it) == editing.id }.associate { it.packageName to CategoryIds.ALL }
                     onConfigChange(config.copy(categories = remaining, appOverrides = cleanedOverrides))
                     if (selectedCategoryId == editing.id) selectedCategoryId = CategoryIds.ALL
                     categoryToManage = null

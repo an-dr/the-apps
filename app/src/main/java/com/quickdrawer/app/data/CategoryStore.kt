@@ -20,10 +20,13 @@ class CategoryStore(context: Context) {
                 raw.copy(tabPosition = TabPosition.RIGHT, railOnRight = false)
             } else raw
             // Ensure built-in "All" tab always exists
-            if (loaded.categories.none { it.id == CategoryIds.ALL }) {
-                loaded.copy(categories = defaultCategories() + loaded.categories.filterNot { it.isBuiltIn })
+            val renamed = loaded.copy(categories = loaded.categories.map {
+                if (it.id == CategoryIds.ALL && it.name == "All") it.copy(name = "Ungrouped", iconKey = "inbox") else it
+            })
+            if (renamed.categories.none { it.id == CategoryIds.ALL }) {
+                renamed.copy(categories = defaultCategories() + renamed.categories.filterNot { it.isBuiltIn })
             } else {
-                loaded
+                renamed
             }
         } catch (_: Exception) {
             DrawerConfig()

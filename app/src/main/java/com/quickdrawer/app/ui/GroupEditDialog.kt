@@ -108,7 +108,7 @@ fun GroupEditDialog(
                         Icon(Icons.Rounded.Delete, null, tint = Color(0xFFF7768E), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            if (confirmDelete) "Tap again to delete (apps return to defaults)" else "Delete group",
+                            if (confirmDelete) "Tap again to delete (its apps become ungrouped)" else "Delete group",
                             color = Color(0xFFF7768E),
                             fontSize = 13.sp
                         )

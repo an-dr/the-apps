@@ -37,6 +37,7 @@ import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.IconFilter
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.OpenAnimation
+import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
 
@@ -71,6 +72,22 @@ fun SettingsDialog(
                 ToggleRow("Show group names", "Off: tabs show icons only", config.showGroupNames) {
                     onConfigChange(config.copy(showGroupNames = it))
                 }
+
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Grouping & order")
+                ToggleRow("Auto-group by app type", "Off: apps stay in Ungrouped until you move them", config.autoGroup) {
+                    onConfigChange(config.copy(autoGroup = it))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Sort apps", color = TextPrimary, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                ChipRow(
+                    options = SortMode.entries,
+                    selected = config.sortMode,
+                    label = { if (it == SortMode.NAME) "A–Z" else "Manual (drag)" },
+                    onSelect = { onConfigChange(config.copy(sortMode = it)) }
+                )
+                Text("Long-press an icon and drag: onto a tab to move it there, between icons to reorder (Manual).", fontSize = 11.sp)
 
                 Spacer(Modifier.height(14.dp))
                 SectionTitle("App icons")

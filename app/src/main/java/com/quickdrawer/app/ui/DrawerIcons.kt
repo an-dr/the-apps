@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 private val IconMap: Map<String, ImageVector> = linkedMapOf(
     "apps" to Icons.Rounded.Apps,
+    "inbox" to Icons.Rounded.Inbox,
     "folder" to Icons.Rounded.Folder,
     "star" to Icons.Rounded.Star,
     "heart" to Icons.Rounded.Favorite,

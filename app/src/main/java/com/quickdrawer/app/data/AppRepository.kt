@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
@@ -37,15 +42,16 @@ object AppRepository {
                         val label = info.loadLabel(pm)?.toString()?.trim()
                             ?.ifEmpty { info.activityInfo.packageName }
                             ?: info.activityInfo.packageName
-                        val icon = info.loadIcon(pm)
-                            .toBitmap(width = 128, height = 128)
-                            .asImageBitmap()
+                        val drawable = info.loadIcon(pm)
+                        val icon = drawable.toBitmap(width = 128, height = 128).asImageBitmap()
+                        val fullIcon = fullBleed(drawable, 128).asImageBitmap()
                         AppEntry(
                             packageName = info.activityInfo.packageName,
                             activityName = info.activityInfo.name,
                             label = label,
                             defaultCategoryId = mapAndroidCategory(appInfo.category),
-                            icon = icon
+                            icon = icon,
+                            fullIcon = fullIcon
                         )
                     } catch (_: Exception) {
                         null
@@ -59,6 +65,31 @@ object AppRepository {
         }
     }
 
+    /**
+     * Square, unmasked icon so our own clip shape is the only shape.
+     * Adaptive icons: draw background + foreground layers (108dp canvas, 72dp visible -> 25% bleed per side).
+     * Legacy icons: centered on a white plate.
+     */
+    private fun fullBleed(d: Drawable, size: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val oldBounds = Rect(d.bounds)
+        if (d is AdaptiveIconDrawable) {
+            val inset = size / 4
+            listOfNotNull(d.background, d.foreground).forEach {
+                it.setBounds(-inset, -inset, size + inset, size + inset)
+                it.draw(c)
+            }
+        } else {
+            c.drawColor(android.graphics.Color.WHITE)
+            val pad = (size * 0.16f).toInt()
+            d.setBounds(pad, pad, size - pad, size - pad)
+            d.draw(c)
+            d.bounds = oldBounds
+        }
+        return bmp
+    }
+
     private fun mapAndroidCategory(category: Int): String = when (category) {
         ApplicationInfo.CATEGORY_GAME -> CategoryIds.GAMES
         ApplicationInfo.CATEGORY_AUDIO,
@@ -69,6 +100,6 @@ object AppRepository {
         ApplicationInfo.CATEGORY_PRODUCTIVITY,
         ApplicationInfo.CATEGORY_MAPS,
         ApplicationInfo.CATEGORY_ACCESSIBILITY -> CategoryIds.TOOLS
-        else -> CategoryIds.OTHER
+        else -> "" // no automatic group
     }
 }
