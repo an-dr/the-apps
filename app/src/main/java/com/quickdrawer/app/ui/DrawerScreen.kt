@@ -152,7 +152,7 @@ fun DrawerScreen(
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var folderOrigin by remember { mutableStateOf<Rect?>(null) }
-    var selectedCategoryId by remember { mutableStateOf(CategoryIds.ALL) }
+    var selectedCategoryId by remember { mutableStateOf(config.categories.firstOrNull()?.id ?: CategoryIds.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
     var showAddCategory by remember { mutableStateOf(false) }
@@ -327,13 +327,12 @@ fun DrawerScreen(
         val mH = if (sheet) 0.dp else config.marginH.dp
         val mTop = config.marginV.dp
         val mBottom = if (sheet) 0.dp else config.marginV.dp
-        // Keep content clear of status/nav bars only where the margin doesn't already
-        val innerPad = PaddingValues(
-            start = (bars.calculateStartPadding(dir) - mH).coerceAtLeast(0.dp),
-            top = (bars.calculateTopPadding() - mTop).coerceAtLeast(0.dp),
-            end = (bars.calculateEndPadding(dir) - mH).coerceAtLeast(0.dp),
-            bottom = (bars.calculateBottomPadding() - mBottom).coerceAtLeast(0.dp)
-        )
+        // The drawer always sits inside the status/navigation bars; margins are added on top.
+        val padStart = bars.calculateStartPadding(dir) + mH
+        val padEnd = bars.calculateEndPadding(dir) + mH
+        val padTop = bars.calculateTopPadding() + mTop
+        val padBottom = if (sheet) 0.dp else bars.calculateBottomPadding() + mBottom
+        val innerPad = PaddingValues(bottom = if (sheet) bars.calculateBottomPadding() else 0.dp)
         val revealP by transition.animateFloat(
             transitionSpec = { tween(config.animationMs, easing = FastOutSlowInEasing) },
             label = "reveal"
@@ -349,7 +348,7 @@ fun DrawerScreen(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = mH, end = mH, top = mTop, bottom = mBottom)
+                .padding(start = padStart, end = padEnd, top = padTop, bottom = padBottom)
                 .then(revealMod)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
