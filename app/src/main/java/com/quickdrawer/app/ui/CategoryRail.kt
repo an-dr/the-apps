@@ -1,13 +1,14 @@
 package com.quickdrawer.app.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,14 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,38 +28,35 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.CategoryDef
 
+private enum class PressResult { UP, MOVED, LONG, CANCEL }
+
 /**
- * Category tabs. Vertical (left/right) or horizontal (top/bottom).
- * With [slideToSelect], touching and dragging along the rail selects whichever
- * tab is under the finger (with a haptic tick), like a scrubber. Plain taps and
- * long-presses still work; the slide only kicks in once the finger moves past touch slop.
+ * Group tabs with one gesture handler for the whole rail:
+ * - touch: selects the tab under the finger immediately
+ * - slide (slideToSelect): selection follows the finger, snapping to the nearest tab
+ * - long-press + release: group menu
+ * - long-press + drag: reorder groups
+ * [rows]: 1, 2, or 0 = auto (2 when tabs would be cramped). For a vertical rail these are columns.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CategoryRail(
     categories: List<CategoryDef>,
@@ -72,76 +64,129 @@ fun CategoryRail(
     vertical: Boolean,
     slideToSelect: Boolean,
     showNames: Boolean,
+    rows: Int,
+    onSelect: (CategoryDef) -> Unit,
+    onLongPress: (CategoryDef) -> Unit,
+    onReorder: (List<String>) -> Unit,
     animate: Boolean = true,
     tabBounds: MutableMap<String, Rect> = remember { mutableStateMapOf() },
-    hoverId: String? = null,
-    onSelect: (CategoryDef) -> Unit,
-    onLongPress: (CategoryDef) -> Unit
+    hoverId: String? = null
 ) {
-    val itemBounds = tabBounds
+    var order by remember(categories) { mutableStateOf(categories) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
     var railOrigin by remember { mutableStateOf(Offset.Zero) }
     val haptic = LocalHapticFeedback.current
-    val currentCategories by rememberUpdatedState(categories)
     val currentSelected by rememberUpdatedState(selectedId)
-    val currentOnSelect by rememberUpdatedState(onSelect)
+    val onSelectState by rememberUpdatedState(onSelect)
+    val onLongPressState by rememberUpdatedState(onLongPress)
+    val onReorderState by rememberUpdatedState(onReorder)
+    val slideState by rememberUpdatedState(slideToSelect)
 
-    val slideModifier = if (slideToSelect) {
-        Modifier.pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                var dragging = false
-                var lastId: String? = null
+    tabBounds.keys.retainAll(categories.map { it.id }.toSet())
+
+    fun nearest(p: Offset): String? {
+        tabBounds.entries.firstOrNull { it.value.contains(p) }?.let { return it.key }
+        return tabBounds.entries.minByOrNull { (it.value.center - p).getDistanceSquared() }?.key
+    }
+
+    fun select(id: String?) {
+        if (id == null || id == currentSelected) return
+        order.firstOrNull { it.id == id }?.let {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSelectState(it)
+        }
+    }
+
+    val gesture = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val startId = nearest(down.position + railOrigin)
+            select(startId) // instant response on touch
+            val slop = viewConfiguration.touchSlop * 0.6f
+
+            val result = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                var r = PressResult.CANCEL
                 while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    if (!dragging && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                        dragging = true
-                    }
-                    if (dragging) {
-                        change.consume() // cancels child click / long-press
-                        val p = change.position + railOrigin
-                        val hitId = itemBounds.entries.firstOrNull { it.value.contains(p) }?.key
-                        if (hitId != null && hitId != lastId) {
-                            lastId = hitId
-                            if (hitId != currentSelected) {
-                                currentCategories.firstOrNull { it.id == hitId }?.let {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    currentOnSelect(it)
-                                }
-                            }
-                        }
+                    val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    if (ch == null) { r = PressResult.CANCEL; break }
+                    if (!ch.pressed) { r = PressResult.UP; break }
+                    if ((ch.position - down.position).getDistance() > slop) { r = PressResult.MOVED; break }
+                }
+                r
+            } ?: PressResult.LONG
+
+            when (result) {
+                PressResult.MOVED -> if (slideState) {
+                    while (true) {
+                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        ch.consume()
+                        select(nearest(ch.position + railOrigin))
                     }
                 }
+                PressResult.LONG -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    draggingId = startId
+                    var reordered = false
+                    var moved = false
+                    while (true) {
+                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        ch.consume()
+                        if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                        if (!moved || startId == null) continue
+                        val p = ch.position + railOrigin
+                        val over = tabBounds.entries.firstOrNull { it.key != startId && it.value.contains(p) }?.key ?: continue
+                        val from = order.indexOfFirst { it.id == startId }
+                        val to = order.indexOfFirst { it.id == over }
+                        if (from >= 0 && to >= 0) {
+                            order = order.toMutableList().apply { add(to, removeAt(from)) }
+                            reordered = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                    draggingId = null
+                    if (reordered) onReorderState(order.map { it.id })
+                    else if (!moved) order.firstOrNull { it.id == startId }?.let(onLongPressState)
+                }
+                else -> Unit
             }
         }
-    } else Modifier
+    }
 
-    // Prune bounds of deleted categories
-    itemBounds.keys.retainAll(categories.map { it.id }.toSet())
-
-    // Every tab gets an equal slice of the rail (capped), so all groups always fit.
-    val tab: @Composable (CategoryDef, Dp) -> Unit = { cat, slice ->
+    val tab: @Composable (CategoryDef, Dp, Dp) -> Unit = { cat, w, h ->
         val selected = cat.id == selectedId
         val hovered = cat.id == hoverId
-        val bg by animateColorAsState(if (hovered) Accent.copy(alpha = 0.45f) else if (selected) Accent.copy(alpha = 0.22f) else Color.Transparent, tween(if (animate) 180 else 0), label = "tabBg")
-        val tint by animateColorAsState(if (selected) Accent else TextSecondary, tween(if (animate) 180 else 0), label = "tabTint")
-        val tabScale by animateFloatAsState(if (hovered) 1.3f else if (selected && animate) 1.08f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "tabScale")
-        val showLabel = showNames && cat.name.isNotBlank() && slice >= (if (vertical) 50.dp else 52.dp)
-        val iconSize = minOf(22.dp, slice * 0.45f)
+        val dragging = cat.id == draggingId
+        val bg by animateColorAsState(
+            when {
+                hovered || dragging -> Accent.copy(alpha = 0.45f)
+                selected -> Accent.copy(alpha = 0.22f)
+                else -> Color.Transparent
+            },
+            tween(if (animate) 140 else 0), label = "tabBg"
+        )
+        val tint by animateColorAsState(if (selected) Accent else TextSecondary, tween(if (animate) 140 else 0), label = "tabTint")
+        val tabScale by animateFloatAsState(
+            when {
+                hovered || dragging -> 1.25f
+                selected && animate -> 1.08f
+                else -> 1f
+            },
+            spring(dampingRatio = 0.5f, stiffness = 900f), label = "tabScale"
+        )
+        val showLabel = showNames && cat.name.isNotBlank() && w >= 50.dp && h >= 48.dp
+        val iconSize = minOf(22.dp, minOf(w, h) * 0.5f)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .then(if (vertical) Modifier.width(58.dp).height(slice) else Modifier.width(slice).fillMaxHeight())
+                .width(w)
+                .height(h)
                 .padding(2.dp)
-                .onGloballyPositioned { itemBounds[cat.id] = it.boundsInRoot() }
+                .onGloballyPositioned { tabBounds[cat.id] = it.boundsInRoot() }
                 .clip(RoundedCornerShape(14.dp))
                 .background(bg)
-                .combinedClickable(
-                    onClick = { onSelect(cat) },
-                    onLongClick = { onLongPress(cat) }
-                )
         ) {
             Icon(
                 imageVector = iconForKey(cat.iconKey),
@@ -163,36 +208,47 @@ fun CategoryRail(
         }
     }
 
-    val n = categories.size.coerceAtLeast(1)
+    val n = order.size.coerceAtLeast(1)
     if (vertical) {
         BoxWithConstraints(
             modifier = Modifier
-                .width(66.dp)
                 .fillMaxHeight()
                 .background(RailBg)
-                .padding(vertical = 8.dp)
+                .padding(vertical = 8.dp, horizontal = 4.dp)
                 .onGloballyPositioned { railOrigin = it.positionInRoot() }
-                .then(slideModifier),
+                .then(gesture),
             contentAlignment = Alignment.TopCenter
         ) {
-            val slice = minOf(maxHeight / n, 68.dp)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { categories.forEach { tab(it, slice) } }
+            val r = when (rows) { 1, 2 -> rows; else -> if (maxHeight / n < 44.dp) 2 else 1 }
+            val perCol = (n + r - 1) / r
+            val colW = if (r == 1) 58.dp else 46.dp
+            val slice = minOf(maxHeight / perCol, 68.dp)
+            Row {
+                order.chunked(perCol).forEach { col ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { col.forEach { tab(it, colW, slice) } }
+                }
+            }
         }
     } else {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
                 .background(RailBg)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .onGloballyPositioned { railOrigin = it.positionInRoot() }
-                .then(slideModifier)
+                .then(gesture)
         ) {
-            val slice = minOf(maxWidth / n, 96.dp)
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                modifier = Modifier.fillMaxWidth().fillMaxHeight()
-            ) { categories.forEach { tab(it, slice) } }
+            val r = when (rows) { 1, 2 -> rows; else -> if (maxWidth / n < 48.dp) 2 else 1 }
+            val perRow = (n + r - 1) / r
+            val rowH = if (r == 1) 56.dp else 42.dp
+            val slice = minOf(maxWidth / perRow, 96.dp)
+            Column {
+                order.chunked(perRow).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { tab(it, slice, rowH) }
+                    }
+                }
+            }
         }
     }
 }

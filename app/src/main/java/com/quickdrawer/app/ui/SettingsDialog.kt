@@ -38,6 +38,8 @@ import com.quickdrawer.app.data.IconFilter
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.SortMode
+import com.quickdrawer.app.data.SearchMode
+import com.quickdrawer.app.data.DrawerStyle
 import com.quickdrawer.app.data.BorderStyle
 import androidx.compose.runtime.remember
 import com.quickdrawer.app.data.FolderStyle
@@ -132,7 +134,29 @@ fun SettingsDialog(
                             onConfigChange(config.copy(slideToSelect = it))
                         }
 
-                        ToggleRow("Group title above apps", null, config.showGroupTitle) {
+                        Spacer(Modifier.height(10.dp))
+                Text("Tab rows", color = TextPrimary, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                ChipRow(
+                    options = listOf(0, 1, 2),
+                    selected = config.tabRows,
+                    label = { if (it == 0) "Auto" else "$it" },
+                    onSelect = { onConfigChange(config.copy(tabRows = it)) }
+                )
+                Text("Auto uses two rows only when the tabs get cramped. Long-press a tab and drag to reorder groups.", fontSize = 11.sp)
+                ToggleRow("Swipe to switch groups", "Swipe left/right over the apps", config.swipeGroups) {
+                    onConfigChange(config.copy(swipeGroups = it))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Search bar", color = TextPrimary, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                ChipRow(
+                    options = SearchMode.entries,
+                    selected = config.searchMode,
+                    label = { if (it == SearchMode.ALWAYS) "Always shown" else "Pull down to show" },
+                    onSelect = { onConfigChange(config.copy(searchMode = it)) }
+                )
+                ToggleRow("Group title above apps", null, config.showGroupTitle) {
                     onConfigChange(config.copy(showGroupTitle = it))
                 }
                 ToggleRow("Show group names", "Off: tabs show icons only", config.showGroupNames) {
@@ -227,6 +251,14 @@ fun SettingsDialog(
                     value = config.borderWidth,
                     range = 0f..4f,
                     onChange = { onConfigChange(config.copy(borderWidth = (it * 2).roundToInt() / 2f)) }
+                )
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Drawer style")
+                ChipRow(
+                    options = DrawerStyle.entries,
+                    selected = config.drawerStyle,
+                    label = { if (it == DrawerStyle.CARD) "Floating card" else "Bottom sheet" },
+                    onSelect = { onConfigChange(config.copy(drawerStyle = it)) }
                 )
                 Spacer(Modifier.height(14.dp))
                 SectionTitle("Drawer size")

@@ -1,20 +1,15 @@
 package com.quickdrawer.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import kotlinx.coroutines.launch
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -34,36 +30,74 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.FolderBg
+import com.quickdrawer.app.data.FolderStyle
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
+private fun lerpRect(a: Rect, b: Rect, t: Float) =
+    Rect(lerpF(a.left, b.left, t), lerpF(a.top, b.top, t), lerpF(a.right, b.right, t), lerpF(a.bottom, b.bottom, t))
+
+/** Where app #i sits inside the closed folder tile, so it can fly from there to its place in the open folder. */
+private fun previewRect(tile: Rect, i: Int, style: FolderStyle): Rect {
+    val s = tile.width
+    fun sq(l: Float, t: Float, size: Float) = Rect(Offset(tile.left + l, tile.top + t), Size(size, size))
+    val hidden = Rect(tile.center - Offset(s * 0.05f, s * 0.05f), Size(s * 0.1f, s * 0.1f))
+    return when (style) {
+        FolderStyle.GRID4 -> if (i < 4) {
+            val mini = 0.33f * s; val gap = 0.06f * s; val off = 0.14f * s
+            sq(off + (i % 2) * (mini + gap), off + (i / 2) * (mini + gap), mini)
+        } else hidden
+        FolderStyle.GRID9 -> if (i < 9) {
+            val gap = 0.04f * s; val mini = (0.78f * s - 2 * gap) / 3; val off = 0.11f * s
+            sq(off + (i % 3) * (mini + gap), off + (i / 3) * (mini + gap), mini)
+        } else hidden
+        FolderStyle.STACK -> if (i < 3) {
+            val step = 0.12f * s; val off = 0.09f * s
+            sq(off + step * (2 - i), off + step * i, 0.58f * s)
+        } else hidden
+        FolderStyle.FIRST -> if (i == 0) sq(0.16f * s, 0.16f * s, 0.68f * s) else hidden
+    }
+}
 
 /**
- * Android-style open folder: dimmed backdrop, a rounded card with the name on top (tap to rename)
- * and the apps in a grid. Tap outside or Back to close. Long-press an app to take it out.
+ * Open folder. The folder tile's background grows into the card and every app icon travels from its spot in
+ * the tile to its place in the grid (reversed on close). Tap outside / Back to close; long-press an app to take
+ * it out (the folder disappears when one app is left).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -72,6 +106,7 @@ fun FolderDialog(
     iconFor: (AppEntry) -> ImageBitmap,
     iconFilter: ColorFilter?,
     iconShape: Shape,
+    look: FolderLook,
     onLaunch: (AppEntry) -> Unit,
     onRemoveApp: (AppEntry) -> Unit,
     onRename: (String) -> Unit,
@@ -81,80 +116,95 @@ fun FolderDialog(
 ) {
     var name by remember(folder.folder.id) { mutableStateOf(folder.folder.name) }
     val scope = rememberCoroutineScope()
-    // Nova-style: card grows out of the folder icon and collapses back into it
-    val appear = remember { Animatable(0f) }
+    val progress = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     var cardBounds by remember { mutableStateOf<Rect?>(null) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+    val finalIcon = remember { mutableStateMapOf<String, Rect>() }
+    val density = LocalDensity.current
+    val cardRadiusPx = with(density) { 28.dp.toPx() }
+
+    LaunchedEffect(cardBounds != null) {
+        if (cardBounds != null) progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f))
+    }
     val close: () -> Unit = {
         if (!closing) {
             closing = true
             if (name.trim() != folder.folder.name) onRename(name.trim())
             scope.launch {
-                appear.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                progress.animateTo(0f, tween(240, easing = FastOutSlowInEasing))
                 onDismiss()
             }
         }
     }
     BackHandler(onBack = close)
 
+    val p = progress.value
+    val card = cardBounds
+    val tile = origin ?: card?.let { Rect(it.center - Offset(60f, 60f), Size(120f, 120f)) }
+    val tileBg = when (look.bg) {
+        FolderBg.SUBTLE -> SearchBg
+        FolderBg.ACCENT -> Accent.copy(alpha = 0.35f)
+        FolderBg.PANEL -> RailBg
+        FolderBg.NONE -> SearchBg.copy(alpha = 0f)
+    }
+    val lateAlpha = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
+
     Box(
-        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f * appear.value.coerceIn(0f, 1f)))
+            .background(Color.Black.copy(alpha = 0.45f * p.coerceIn(0f, 1f)))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close)
     ) {
+        // Growing background: from the folder tile to the card
+        if (card != null && tile != null) {
+            val r = lerpRect(tile, card, p.coerceIn(0f, 1.05f))
+            val radius = lerpF(tile.width * 0.28f, cardRadiusPx, p.coerceIn(0f, 1f))
+            val shape = RoundedCornerShape(with(density) { radius.toDp() })
+            Box(
+                Modifier
+                    .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+                    .size(with(density) { r.width.coerceAtLeast(1f).toDp() }, with(density) { r.height.coerceAtLeast(1f).toDp() })
+                    .then(if (border != null) Modifier.border(BorderStroke(border.width, border.brush), shape) else Modifier)
+                    .clip(shape)
+                    .background(lerp(tileBg, SearchBg, p.coerceIn(0f, 1f)))
+            )
+        }
+
+        // The real card layout (transparent); its contents animate into place
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
+                .align(Alignment.Center)
                 .fillMaxWidth(0.86f)
                 .widthIn(max = 460.dp)
                 .onGloballyPositioned { if (cardBounds == null) cardBounds = it.boundsInRoot() }
-                .graphicsLayer {
-                    val p = appear.value
-                    val card = cardBounds
-                    if (origin != null && card != null && card.width > 0f) {
-                        val startScale = origin.width / card.width
-                        val sc = startScale + (1f - startScale) * p
-                        scaleX = sc; scaleY = sc
-                        translationX = (origin.center.x - card.center.x) * (1f - p)
-                        translationY = (origin.center.y - card.center.y) * (1f - p)
-                    } else {
-                        val sc = 0.6f + 0.4f * p
-                        scaleX = sc; scaleY = sc
-                    }
-                    alpha = (p * 2.5f).coerceIn(0f, 1f)
-                    shape = RoundedCornerShape(28.dp)
-                    clip = true
-                }
-                .then(if (border != null) Modifier.border(border, RoundedCornerShape(28.dp)) else Modifier)
-                .clip(RoundedCornerShape(28.dp))
-                .background(SearchBg)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 16.dp, vertical = 18.dp)
-                .graphicsLayer { alpha = ((appear.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }
         ) {
-            Box(Modifier.fillMaxWidth()) {
-                BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = TextPrimary, fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
-                    ),
-                    cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp).fillMaxWidth()
-                )
-            }
+            BasicTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = TextPrimary, fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
+                ),
+                cursorBrush = SolidColor(Accent),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = lateAlpha }
+            )
             Spacer(Modifier.height(16.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (folder.apps.size <= 4) folder.apps.size.coerceAtLeast(2) else 4),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
+                userScrollEnabled = p > 0.95f,
                 modifier = Modifier.heightIn(max = 380.dp)
             ) {
-                items(folder.apps, key = { it.key() }) { app ->
+                items(folder.apps.size, key = { folder.apps[it].key() }) { i ->
+                    val app = folder.apps[i]
+                    val k = app.key()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -169,16 +219,41 @@ fun FolderDialog(
                             bitmap = iconFor(app),
                             contentDescription = app.label,
                             colorFilter = iconFilter,
-                            modifier = Modifier.size(48.dp).clip(iconShape)
+                            modifier = Modifier
+                                .onGloballyPositioned { finalIcon[k] = it.boundsInRoot() }
+                                .graphicsLayer {
+                                    val f = finalIcon[k]
+                                    val s = if (tile != null) previewRect(tile, i, look.style) else null
+                                    if (f == null || s == null || f.width == 0f) {
+                                        alpha = 0f
+                                    } else {
+                                        val q = progress.value
+                                        val sc = lerpF(s.width / f.width, 1f, q)
+                                        scaleX = sc; scaleY = sc
+                                        translationX = (s.center.x - f.center.x) * (1f - q)
+                                        translationY = (s.center.y - f.center.y) * (1f - q)
+                                        alpha = if (i < previewCount(look.style)) 1f else q.coerceIn(0f, 1f)
+                                    }
+                                }
+                                .size(48.dp)
+                                .clip(iconShape)
                         )
                         Spacer(Modifier.height(5.dp))
                         Text(
                             app.label, color = TextPrimary, fontSize = 11.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                            modifier = Modifier.graphicsLayer { alpha = lateAlpha }
                         )
                     }
                 }
             }
         }
     }
+}
+
+private fun previewCount(style: FolderStyle) = when (style) {
+    FolderStyle.GRID4 -> 4
+    FolderStyle.GRID9 -> 9
+    FolderStyle.STACK -> 3
+    FolderStyle.FIRST -> 1
 }

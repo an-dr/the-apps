@@ -66,6 +66,25 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import com.quickdrawer.app.data.DrawerStyle
+import com.quickdrawer.app.data.SearchMode
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.Velocity
 import com.quickdrawer.app.data.BorderStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.WindowInsets
@@ -217,6 +236,43 @@ fun DrawerScreen(
     }
 
     val drag = remember { DragState() }
+
+    // Search bar can be hidden and pulled down
+    var searchRevealed by remember { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    val revealSearch: () -> Unit = {
+        if (config.searchMode == SearchMode.PULL_DOWN && !searchRevealed) {
+            searchRevealed = true
+            animScope.launch { delay(120); runCatching { searchFocus.requestFocus() } }
+        }
+    }
+    val revealState = rememberUpdatedState(revealSearch)
+    val density = LocalDensity.current
+    val pullConn = remember {
+        object : NestedScrollConnection {
+            var acc = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    acc += available.y
+                    if (acc > with(density) { 64.dp.toPx() }) { acc = 0f; revealState.value() }
+                } else if (consumed.y != 0f) acc = 0f
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity { acc = 0f; return Velocity.Zero }
+        }
+    }
+
+    // Swipe left/right in the app area switches groups
+    val swipeFlag = remember { booleanArrayOf(false) }
+    val switchGroupBy: (Int) -> Unit = { step ->
+        val idx = config.categories.indexOfFirst { it.id == selectedCategoryId }
+        val next = config.categories.getOrNull(idx + step)
+        if (next != null) {
+            swipeFlag[0] = true
+            searchQuery = ""
+            selectedCategoryId = next.id
+        }
+    }
     val iconFor: (AppEntry) -> ImageBitmap = if (config.iconShape == IconShape.ORIGINAL) { a -> a.icon } else { a -> a.fullIcon }
 
 
@@ -266,25 +322,41 @@ fun DrawerScreen(
         ) {
         val bars = WindowInsets.systemBars.asPaddingValues()
         val dir = LocalLayoutDirection.current
-        val mH = config.marginH.dp
-        val mV = config.marginV.dp
+        val sheet = config.drawerStyle == DrawerStyle.SHEET
+        val mH = if (sheet) 0.dp else config.marginH.dp
+        val mTop = config.marginV.dp
+        val mBottom = if (sheet) 0.dp else config.marginV.dp
         // Keep content clear of status/nav bars only where the margin doesn't already
         val innerPad = PaddingValues(
             start = (bars.calculateStartPadding(dir) - mH).coerceAtLeast(0.dp),
-            top = (bars.calculateTopPadding() - mV).coerceAtLeast(0.dp),
+            top = (bars.calculateTopPadding() - mTop).coerceAtLeast(0.dp),
             end = (bars.calculateEndPadding(dir) - mH).coerceAtLeast(0.dp),
-            bottom = (bars.calculateBottomPadding() - mV).coerceAtLeast(0.dp)
+            bottom = (bars.calculateBottomPadding() - mBottom).coerceAtLeast(0.dp)
         )
+        val revealP by transition.animateFloat(
+            transitionSpec = { tween(config.animationMs, easing = FastOutSlowInEasing) },
+            label = "reveal"
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
+        val revealMod = if (config.animation == OpenAnimation.REVEAL) Modifier.graphicsLayer {
+            clip = true
+            shape = GenericShape { size, _ ->
+                val c = Offset(size.width / 2f, if (config.tabPosition == TabPosition.TOP) 0f else size.height)
+                val r = kotlin.math.hypot(size.width, size.height) * revealP
+                addOval(Rect(c.x - r, c.y - r, c.x + r, c.y + r))
+            }
+        } else Modifier
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = mH, vertical = mV)
+                .padding(start = mH, end = mH, top = mTop, bottom = mBottom)
+                .then(revealMod)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {} // absorb clicks inside card
                 ),
-            shape = RoundedCornerShape(config.cornerRadius.dp),
+            shape = if (sheet) RoundedCornerShape(topStart = config.cornerRadius.dp, topEnd = config.cornerRadius.dp)
+                    else RoundedCornerShape(config.cornerRadius.dp),
             color = CardBg.copy(alpha = config.panelOpacity),
             border = drawerBorder,
             tonalElevation = 8.dp,
@@ -300,7 +372,12 @@ fun DrawerScreen(
                         selectedId = if (searchQuery.isNotBlank()) "" else selectedCategoryId,
                         onSelect = {
                             searchQuery = ""
+                            swipeFlag[0] = false
                             selectedCategoryId = it.id
+                        },
+                        rows = config.tabRows,
+                        onReorder = { ids ->
+                            onConfigChange(config.copy(categories = ids.mapNotNull { id -> config.categories.firstOrNull { it.id == id } }))
                         },
                         showNames = config.showGroupNames,
                         animate = config.inAppAnimations,
@@ -313,9 +390,41 @@ fun DrawerScreen(
                 val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     Column(
                         modifier = paneModifier
+                            .nestedScroll(pullConn)
+                            .pointerInput(config.swipeGroups, config.searchMode) {
+                                // Horizontal swipe = switch group; pull down where nothing scrolls = show search
+                                val slop = viewConfiguration.touchSlop
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    var total = Offset.Zero
+                                    var horizontal: Boolean? = null
+                                    while (true) {
+                                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                                        if (!ch.pressed) break
+                                        if (ch.isConsumed) return@awaitEachGesture // grid scroll / icon drag took it
+                                        total += ch.positionChange()
+                                        if (horizontal == null && total.getDistance() > slop * 1.5f) {
+                                            horizontal = kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.2f
+                                        }
+                                    }
+                                    val threshold = 56.dp.toPx()
+                                    if (horizontal == true && config.swipeGroups && kotlin.math.abs(total.x) > threshold) {
+                                        switchGroupBy(if (total.x < 0) 1 else -1)
+                                    } else if (horizontal == false && total.y > threshold) {
+                                        revealSearch()
+                                    }
+                                }
+                            }
                             .padding(12.dp)
                     ) {
-                        // Top bar: Search + rail swap + refresh
+                        val searchVisible = config.searchMode == SearchMode.ALWAYS || searchRevealed || searchQuery.isNotBlank()
+                        AnimatedVisibility(
+                            visible = searchVisible,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                        Column {
+                        // Top bar: Search + settings + refresh
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -323,6 +432,7 @@ fun DrawerScreen(
                             SearchField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
+                                focusRequester = searchFocus,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(4.dp))
@@ -351,7 +461,20 @@ fun DrawerScreen(
                         }
 
                         Spacer(Modifier.height(10.dp))
+                        }
+                        }
 
+                        if (!searchVisible) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Spacer(Modifier.weight(1f))
+                                IconButton(onClick = { revealSearch() }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = TextSecondary, modifier = Modifier.size(20.dp))
+                                }
+                                IconButton(onClick = { showSettings = true }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = TextSecondary, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
                         if (config.showGroupTitle) {
                             val title = if (searchQuery.isNotBlank()) "Search"
                                 else config.categories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
@@ -385,7 +508,7 @@ fun DrawerScreen(
                                     val to = config.categories.indexOfFirst { it.id == targetState.second }
                                     val dir = if (to >= from) 1 else -1
                                     val spec = tween<IntOffset>(240, easing = FastOutSlowInEasing)
-                                    if (vertical) {
+                                    if (vertical && !swipeFlag[0]) {
                                         (slideInVertically(spec) { dir * it / 6 } + fadeIn(tween(200, 40))) togetherWith
                                             (slideOutVertically(spec) { -dir * it / 6 } + fadeOut(tween(120)))
                                     } else {
@@ -611,6 +734,7 @@ fun DrawerScreen(
                     if (remaining.none { it.id == fid }) openFolderId = null
                 },
                 onRename = { n -> onConfigChange(config.copy(folders = config.folders.map { if (it.id == fid) it.copy(name = n) else it })) },
+                look = folderLook,
                 origin = folderOrigin,
                 border = drawerBorder,
                 onDismiss = { openFolderId = null }
@@ -666,7 +790,8 @@ fun DrawerScreen(
 private fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -693,7 +818,9 @@ private fun SearchField(
                 singleLine = true,
                 textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
                 cursorBrush = SolidColor(Accent),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             )
         }
         if (value.isNotEmpty()) {

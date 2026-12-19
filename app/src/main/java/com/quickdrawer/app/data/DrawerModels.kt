@@ -56,8 +56,18 @@ data class DrawerConfig(
     val folderMatchIconShape: Boolean = false,
     val folderShowCount: Boolean = false,
     val borderWidth: Float = 1f,
-    val borderStyle: BorderStyle = BorderStyle.SUBTLE
+    val borderStyle: BorderStyle = BorderStyle.SUBTLE,
+    val tabRows: Int = 0,                 // 0 = auto, 1 or 2
+    val swipeGroups: Boolean = true,
+    val searchMode: SearchMode = SearchMode.ALWAYS,
+    val drawerStyle: DrawerStyle = DrawerStyle.CARD
 )
+
+@Serializable
+enum class SearchMode { ALWAYS, PULL_DOWN }
+
+@Serializable
+enum class DrawerStyle { CARD, SHEET }
 
 @Serializable
 enum class BorderStyle { SUBTLE, ACCENT, LIGHT }
@@ -81,7 +91,7 @@ data class FolderDef(
 enum class SortMode { NAME, MANUAL }
 
 @Serializable
-enum class OpenAnimation { NONE, FADE, SCALE, SLIDE, POP }
+enum class OpenAnimation { NONE, FADE, SCALE, SLIDE, POP, RISE, DROP, ZOOM, REVEAL, UNFOLD }
 
 @Serializable
 enum class IconFilter { ORIGINAL, MUTED, GRAYSCALE, TINTED }
