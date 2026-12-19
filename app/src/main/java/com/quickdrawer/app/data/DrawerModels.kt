@@ -54,8 +54,13 @@ data class DrawerConfig(
     val folderStyle: FolderStyle = FolderStyle.GRID4,
     val folderBg: FolderBg = FolderBg.SUBTLE,
     val folderMatchIconShape: Boolean = false,
-    val folderShowCount: Boolean = false
+    val folderShowCount: Boolean = false,
+    val borderWidth: Float = 1f,
+    val borderStyle: BorderStyle = BorderStyle.SUBTLE
 )
+
+@Serializable
+enum class BorderStyle { SUBTLE, ACCENT, LIGHT }
 
 @Serializable
 enum class FolderStyle { GRID4, GRID9, STACK, FIRST }

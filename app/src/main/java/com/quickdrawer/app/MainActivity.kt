@@ -81,7 +81,17 @@ class MainActivity : ComponentActivity() {
                     },
                     onDismiss = { finish() },
                     blurSupported = blurSupported,
-                    appVersion = BuildConfig.VERSION_NAME
+                    appVersion = BuildConfig.VERSION_NAME,
+                    onExport = { store.exportJson(config) },
+                    onImport = { text ->
+                        val imported = store.importJson(text)
+                        if (imported != null) {
+                            config = imported
+                            applyColors(imported)
+                            store.save(imported)
+                        }
+                        imported != null
+                    }
                 )
 
                 androidx.compose.runtime.DisposableEffect(Unit) {

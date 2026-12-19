@@ -33,6 +33,15 @@ class CategoryStore(context: Context) {
         }
     }
 
+    fun exportJson(config: DrawerConfig): String = json.encodeToString(DrawerConfig.serializer(), config)
+
+    /** Returns null if the text isn't a valid backup. */
+    fun importJson(text: String): DrawerConfig? = try {
+        json.decodeFromString(DrawerConfig.serializer(), text)
+    } catch (_: Exception) {
+        null
+    }
+
     fun save(config: DrawerConfig) {
         try {
             file.writeText(json.encodeToString(DrawerConfig.serializer(), config))

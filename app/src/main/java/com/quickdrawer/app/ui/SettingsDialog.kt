@@ -38,6 +38,8 @@ import com.quickdrawer.app.data.IconFilter
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.SortMode
+import com.quickdrawer.app.data.BorderStyle
+import androidx.compose.runtime.remember
 import com.quickdrawer.app.data.FolderStyle
 import com.quickdrawer.app.data.FolderBg
 import com.quickdrawer.app.data.TabPosition
@@ -63,10 +65,30 @@ fun SettingsDialog(
     config: DrawerConfig,
     blurSupported: Boolean,
     appVersion: String,
+    onExport: () -> String,
+    onImport: (String) -> Boolean,
     onConfigChange: (DrawerConfig) -> Unit,
     onDismiss: () -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var backupMsg by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) backupMsg = try {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(onExport().toByteArray()) }
+            "Exported."
+        } catch (e: Exception) { "Export failed: ${e.message}" }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) backupMsg = try {
+            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            if (text != null && onImport(text)) "Imported." else "That file isn't a valid backup."
+        } catch (e: Exception) { "Import failed: ${e.message}" }
+    }
     FullscreenPanel(
         onDismissRequest = onDismiss,
         containerColor = DialogBg,
@@ -80,7 +102,7 @@ fun SettingsDialog(
                     containerColor = Color.Transparent,
                     contentColor = Accent
                 ) {
-                    listOf("Layout", "Icons", "Look", "Motion").forEachIndexed { i, name ->
+                    listOf("Layout", "Icons", "Look", "Motion", "Backup").forEachIndexed { i, name ->
                         Tab(
                             selected = tab == i,
                             onClick = { tab = i },
@@ -192,7 +214,22 @@ fun SettingsDialog(
 
                         }
                         2 -> {
-                        SectionTitle("Drawer size")
+                        SectionTitle("Border")
+                ChipRow(
+                    options = BorderStyle.entries,
+                    selected = config.borderStyle,
+                    label = { prettyEnum(it) },
+                    onSelect = { onConfigChange(config.copy(borderStyle = it)) }
+                )
+                LabeledSlider(
+                    label = "Width",
+                    valueText = if (config.borderWidth <= 0f) "Off" else "${"%.1f".format(config.borderWidth)} dp",
+                    value = config.borderWidth,
+                    range = 0f..4f,
+                    onChange = { onConfigChange(config.copy(borderWidth = (it * 2).roundToInt() / 2f)) }
+                )
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Drawer size")
                 LabeledSlider(
                     label = "Side margin",
                     valueText = "${config.marginH} dp",
@@ -266,7 +303,7 @@ fun SettingsDialog(
                         )
 
                         }
-                        else -> {
+                        3 -> {
                         SectionTitle("Open animation")
                         ChipRow(
                             options = OpenAnimation.entries,
@@ -289,6 +326,26 @@ fun SettingsDialog(
                         }
 
 
+                        }
+                        else -> {
+                            SectionTitle("Backup")
+                            Text("Everything: settings, groups, icons, folders and app order. Apps are matched by package name, so a backup also works on another phone.", fontSize = 12.sp)
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                androidx.compose.material3.Button(
+                                    onClick = { exportLauncher.launch("the-apps-backup.json") },
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent)
+                                ) { Text("Export", color = Color.Black) }
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                                ) { Text("Import", color = Accent) }
+                            }
+                            backupMsg?.let {
+                                Spacer(Modifier.height(10.dp))
+                                Text(it, color = TextPrimary, fontSize = 13.sp)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("Importing replaces your current setup.", fontSize = 11.sp)
                         }
                     }
                 }

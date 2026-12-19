@@ -66,6 +66,8 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import com.quickdrawer.app.data.BorderStyle
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -123,11 +125,14 @@ fun DrawerScreen(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
     blurSupported: Boolean = false,
-    appVersion: String = ""
+    appVersion: String = "",
+    onExport: () -> String = { "" },
+    onImport: (String) -> Boolean = { false }
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
+    var folderOrigin by remember { mutableStateOf<Rect?>(null) }
     var selectedCategoryId by remember { mutableStateOf(CategoryIds.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
@@ -217,6 +222,14 @@ fun DrawerScreen(
 
     val iconFilter = remember(config.iconFilter, config.iconTint) { iconColorFilter(config.iconFilter, config.iconTint) }
     val appIconShape = remember(config.iconShape) { iconShape(config.iconShape) }
+    val drawerBorder: BorderStroke? = if (config.borderWidth <= 0f) null else BorderStroke(
+        config.borderWidth.dp,
+        when (config.borderStyle) {
+            BorderStyle.SUBTLE -> TextSecondary.copy(alpha = 0.25f)
+            BorderStyle.ACCENT -> Accent.copy(alpha = 0.7f)
+            BorderStyle.LIGHT -> Color.White.copy(alpha = 0.6f)
+        }
+    )
     val folderLook = FolderLook(
         style = config.folderStyle,
         bg = config.folderBg,
@@ -273,6 +286,7 @@ fun DrawerScreen(
                 ),
             shape = RoundedCornerShape(config.cornerRadius.dp),
             color = CardBg.copy(alpha = config.panelOpacity),
+            border = drawerBorder,
             tonalElevation = 8.dp,
             shadowElevation = 16.dp
         ) {
@@ -410,8 +424,8 @@ fun DrawerScreen(
                                 iconShape = appIconShape,
                                 folderLook = folderLook,
                                 onLaunch = onLaunchApp,
-                                onOpenFolder = { openFolderId = it.folder.id },
-                                onMenu = { when (it) { is AppItem -> appForMenu = it.app; is FolderItem -> openFolderId = it.folder.id } },
+                                onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
+                                onMenu = { when (it) { is AppItem -> appForMenu = it.app; is FolderItem -> { folderOrigin = null; openFolderId = it.folder.id } } },
                                 onMerge = { dragged, target -> merge(dragged, target, catId) },
                                 onReorder = { keys ->
                                     onConfigChange(config.copy(appOrder = config.appOrder + (catId to keys)))
@@ -464,6 +478,8 @@ fun DrawerScreen(
             config = config,
             blurSupported = blurSupported,
             appVersion = appVersion,
+            onExport = onExport,
+            onImport = onImport,
             onConfigChange = onConfigChange,
             onDismiss = { showSettings = false }
         )
@@ -595,10 +611,8 @@ fun DrawerScreen(
                     if (remaining.none { it.id == fid }) openFolderId = null
                 },
                 onRename = { n -> onConfigChange(config.copy(folders = config.folders.map { if (it.id == fid) it.copy(name = n) else it })) },
-                onUngroup = {
-                    onConfigChange(config.copy(folders = config.folders.filterNot { it.id == fid }))
-                    openFolderId = null
-                },
+                origin = folderOrigin,
+                border = drawerBorder,
                 onDismiss = { openFolderId = null }
             )
         }

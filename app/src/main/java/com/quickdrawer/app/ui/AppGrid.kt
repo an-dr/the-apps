@@ -207,7 +207,7 @@ fun AppGrid(
     iconShape: Shape,
     folderLook: FolderLook,
     onLaunch: (AppEntry, Rect?) -> Unit,
-    onOpenFolder: (FolderItem) -> Unit,
+    onOpenFolder: (FolderItem, Rect?) -> Unit,
     onMenu: (GridItem) -> Unit,
     onReorder: (List<String>) -> Unit,
     onDropOnTab: (GridItem, String) -> Unit,
@@ -335,7 +335,7 @@ fun AppGrid(
                     }
                     .clickable(interactionSource = interaction, indication = LocalIndication.current) {
                         when (item) {
-                            is FolderItem -> onOpenFolder(item)
+                            is FolderItem -> onOpenFolder(item, iconBounds)
                             is AppItem -> if (anim) {
                                 launching = true
                                 scope.launch { delay(110); onLaunch(item.app, iconBounds) }

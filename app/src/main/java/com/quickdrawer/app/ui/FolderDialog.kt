@@ -1,6 +1,15 @@
 package com.quickdrawer.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,7 +35,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -67,39 +75,65 @@ fun FolderDialog(
     onLaunch: (AppEntry) -> Unit,
     onRemoveApp: (AppEntry) -> Unit,
     onRename: (String) -> Unit,
-    onUngroup: () -> Unit,
+    origin: Rect?,
+    border: BorderStroke?,
     onDismiss: () -> Unit
 ) {
     var name by remember(folder.folder.id) { mutableStateOf(folder.folder.name) }
-    val close = {
-        if (name.trim() != folder.folder.name) onRename(name.trim())
-        onDismiss()
+    val scope = rememberCoroutineScope()
+    // Nova-style: card grows out of the folder icon and collapses back into it
+    val appear = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+    val close: () -> Unit = {
+        if (!closing) {
+            closing = true
+            if (name.trim() != folder.folder.name) onRename(name.trim())
+            scope.launch {
+                appear.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                onDismiss()
+            }
+        }
     }
     BackHandler(onBack = close)
-
-    val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 600f)) }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f * appear.value))
+            .background(Color.Black.copy(alpha = 0.45f * appear.value.coerceIn(0f, 1f)))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .graphicsLayer {
-                    val s = 0.85f + 0.15f * appear.value
-                    scaleX = s; scaleY = s; alpha = appear.value
-                }
                 .fillMaxWidth(0.86f)
                 .widthIn(max = 460.dp)
+                .onGloballyPositioned { if (cardBounds == null) cardBounds = it.boundsInRoot() }
+                .graphicsLayer {
+                    val p = appear.value
+                    val card = cardBounds
+                    if (origin != null && card != null && card.width > 0f) {
+                        val startScale = origin.width / card.width
+                        val sc = startScale + (1f - startScale) * p
+                        scaleX = sc; scaleY = sc
+                        translationX = (origin.center.x - card.center.x) * (1f - p)
+                        translationY = (origin.center.y - card.center.y) * (1f - p)
+                    } else {
+                        val sc = 0.6f + 0.4f * p
+                        scaleX = sc; scaleY = sc
+                    }
+                    alpha = (p * 2.5f).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape(28.dp)
+                    clip = true
+                }
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(28.dp)) else Modifier)
                 .clip(RoundedCornerShape(28.dp))
                 .background(SearchBg)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 16.dp, vertical = 18.dp)
+                .graphicsLayer { alpha = ((appear.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }
         ) {
             Box(Modifier.fillMaxWidth()) {
                 BasicTextField(
@@ -111,11 +145,8 @@ fun FolderDialog(
                         fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
                     ),
                     cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 44.dp).fillMaxWidth()
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp).fillMaxWidth()
                 )
-                IconButton(onClick = onUngroup, modifier = Modifier.align(Alignment.CenterEnd).size(36.dp)) {
-                    Icon(Icons.Rounded.FolderOff, contentDescription = "Ungroup folder", tint = TextSecondary, modifier = Modifier.size(20.dp))
-                }
             }
             Spacer(Modifier.height(16.dp))
             LazyVerticalGrid(
