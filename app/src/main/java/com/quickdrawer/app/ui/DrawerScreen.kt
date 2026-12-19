@@ -66,6 +66,9 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -401,7 +404,14 @@ fun DrawerScreen(
     // Appearance animation: enter on first frame, play exit before dismissing
     var shown by remember { mutableStateOf(false) }
     val animScope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { shown = true }
+    // Start the open animation only once the system-bar insets are known; otherwise the drawer is laid out
+    // without them for a frame or two and jumps when they arrive (visible flicker)
+    val insetsTop = WindowInsets.systemBars.getTop(LocalDensity.current)
+    val insetsReady = rememberUpdatedState(insetsTop > 0)
+    LaunchedEffect(Unit) {
+        withTimeoutOrNull(250) { snapshotFlow { insetsReady.value }.first { it } }
+        shown = true
+    }
     val animatedDismiss: () -> Unit = {
         onClosing() // background clears first, then the drawer leaves
         if (config.animation == OpenAnimation.NONE) animScope.launch { delay(160); onDismiss() } else {
@@ -426,7 +436,7 @@ fun DrawerScreen(
         contentAlignment = Alignment.Center
     ) {
         AnimatedVisibility(
-            visible = shown || config.animation == OpenAnimation.NONE,
+            visible = shown,
             enter = drawerEnter(config.animation, config.animationMs, config.tabPosition),
             exit = drawerExit(config.animation, config.animationMs, config.tabPosition)
         ) {
