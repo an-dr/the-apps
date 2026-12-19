@@ -40,6 +40,8 @@ import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -58,7 +60,7 @@ fun SettingsDialog(
     onDismiss: () -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    AlertDialog(
+    FullscreenPanel(
         onDismissRequest = onDismiss,
         containerColor = DialogBg,
         titleContentColor = TextPrimary,
@@ -84,7 +86,7 @@ fun SettingsDialog(
                 Spacer(Modifier.height(12.dp))
                 Column(
                     Modifier
-                        .heightIn(min = 320.dp, max = 420.dp)
+                        .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                 ) {
                     when (tab) {
@@ -101,7 +103,10 @@ fun SettingsDialog(
                             onConfigChange(config.copy(slideToSelect = it))
                         }
 
-                        ToggleRow("Show group names", "Off: tabs show icons only", config.showGroupNames) {
+                        ToggleRow("Group title above apps", null, config.showGroupTitle) {
+                    onConfigChange(config.copy(showGroupTitle = it))
+                }
+                ToggleRow("Show group names", "Off: tabs show icons only", config.showGroupNames) {
                             onConfigChange(config.copy(showGroupNames = it))
                         }
 
@@ -151,7 +156,33 @@ fun SettingsDialog(
 
                         }
                         2 -> {
-                        SectionTitle("Accent color")
+                        SectionTitle("Drawer size")
+                LabeledSlider(
+                    label = "Side margin",
+                    valueText = "${config.marginH} dp",
+                    value = config.marginH.toFloat(),
+                    range = 0f..48f,
+                    onChange = { onConfigChange(config.copy(marginH = it.roundToInt())) }
+                )
+                LabeledSlider(
+                    label = "Top & bottom margin",
+                    valueText = "${config.marginV} dp",
+                    value = config.marginV.toFloat(),
+                    range = 0f..240f,
+                    onChange = { onConfigChange(config.copy(marginV = it.roundToInt())) }
+                )
+                LabeledSlider(
+                    label = "Corner radius",
+                    valueText = "${config.cornerRadius} dp",
+                    value = config.cornerRadius.toFloat(),
+                    range = 0f..40f,
+                    onChange = { onConfigChange(config.copy(cornerRadius = it.roundToInt())) }
+                )
+                TextButton(onClick = { onConfigChange(config.copy(marginH = 0, marginV = 0, cornerRadius = 0)) }) {
+                    Text("Fullscreen", color = Accent)
+                }
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Accent color")
                         SwatchRow(TintSwatches, config.accentColor) { onConfigChange(config.copy(accentColor = it)) }
                         Spacer(Modifier.height(14.dp))
                         SectionTitle("Panel color")
@@ -326,6 +357,59 @@ private fun SwatchRow(swatches: List<Long>, selected: Long, onSelect: (Long) -> 
                     )
                     .clickable { onSelect(c) }
             )
+        }
+    }
+}
+
+/** Fullscreen settings page with a top bar; same slots as AlertDialog so the body stays unchanged. */
+@Composable
+private fun FullscreenPanel(
+    onDismissRequest: () -> Unit,
+    containerColor: Color,
+    titleContentColor: Color,
+    textContentColor: Color,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        androidx.compose.material3.Surface(
+            color = containerColor,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing)
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                    androidx.compose.material3.IconButton(onClick = onDismissRequest) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = titleContentColor
+                        )
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides titleContentColor,
+                        androidx.compose.material3.LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    ) { Box(Modifier.weight(1f)) { title() } }
+                    dismissButton()
+                    confirmButton()
+                }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides textContentColor
+                ) { Box(Modifier.weight(1f)) { text() } }
+            }
         }
     }
 }

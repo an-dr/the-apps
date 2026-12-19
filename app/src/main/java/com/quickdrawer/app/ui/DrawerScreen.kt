@@ -66,6 +66,12 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.quickdrawer.app.data.FolderDef
 import androidx.compose.material.icons.rounded.Edit
 import com.quickdrawer.app.data.SortMode
@@ -238,22 +244,33 @@ fun DrawerScreen(
             enter = drawerEnter(config.animation, config.animationMs, config.tabPosition),
             exit = drawerExit(config.animation, config.animationMs, config.tabPosition)
         ) {
+        val bars = WindowInsets.systemBars.asPaddingValues()
+        val dir = LocalLayoutDirection.current
+        val mH = config.marginH.dp
+        val mV = config.marginV.dp
+        // Keep content clear of status/nav bars only where the margin doesn't already
+        val innerPad = PaddingValues(
+            start = (bars.calculateStartPadding(dir) - mH).coerceAtLeast(0.dp),
+            top = (bars.calculateTopPadding() - mV).coerceAtLeast(0.dp),
+            end = (bars.calculateEndPadding(dir) - mH).coerceAtLeast(0.dp),
+            bottom = (bars.calculateBottomPadding() - mV).coerceAtLeast(0.dp)
+        )
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.93f)
-                .fillMaxHeight(0.78f)
+                .fillMaxSize()
+                .padding(horizontal = mH, vertical = mV)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {} // absorb clicks inside card
                 ),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(config.cornerRadius.dp),
             color = CardBg.copy(alpha = config.panelOpacity),
             tonalElevation = 8.dp,
             shadowElevation = 16.dp
         ) {
             val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
-            run {
+            Box(Modifier.fillMaxSize().padding(innerPad)) {
                 val rail: @Composable () -> Unit = {
                     CategoryRail(
                         vertical = vertical,
@@ -313,6 +330,28 @@ fun DrawerScreen(
                         }
 
                         Spacer(Modifier.height(10.dp))
+
+                        if (config.showGroupTitle) {
+                            val title = if (searchQuery.isNotBlank()) "Search"
+                                else config.categories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
+                            AnimatedContent(
+                                targetState = title,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                label = "groupTitle"
+                            ) { t ->
+                                if (t.isNotBlank()) {
+                                    Text(
+                                        t,
+                                        color = TextPrimary,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 6.dp, bottom = 10.dp)
+                                    )
+                                }
+                            }
+                        }
 
                         val anim = config.inAppAnimations
                         AnimatedContent(

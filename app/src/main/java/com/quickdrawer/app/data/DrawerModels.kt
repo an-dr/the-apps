@@ -45,7 +45,11 @@ data class DrawerConfig(
     val appOrder: Map<String, List<String>> = emptyMap(), // groupId -> app keys (manual sort)
     val accentColor: Long = 0xFF7AA2F7,
     val panelColor: Long = 0xFF161922,
-    val folders: List<FolderDef> = emptyList()
+    val folders: List<FolderDef> = emptyList(),
+    val marginH: Int = 14,      // dp around the drawer; 0/0 = fullscreen
+    val marginV: Int = 96,
+    val cornerRadius: Int = 24,
+    val showGroupTitle: Boolean = true
 )
 
 /** A folder lives inside one group (groupId; "all" = Ungrouped) and holds app keys ("package/activity"). */
