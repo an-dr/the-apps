@@ -369,6 +369,13 @@ fun DrawerScreen(
         val bars = WindowInsets.systemBars.asPaddingValues()
         val dir = LocalLayoutDirection.current
         val sheet = config.drawerStyle == DrawerStyle.SHEET
+        // Bottom sheet follows the physical screen corners so its outline doesn't cut across them
+        val view = androidx.compose.ui.platform.LocalView.current
+        val screenCorner = remember(view) {
+            val px = if (android.os.Build.VERSION.SDK_INT >= 31)
+                view.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0 else 0
+            if (px > 0) with(density) { px.toDp() } else config.cornerRadius.dp
+        }
         val mH = if (sheet) 0.dp else config.marginH.dp
         val mTop = config.marginV.dp
         val mBottom = if (sheet) 0.dp else (if (config.marginBottom < 0) config.marginV else config.marginBottom).dp
@@ -400,8 +407,10 @@ fun DrawerScreen(
                     indication = null,
                     onClick = {} // absorb clicks inside card
                 ),
-            shape = if (sheet) RoundedCornerShape(topStart = config.cornerRadius.dp, topEnd = config.cornerRadius.dp)
-                    else RoundedCornerShape(config.cornerRadius.dp),
+            shape = if (sheet) RoundedCornerShape(
+                        topStart = config.cornerRadius.dp, topEnd = config.cornerRadius.dp,
+                        bottomStart = screenCorner, bottomEnd = screenCorner
+                    ) else RoundedCornerShape(config.cornerRadius.dp),
             color = CardBg.copy(alpha = config.panelOpacity),
             border = drawerBorder,
             tonalElevation = 8.dp,
