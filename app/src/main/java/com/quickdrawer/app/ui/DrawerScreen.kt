@@ -240,10 +240,11 @@ fun DrawerScreen(
     // Search bar can be hidden and pulled down
     var searchRevealed by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
+    val searchScope = rememberCoroutineScope()
     val revealSearch: () -> Unit = {
         if (config.searchMode == SearchMode.PULL_DOWN && !searchRevealed) {
             searchRevealed = true
-            animScope.launch { delay(120); runCatching { searchFocus.requestFocus() } }
+            searchScope.launch { delay(120); runCatching { searchFocus.requestFocus() } }
         }
     }
     val revealState = rememberUpdatedState(revealSearch)

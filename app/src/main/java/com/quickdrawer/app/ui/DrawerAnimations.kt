@@ -20,7 +20,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.Alignment
 
-private fun stiff(ms: Int): Float = (2_000_000f / (ms * ms).coerceAtLeast(1)).coerceIn(100f, 3000f)
 import com.quickdrawer.app.data.TabPosition
 
 /** SLIDE comes in from the side the tabs are on, so it follows the layout. */
@@ -68,3 +67,5 @@ fun drawerExit(anim: OpenAnimation, ms: Int, pos: TabPosition): ExitTransition {
         }
     }
 }
+
+private fun stiff(ms: Int): Float = (2_000_000f / (ms * ms).coerceAtLeast(1)).coerceIn(100f, 3000f)
