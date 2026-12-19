@@ -39,6 +39,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -74,8 +76,7 @@ fun CategoryRail(
     tabBounds: MutableMap<String, Rect> = remember { mutableStateMapOf() },
     hoverId: String? = null,
     onSelect: (CategoryDef) -> Unit,
-    onLongPress: (CategoryDef) -> Unit,
-    onAddClick: () -> Unit
+    onLongPress: (CategoryDef) -> Unit
 ) {
     val itemBounds = tabBounds
     var railOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -116,16 +117,24 @@ fun CategoryRail(
         }
     } else Modifier
 
-    val tab: @Composable (CategoryDef) -> Unit = { cat ->
+    // Prune bounds of deleted categories
+    itemBounds.keys.retainAll(categories.map { it.id }.toSet())
+
+    // Every tab gets an equal slice of the rail (capped), so all groups always fit.
+    val tab: @Composable (CategoryDef, Dp) -> Unit = { cat, slice ->
         val selected = cat.id == selectedId
         val hovered = cat.id == hoverId
         val bg by animateColorAsState(if (hovered) Accent.copy(alpha = 0.45f) else if (selected) Accent.copy(alpha = 0.22f) else Color.Transparent, tween(if (animate) 180 else 0), label = "tabBg")
         val tint by animateColorAsState(if (selected) Accent else TextSecondary, tween(if (animate) 180 else 0), label = "tabTint")
         val tabScale by animateFloatAsState(if (hovered) 1.3f else if (selected && animate) 1.08f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "tabScale")
+        val showLabel = showNames && cat.name.isNotBlank() && slice >= (if (vertical) 50.dp else 52.dp)
+        val iconSize = minOf(22.dp, slice * 0.45f)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .width(if (vertical) 54.dp else 60.dp)
+                .then(if (vertical) Modifier.width(58.dp).height(slice) else Modifier.width(slice).fillMaxHeight())
+                .padding(2.dp)
                 .onGloballyPositioned { itemBounds[cat.id] = it.boundsInRoot() }
                 .clip(RoundedCornerShape(14.dp))
                 .background(bg)
@@ -133,89 +142,57 @@ fun CategoryRail(
                     onClick = { onSelect(cat) },
                     onLongClick = { onLongPress(cat) }
                 )
-                .padding(vertical = if (showNames) 8.dp else 12.dp, horizontal = 2.dp)
         ) {
             Icon(
                 imageVector = iconForKey(cat.iconKey),
                 contentDescription = cat.name.ifBlank { cat.iconKey },
                 tint = tint,
-                modifier = Modifier.size(22.dp).graphicsLayer { scaleX = tabScale; scaleY = tabScale }
+                modifier = Modifier.size(iconSize).graphicsLayer { scaleX = tabScale; scaleY = tabScale }
             )
-            if (showNames && cat.name.isNotBlank()) {
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = cat.name,
-                color = if (selected) TextPrimary else TextSecondary,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (showLabel) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = cat.name,
+                    color = if (selected) TextPrimary else TextSecondary,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
             }
         }
     }
 
-    val addButton: @Composable () -> Unit = {
-        IconButton(
-            onClick = onAddClick,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(SearchBg)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add group", tint = Accent)
-        }
-    }
-
-    // Prune bounds of deleted categories
-    itemBounds.keys.retainAll(categories.map { it.id }.toSet())
-
+    val n = categories.size.coerceAtLeast(1)
     if (vertical) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        BoxWithConstraints(
             modifier = Modifier
                 .width(66.dp)
                 .fillMaxHeight()
                 .background(RailBg)
-                .padding(vertical = 10.dp)
+                .padding(vertical = 8.dp)
+                .onGloballyPositioned { railOrigin = it.positionInRoot() }
+                .then(slideModifier),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .onGloballyPositioned { railOrigin = it.positionInRoot() }
-                    .then(slideModifier)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) { categories.forEach { tab(it) } }
-            }
-            Spacer(Modifier.height(6.dp))
-            addButton()
+            val slice = minOf(maxHeight / n, 68.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { categories.forEach { tab(it, slice) } }
         }
     } else {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
+                .height(64.dp)
                 .background(RailBg)
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .onGloballyPositioned { railOrigin = it.positionInRoot() }
+                .then(slideModifier)
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .onGloballyPositioned { railOrigin = it.positionInRoot() }
-                    .then(slideModifier)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) { categories.forEach { tab(it) } }
-            }
-            Spacer(Modifier.width(6.dp))
-            addButton()
+            val slice = minOf(maxWidth / n, 96.dp)
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth().fillMaxHeight()
+            ) { categories.forEach { tab(it, slice) } }
         }
     }
 }

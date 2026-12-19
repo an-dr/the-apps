@@ -42,7 +42,19 @@ data class DrawerConfig(
     val inAppAnimations: Boolean = true,
     val autoGroup: Boolean = true,              // put apps into groups by their Play category
     val sortMode: SortMode = SortMode.NAME,
-    val appOrder: Map<String, List<String>> = emptyMap() // groupId -> app keys (manual sort)
+    val appOrder: Map<String, List<String>> = emptyMap(), // groupId -> app keys (manual sort)
+    val accentColor: Long = 0xFF7AA2F7,
+    val panelColor: Long = 0xFF161922,
+    val folders: List<FolderDef> = emptyList()
+)
+
+/** A folder lives inside one group (groupId; "all" = Ungrouped) and holds app keys ("package/activity"). */
+@Serializable
+data class FolderDef(
+    val id: String,
+    val name: String,
+    val groupId: String,
+    val apps: List<String>
 )
 
 @Serializable

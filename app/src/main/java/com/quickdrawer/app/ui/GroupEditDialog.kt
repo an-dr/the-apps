@@ -52,7 +52,7 @@ fun GroupEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1D2230),
+        containerColor = DialogBg,
         titleContentColor = TextPrimary,
         textContentColor = TextSecondary,
         title = { Text(if (existing == null) "New Group" else "Edit Group") },

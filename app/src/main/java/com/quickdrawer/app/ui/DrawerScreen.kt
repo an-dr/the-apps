@@ -66,6 +66,8 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import com.quickdrawer.app.data.FolderDef
+import androidx.compose.material.icons.rounded.Edit
 import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.IconShape
 import androidx.compose.foundation.layout.offset
@@ -102,12 +104,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-internal val CardBg = Color(0xF2161922)
-internal val RailBg = Color(0xFF10131B)
-internal val SearchBg = Color(0xFF222736)
-internal val Accent = Color(0xFF7AA2F7)
-internal val TextPrimary = Color(0xFFE6EAF5)
-internal val TextSecondary = Color(0xFF9AA3B8)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -124,6 +120,8 @@ fun DrawerScreen(
     appVersion: String = ""
 ) {
     var showSettings by remember { mutableStateOf(false) }
+    var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
     var selectedCategoryId by remember { mutableStateOf(CategoryIds.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
@@ -141,21 +139,69 @@ fun DrawerScreen(
         return app.defaultCategoryId.takeIf { it in validCategoryIds && it != CategoryIds.ALL }
     }
 
-    fun appsFor(catId: String, query: String): List<AppEntry> {
+    fun itemsFor(catId: String, query: String): List<GridItem> {
         val visible = apps.filterNot { it.packageName in config.hiddenPackages }
         if (query.isNotBlank()) {
             val q = query.trim().lowercase()
-            return visible.filter { it.label.lowercase().contains(q) }
+            return visible.filter { it.label.lowercase().contains(q) }.map(::AppItem)
         }
-        val inGroup = if (catId == CategoryIds.ALL) visible.filter { groupOf(it) == null }
-                      else visible.filter { groupOf(it) == catId }
-        if (config.sortMode != SortMode.MANUAL) return inGroup
+        val byKey = visible.associateBy { it.key() }
+        val folders = config.folders.filter { it.groupId == catId }
+        val inFolders = folders.flatMap { it.apps }.toSet()
+        val folderItems = folders.mapNotNull { f ->
+            val fa = f.apps.mapNotNull { byKey[it] }
+            if (fa.isEmpty()) null else FolderItem(f, fa)
+        }
+        val groupApps = if (catId == CategoryIds.ALL) visible.filter { groupOf(it) == null }
+                        else visible.filter { groupOf(it) == catId }
+        val all: List<GridItem> = folderItems + groupApps.filter { it.key() !in inFolders }.map(::AppItem)
+        if (config.sortMode != SortMode.MANUAL) return all.sortedBy { it.label.lowercase() }
         val order = config.appOrder[catId].orEmpty().withIndex().associate { it.value to it.index }
-        return inGroup.sortedWith(compareBy({ order[it.key()] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
+        return all.sortedWith(compareBy({ order[it.key] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
     }
 
+    /** Remove app keys from folders; folders left with fewer than 2 apps dissolve. */
+    fun foldersWithout(keys: Set<String>, folders: List<FolderDef> = config.folders): List<FolderDef> =
+        folders.map { it.copy(apps = it.apps - keys) }.filter { it.apps.size >= 2 }
+
     fun moveAppTo(app: AppEntry, groupId: String) {
-        onConfigChange(config.copy(appOverrides = config.appOverrides + (app.packageName to groupId)))
+        onConfigChange(config.copy(
+            appOverrides = config.appOverrides + (app.packageName to groupId),
+            folders = foldersWithout(setOf(app.key()))
+        ))
+    }
+
+    fun moveFolderTo(f: FolderItem, groupId: String) {
+        onConfigChange(config.copy(
+            appOverrides = config.appOverrides + f.apps.associate { it.packageName to groupId },
+            folders = config.folders.map { if (it.id == f.folder.id) it.copy(groupId = groupId) else it }
+        ))
+    }
+
+    fun merge(dragged: AppItem, target: GridItem, groupId: String) {
+        val dk = dragged.key
+        val base = foldersWithout(setOf(dk))
+        when (target) {
+            is FolderItem -> onConfigChange(config.copy(
+                appOverrides = config.appOverrides + (dragged.app.packageName to groupId),
+                folders = base.map { if (it.id == target.folder.id) it.copy(apps = it.apps + dk) else it }
+            ))
+            is AppItem -> {
+                val f = FolderDef(
+                    id = UUID.randomUUID().toString().take(8),
+                    name = "Folder",
+                    groupId = groupId,
+                    apps = listOf(target.key, dk)
+                )
+                val order = config.appOrder[groupId]?.map { if (it == target.key) "folder:${f.id}" else it }
+                onConfigChange(config.copy(
+                    appOverrides = config.appOverrides +
+                        (dragged.app.packageName to groupId) + (target.app.packageName to groupId),
+                    folders = base + f,
+                    appOrder = if (order != null) config.appOrder + (groupId to order) else config.appOrder
+                ))
+            }
+        }
     }
 
     val drag = remember { DragState() }
@@ -222,8 +268,7 @@ fun DrawerScreen(
                         animate = config.inAppAnimations,
                         tabBounds = drag.tabBounds,
                         hoverId = drag.hoverTabId,
-                        onLongPress = { cat -> categoryToManage = cat },
-                        onAddClick = { showAddCategory = true }
+                        onLongPress = { cat -> groupMenuFor = cat }
                     )
                 }
 
@@ -293,7 +338,7 @@ fun DrawerScreen(
                             modifier = Modifier.fillMaxSize()
                         ) { (loading, catId, searching) ->
                         val list = remember(apps, catId, searching, searchQuery, config) {
-                            appsFor(catId, if (searching) searchQuery else "")
+                            itemsFor(catId, if (searching) searchQuery else "")
                         }
                         if (loading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -309,8 +354,7 @@ fun DrawerScreen(
                             }
                         } else {
                             AppGrid(
-                                apps = list,
-                                columns = if (vertical) 4 else 5,
+                                items = list,
                                 showNames = config.showAppNames,
                                 anim = anim,
                                 reorderEnabled = config.sortMode == SortMode.MANUAL && !searching,
@@ -319,11 +363,18 @@ fun DrawerScreen(
                                 iconFilter = iconFilter,
                                 iconShape = appIconShape,
                                 onLaunch = onLaunchApp,
-                                onMenu = { appForMenu = it },
+                                onOpenFolder = { openFolderId = it.folder.id },
+                                onMenu = { when (it) { is AppItem -> appForMenu = it.app; is FolderItem -> openFolderId = it.folder.id } },
+                                onMerge = { dragged, target -> merge(dragged, target, catId) },
                                 onReorder = { keys ->
                                     onConfigChange(config.copy(appOrder = config.appOrder + (catId to keys)))
                                 },
-                                onDropOnTab = { app, tabId -> moveAppTo(app, tabId) }
+                                onDropOnTab = { item, tabId ->
+                                    when (item) {
+                                        is AppItem -> moveAppTo(item.app, tabId)
+                                        is FolderItem -> moveFolderTo(item, tabId)
+                                    }
+                                }
                             )
                         }
                         }
@@ -341,19 +392,21 @@ fun DrawerScreen(
         }
 
         // Floating icon while dragging
-        drag.app?.let { a ->
+        drag.item?.let { dragged ->
             val half = with(LocalDensity.current) { 28.dp.toPx() }
-            Image(
-                bitmap = iconFor(a),
-                contentDescription = null,
-                colorFilter = iconFilter,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset { IntOffset((drag.pointer.x - half).roundToInt(), (drag.pointer.y - half * 2.4f).roundToInt()) }
-                    .size(56.dp)
-                    .graphicsLayer { alpha = 0.92f; shadowElevation = 12f }
-                    .clip(appIconShape)
-            )
+            val overlay = Modifier
+                .align(Alignment.TopStart)
+                .offset { IntOffset((drag.pointer.x - half).roundToInt(), (drag.pointer.y - half).roundToInt()) }
+                .graphicsLayer { alpha = 0.92f; shadowElevation = 12f }
+            when (dragged) {
+                is AppItem -> Image(
+                    bitmap = iconFor(dragged.app),
+                    contentDescription = null,
+                    colorFilter = iconFilter,
+                    modifier = overlay.size(56.dp).clip(appIconShape)
+                )
+                is FolderItem -> FolderIcon(dragged.apps, 56.dp, iconFor, iconFilter, overlay)
+            }
         }
     }
 
@@ -376,7 +429,7 @@ fun DrawerScreen(
 
         AlertDialog(
             onDismissRequest = { appForMenu = null },
-            containerColor = Color(0xFF1D2230),
+            containerColor = DialogBg,
             titleContentColor = TextPrimary,
             textContentColor = TextSecondary,
             title = {
@@ -452,6 +505,58 @@ fun DrawerScreen(
         )
     }
 
+    // Long-press on a group tab
+    groupMenuFor?.let { cat ->
+        AlertDialog(
+            onDismissRequest = { groupMenuFor = null },
+            containerColor = DialogBg,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(iconForKey(cat.iconKey), null, tint = Accent, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(cat.name.ifBlank { "Group" }, fontSize = 18.sp)
+                }
+            },
+            text = {
+                Column {
+                    MenuRow(Icons.Rounded.Edit, "Edit group") { groupMenuFor = null; categoryToManage = cat }
+                    MenuRow(Icons.Rounded.Add, "New group") { groupMenuFor = null; showAddCategory = true }
+                }
+            },
+            confirmButton = { TextButton(onClick = { groupMenuFor = null }) { Text("Close", color = Accent) } }
+        )
+    }
+
+    // Open folder
+    openFolderId?.let { fid ->
+        val f = itemsFor(selectedCategoryId, "").filterIsInstance<FolderItem>().firstOrNull { it.folder.id == fid }
+            ?: config.folders.firstOrNull { it.id == fid }?.let { def ->
+                FolderItem(def, def.apps.mapNotNull { k -> apps.firstOrNull { it.key() == k } })
+            }
+        if (f == null) { openFolderId = null } else {
+            FolderDialog(
+                folder = f,
+                iconFor = iconFor,
+                iconFilter = iconFilter,
+                iconShape = appIconShape,
+                onLaunch = { onLaunchApp(it, null) },
+                onRemoveApp = { app ->
+                    val remaining = foldersWithout(setOf(app.key()))
+                    onConfigChange(config.copy(folders = remaining))
+                    if (remaining.none { it.id == fid }) openFolderId = null
+                },
+                onRename = { n -> onConfigChange(config.copy(folders = config.folders.map { if (it.id == fid) it.copy(name = n) else it })) },
+                onUngroup = {
+                    onConfigChange(config.copy(folders = config.folders.filterNot { it.id == fid }))
+                    openFolderId = null
+                },
+                onDismiss = { openFolderId = null }
+            )
+        }
+    }
+
     // Create / edit group dialog
     if (showAddCategory || categoryToManage != null) {
         val editing = categoryToManage
@@ -481,8 +586,13 @@ fun DrawerScreen(
                     // Apps in it become ungrouped (explicit, so auto-group doesn't pull them back)
                     val cleanedOverrides = config.appOverrides.mapValues { (_, v) -> if (v == editing.id) CategoryIds.ALL else v } +
                         apps.filter { groupOf(it) == editing.id }.associate { it.packageName to CategoryIds.ALL }
-                    onConfigChange(config.copy(categories = remaining, appOverrides = cleanedOverrides))
+                    onConfigChange(config.copy(
+                        categories = remaining,
+                        appOverrides = cleanedOverrides,
+                        folders = config.folders.map { if (it.groupId == editing.id) it.copy(groupId = CategoryIds.ALL) else it }
+                    ))
                     if (selectedCategoryId == editing.id) selectedCategoryId = CategoryIds.ALL
+                    // Its folders move to Ungrouped too
                     categoryToManage = null
                 }
             } else null
@@ -535,5 +645,21 @@ private fun SearchField(
                     .clickable { onValueChange("") }
             )
         }
+    }
+}
+
+@Composable
+private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text, color = TextPrimary)
     }
 }

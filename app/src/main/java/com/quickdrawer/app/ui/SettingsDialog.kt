@@ -40,7 +40,15 @@ import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
     config: DrawerConfig,
@@ -49,149 +57,174 @@ fun SettingsDialog(
     onConfigChange: (DrawerConfig) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1D2230),
+        containerColor = DialogBg,
         titleContentColor = TextPrimary,
         textContentColor = TextSecondary,
         title = { Text("Settings") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                SectionTitle("Tabs position")
-                ChipRow(
-                    options = TabPosition.entries,
-                    selected = config.tabPosition,
-                    label = { prettyEnum(it) },
-                    onSelect = { onConfigChange(config.copy(tabPosition = it)) }
-                )
-
-                ToggleRow("Slide to select", "Touch the tabs and slide your finger to switch", config.slideToSelect) {
-                    onConfigChange(config.copy(slideToSelect = it))
+            Column {
+                PrimaryTabRow(
+                    selectedTabIndex = tab,
+                    containerColor = Color.Transparent,
+                    contentColor = Accent
+                ) {
+                    listOf("Layout", "Icons", "Look", "Motion").forEachIndexed { i, name ->
+                        Tab(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            text = { Text(name, fontSize = 12.sp, maxLines = 1) },
+                            selectedContentColor = Accent,
+                            unselectedContentColor = TextSecondary
+                        )
+                    }
                 }
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier
+                        .heightIn(min = 320.dp, max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    when (tab) {
+                        0 -> {
+                        SectionTitle("Tabs position")
+                        ChipRow(
+                            options = TabPosition.entries,
+                            selected = config.tabPosition,
+                            label = { prettyEnum(it) },
+                            onSelect = { onConfigChange(config.copy(tabPosition = it)) }
+                        )
 
-                ToggleRow("Show group names", "Off: tabs show icons only", config.showGroupNames) {
-                    onConfigChange(config.copy(showGroupNames = it))
-                }
+                        ToggleRow("Slide to select", "Touch the tabs and slide your finger to switch", config.slideToSelect) {
+                            onConfigChange(config.copy(slideToSelect = it))
+                        }
 
-                Spacer(Modifier.height(14.dp))
-                SectionTitle("Grouping & order")
-                ToggleRow("Auto-group by app type", "Off: apps stay in Ungrouped until you move them", config.autoGroup) {
-                    onConfigChange(config.copy(autoGroup = it))
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Sort apps", color = TextPrimary, fontSize = 13.sp)
-                Spacer(Modifier.height(4.dp))
-                ChipRow(
-                    options = SortMode.entries,
-                    selected = config.sortMode,
-                    label = { if (it == SortMode.NAME) "A–Z" else "Manual (drag)" },
-                    onSelect = { onConfigChange(config.copy(sortMode = it)) }
-                )
-                Text("Long-press an icon and drag: onto a tab to move it there, between icons to reorder (Manual).", fontSize = 11.sp)
+                        ToggleRow("Show group names", "Off: tabs show icons only", config.showGroupNames) {
+                            onConfigChange(config.copy(showGroupNames = it))
+                        }
 
-                Spacer(Modifier.height(14.dp))
-                SectionTitle("App icons")
-                ChipRow(
-                    options = IconFilter.entries,
-                    selected = config.iconFilter,
-                    label = { prettyEnum(it) },
-                    onSelect = { onConfigChange(config.copy(iconFilter = it)) }
-                )
-                if (config.iconFilter == IconFilter.TINTED) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TintSwatches.forEach { c ->
-                            Box(
-                                Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(c))
-                                    .border(
-                                        width = if (c == config.iconTint) 2.dp else 0.dp,
-                                        color = TextPrimary,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { onConfigChange(config.copy(iconTint = c)) }
+                        Spacer(Modifier.height(14.dp))
+                        SectionTitle("Grouping & order")
+                        ToggleRow("Auto-group by app type", "Off: apps stay in Ungrouped until you move them", config.autoGroup) {
+                            onConfigChange(config.copy(autoGroup = it))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Sort apps", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = SortMode.entries,
+                            selected = config.sortMode,
+                            label = { if (it == SortMode.NAME) "A–Z" else "Manual (drag)" },
+                            onSelect = { onConfigChange(config.copy(sortMode = it)) }
+                        )
+                        Text("Long-press an icon and drag: onto a tab to move it there, between icons to reorder (Manual).", fontSize = 11.sp)
+
+
+                        }
+                        1 -> {
+                        SectionTitle("App icons")
+                        ChipRow(
+                            options = IconFilter.entries,
+                            selected = config.iconFilter,
+                            label = { prettyEnum(it) },
+                            onSelect = { onConfigChange(config.copy(iconFilter = it)) }
+                        )
+                        if (config.iconFilter == IconFilter.TINTED) {
+                            Spacer(Modifier.height(6.dp))
+                            SwatchRow(TintSwatches, config.iconTint) { onConfigChange(config.copy(iconTint = it)) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Shape", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = IconShape.entries,
+                            selected = config.iconShape,
+                            label = { prettyEnum(it) },
+                            onSelect = { onConfigChange(config.copy(iconShape = it)) }
+                        )
+                        ToggleRow("Show app names", null, config.showAppNames) {
+                            onConfigChange(config.copy(showAppNames = it))
+                        }
+
+
+                        }
+                        2 -> {
+                        SectionTitle("Accent color")
+                        SwatchRow(TintSwatches, config.accentColor) { onConfigChange(config.copy(accentColor = it)) }
+                        Spacer(Modifier.height(14.dp))
+                        SectionTitle("Panel color")
+                        SwatchRow(PanelSwatches, config.panelColor) { onConfigChange(config.copy(panelColor = it)) }
+                        Spacer(Modifier.height(14.dp))
+                        SectionTitle("Background")
+                        ChipRow(
+                            options = BackgroundMode.entries,
+                            selected = config.background,
+                            label = { prettyEnum(it) },
+                            enabled = { it != BackgroundMode.BLUR || blurSupported },
+                            onSelect = { onConfigChange(config.copy(background = it)) }
+                        )
+                        if (!blurSupported) {
+                            Text(
+                                "Blur needs Android 12+ with blur enabled (off in battery saver or if disabled in developer options).",
+                                fontSize = 11.sp
                             )
+                        }
+
+                        if (config.background == BackgroundMode.BLUR) {
+                            LabeledSlider(
+                                label = "Blur strength",
+                                valueText = "${config.blurRadius}",
+                                value = config.blurRadius.toFloat(),
+                                range = 5f..150f,
+                                onChange = { onConfigChange(config.copy(blurRadius = it.roundToInt())) }
+                            )
+                        }
+                        if (config.background != BackgroundMode.NONE) {
+                            LabeledSlider(
+                                label = "Dim",
+                                valueText = "${(config.dimAmount * 100).roundToInt()}%",
+                                value = config.dimAmount,
+                                range = 0f..0.9f,
+                                onChange = { onConfigChange(config.copy(dimAmount = it)) }
+                            )
+                        }
+                        LabeledSlider(
+                            label = "Panel opacity",
+                            valueText = "${(config.panelOpacity * 100).roundToInt()}%",
+                            value = config.panelOpacity,
+                            range = 0.3f..1f,
+                            onChange = { onConfigChange(config.copy(panelOpacity = it)) }
+                        )
+
+                        }
+                        else -> {
+                        SectionTitle("Open animation")
+                        ChipRow(
+                            options = OpenAnimation.entries,
+                            selected = config.animation,
+                            label = { prettyEnum(it) },
+                            onSelect = { onConfigChange(config.copy(animation = it)) }
+                        )
+                        if (config.animation != OpenAnimation.NONE) {
+                            LabeledSlider(
+                                label = "Duration",
+                                valueText = "${config.animationMs} ms",
+                                value = config.animationMs.toFloat(),
+                                range = 80f..600f,
+                                onChange = { onConfigChange(config.copy(animationMs = (it / 10).roundToInt() * 10)) }
+                            )
+                        }
+
+                        ToggleRow("In-app animations", "Group switching, icon press and app launch", config.inAppAnimations) {
+                            onConfigChange(config.copy(inAppAnimations = it))
+                        }
+
+
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("Shape", color = TextPrimary, fontSize = 13.sp)
-                Spacer(Modifier.height(4.dp))
-                ChipRow(
-                    options = IconShape.entries,
-                    selected = config.iconShape,
-                    label = { prettyEnum(it) },
-                    onSelect = { onConfigChange(config.copy(iconShape = it)) }
-                )
-                ToggleRow("Show app names", null, config.showAppNames) {
-                    onConfigChange(config.copy(showAppNames = it))
-                }
-
-                Spacer(Modifier.height(14.dp))
-                SectionTitle("Open animation")
-                ChipRow(
-                    options = OpenAnimation.entries,
-                    selected = config.animation,
-                    label = { prettyEnum(it) },
-                    onSelect = { onConfigChange(config.copy(animation = it)) }
-                )
-                if (config.animation != OpenAnimation.NONE) {
-                    LabeledSlider(
-                        label = "Duration",
-                        valueText = "${config.animationMs} ms",
-                        value = config.animationMs.toFloat(),
-                        range = 80f..600f,
-                        onChange = { onConfigChange(config.copy(animationMs = (it / 10).roundToInt() * 10)) }
-                    )
-                }
-
-                ToggleRow("In-app animations", "Group switching, icon press and app launch", config.inAppAnimations) {
-                    onConfigChange(config.copy(inAppAnimations = it))
-                }
-
-                Spacer(Modifier.height(14.dp))
-                SectionTitle("Background")
-                ChipRow(
-                    options = BackgroundMode.entries,
-                    selected = config.background,
-                    label = { prettyEnum(it) },
-                    enabled = { it != BackgroundMode.BLUR || blurSupported },
-                    onSelect = { onConfigChange(config.copy(background = it)) }
-                )
-                if (!blurSupported) {
-                    Text(
-                        "Blur needs Android 12+ with blur enabled (off in battery saver or if disabled in developer options).",
-                        fontSize = 11.sp
-                    )
-                }
-
-                if (config.background == BackgroundMode.BLUR) {
-                    LabeledSlider(
-                        label = "Blur strength",
-                        valueText = "${config.blurRadius}",
-                        value = config.blurRadius.toFloat(),
-                        range = 5f..150f,
-                        onChange = { onConfigChange(config.copy(blurRadius = it.roundToInt())) }
-                    )
-                }
-                if (config.background != BackgroundMode.NONE) {
-                    LabeledSlider(
-                        label = "Dim",
-                        valueText = "${(config.dimAmount * 100).roundToInt()}%",
-                        value = config.dimAmount,
-                        range = 0f..0.9f,
-                        onChange = { onConfigChange(config.copy(dimAmount = it)) }
-                    )
-                }
-                LabeledSlider(
-                    label = "Panel opacity",
-                    valueText = "${(config.panelOpacity * 100).roundToInt()}%",
-                    value = config.panelOpacity,
-                    range = 0.3f..1f,
-                    onChange = { onConfigChange(config.copy(panelOpacity = it)) }
-                )
             }
         },
         confirmButton = {
@@ -272,4 +305,27 @@ private fun LabeledSlider(
         valueRange = range,
         colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent)
     )
+}
+
+@Composable
+private fun SwatchRow(swatches: List<Long>, selected: Long, onSelect: (Long) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState())
+    ) {
+        swatches.forEach { c ->
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color(c))
+                    .border(
+                        width = if (c == selected) 2.dp else 1.dp,
+                        color = if (c == selected) TextPrimary else TextSecondary.copy(alpha = 0.3f),
+                        shape = CircleShape
+                    )
+                    .clickable { onSelect(c) }
+            )
+        }
+    }
 }

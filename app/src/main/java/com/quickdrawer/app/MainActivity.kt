@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val store = CategoryStore(applicationContext)
+        applyColors(store.load())
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
                     config = config,
                     onConfigChange = { updated ->
                         config = updated
+                        applyColors(updated)
                         store.save(updated)
                     },
                     onLaunchApp = { entry, bounds ->
@@ -93,6 +95,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun applyColors(cfg: DrawerConfig) {
+        com.quickdrawer.app.ui.DrawerColors.accent = androidx.compose.ui.graphics.Color(cfg.accentColor)
+        com.quickdrawer.app.ui.DrawerColors.panel = androidx.compose.ui.graphics.Color(cfg.panelColor)
     }
 
     private fun isBlurSupported(): Boolean =
