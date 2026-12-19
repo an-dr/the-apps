@@ -159,7 +159,7 @@ fun SettingsDialog(
                     onSelect = { onConfigChange(config.copy(tabRows = it)) }
                 )
                 Text("Auto uses two rows only when the tabs get cramped. Long-press a tab and drag to reorder groups.", fontSize = 11.sp)
-                ToggleRow("Swipe to switch groups", "Swipe left/right over the apps", config.swipeGroups) {
+                ToggleRow("Swipe to switch groups", "Swipe left/right over the apps. Pull down at the top of the list to close the drawer.", config.swipeGroups) {
                     onConfigChange(config.copy(swipeGroups = it))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -168,7 +168,7 @@ fun SettingsDialog(
                 ChipRow(
                     options = SearchMode.entries,
                     selected = config.searchMode,
-                    label = { if (it == SearchMode.ALWAYS) "Always shown" else "Pull down to show" },
+                    label = { if (it == SearchMode.ALWAYS) "Always shown" else "Swipe up to show" },
                     onSelect = { onConfigChange(config.copy(searchMode = it)) }
                 )
                 val hidden = allApps.filter { it.packageName in config.hiddenPackages }.distinctBy { it.packageName }
