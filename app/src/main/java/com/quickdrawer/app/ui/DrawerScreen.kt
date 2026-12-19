@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -65,14 +65,15 @@ import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
+import com.quickdrawer.app.data.TabPosition
 import java.util.UUID
 
-private val CardBg = Color(0xF2161922)
-private val RailBg = Color(0xFF10131B)
-private val SearchBg = Color(0xFF222736)
-private val Accent = Color(0xFF7AA2F7)
-private val TextPrimary = Color(0xFFE6EAF5)
-private val TextSecondary = Color(0xFF9AA3B8)
+internal val CardBg = Color(0xF2161922)
+internal val RailBg = Color(0xFF10131B)
+internal val SearchBg = Color(0xFF222736)
+internal val Accent = Color(0xFF7AA2F7)
+internal val TextPrimary = Color(0xFFE6EAF5)
+internal val TextSecondary = Color(0xFF9AA3B8)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -84,8 +85,10 @@ fun DrawerScreen(
     onLaunchApp: (AppEntry) -> Unit,
     onOpenAppInfo: (AppEntry) -> Unit,
     onRefresh: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    blurSupported: Boolean = false
 ) {
+    var showSettings by remember { mutableStateOf(false) }
     var selectedCategoryId by remember { mutableStateOf(CategoryIds.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
@@ -133,13 +136,16 @@ fun DrawerScreen(
                     onClick = {} // absorb clicks inside card
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = CardBg,
+            color = CardBg.copy(alpha = config.panelOpacity),
             tonalElevation = 8.dp,
             shadowElevation = 16.dp
         ) {
-            Row(modifier = Modifier.fillMaxSize()) {
+            val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
+            run {
                 val rail: @Composable () -> Unit = {
                     CategoryRail(
+                        vertical = vertical,
+                        slideToSelect = config.slideToSelect,
                         categories = config.categories,
                         selectedId = if (searchQuery.isNotBlank()) "" else selectedCategoryId,
                         onSelect = {
@@ -153,11 +159,9 @@ fun DrawerScreen(
                     )
                 }
 
-                val gridPane: @Composable () -> Unit = {
+                val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+                        modifier = paneModifier
                             .padding(12.dp)
                     ) {
                         // Top bar: Search + rail swap + refresh
@@ -172,14 +176,12 @@ fun DrawerScreen(
                             )
                             Spacer(Modifier.width(4.dp))
                             IconButton(
-                                onClick = {
-                                    onConfigChange(config.copy(railOnRight = !config.railOnRight))
-                                },
+                                onClick = { showSettings = true },
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    Icons.Rounded.SwapHoriz,
-                                    contentDescription = "Flip category rail side",
+                                    Icons.Rounded.Settings,
+                                    contentDescription = "Settings",
                                     tint = TextSecondary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -213,7 +215,7 @@ fun DrawerScreen(
                             }
                         } else {
                             LazyVerticalGrid(
-                                columns = GridCells.Fixed(4),
+                                columns = GridCells.Fixed(if (vertical) 4 else 5),
                                 contentPadding = PaddingValues(vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -257,15 +259,23 @@ fun DrawerScreen(
                     }
                 }
 
-                if (config.railOnRight) {
-                    gridPane()
-                    rail()
-                } else {
-                    rail()
-                    gridPane()
+                when (config.tabPosition) {
+                    TabPosition.LEFT -> Row(Modifier.fillMaxSize()) { rail(); gridPane(Modifier.weight(1f).fillMaxHeight()) }
+                    TabPosition.RIGHT -> Row(Modifier.fillMaxSize()) { gridPane(Modifier.weight(1f).fillMaxHeight()); rail() }
+                    TabPosition.TOP -> Column(Modifier.fillMaxSize()) { rail(); gridPane(Modifier.weight(1f).fillMaxWidth()) }
+                    TabPosition.BOTTOM -> Column(Modifier.fillMaxSize()) { gridPane(Modifier.weight(1f).fillMaxWidth()); rail() }
                 }
             }
         }
+    }
+
+    if (showSettings) {
+        SettingsDialog(
+            config = config,
+            blurSupported = blurSupported,
+            onConfigChange = onConfigChange,
+            onDismiss = { showSettings = false }
+        )
     }
 
     // Long-press app dialog: reassign category or open App Info
@@ -401,73 +411,6 @@ fun DrawerScreen(
                 }
             }
         )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CategoryRail(
-    categories: List<CategoryDef>,
-    selectedId: String,
-    onSelect: (CategoryDef) -> Unit,
-    onLongPress: (CategoryDef) -> Unit,
-    onAddClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(66.dp)
-            .fillMaxHeight()
-            .background(RailBg)
-            .padding(vertical = 10.dp)
-    ) {
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            items(categories, key = { it.id }) { cat ->
-                val selected = cat.id == selectedId
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .width(54.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (selected) Accent.copy(alpha = 0.22f) else Color.Transparent)
-                        .combinedClickable(
-                            onClick = { onSelect(cat) },
-                            onLongClick = { onLongPress(cat) }
-                        )
-                        .padding(vertical = 8.dp, horizontal = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = iconForKey(cat.iconKey),
-                        contentDescription = cat.name,
-                        tint = if (selected) Accent else TextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = cat.name,
-                        color = if (selected) TextPrimary else TextSecondary,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-        IconButton(
-            onClick = onAddClick,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(SearchBg)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add group", tint = Accent)
-        }
     }
 }
 

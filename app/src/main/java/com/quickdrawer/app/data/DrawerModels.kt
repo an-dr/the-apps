@@ -24,8 +24,20 @@ data class DrawerConfig(
     val categories: List<CategoryDef> = defaultCategories(),
     val appOverrides: Map<String, String> = emptyMap(), // packageName -> categoryId
     val hiddenPackages: Set<String> = emptySet(),
-    val railOnRight: Boolean = false
+    val railOnRight: Boolean = false, // legacy, migrated to tabPosition
+    val tabPosition: TabPosition = TabPosition.LEFT,
+    val slideToSelect: Boolean = true,
+    val background: BackgroundMode = BackgroundMode.DIM,
+    val blurRadius: Int = 40,
+    val dimAmount: Float = 0.55f,
+    val panelOpacity: Float = 0.95f
 )
+
+@Serializable
+enum class TabPosition { LEFT, RIGHT, TOP, BOTTOM }
+
+@Serializable
+enum class BackgroundMode { NONE, DIM, BLUR }
 
 object CategoryIds {
     const val ALL = "all"

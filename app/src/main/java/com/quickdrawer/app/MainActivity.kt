@@ -3,7 +3,9 @@ package com.quickdrawer.app
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +19,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
+import com.quickdrawer.app.data.BackgroundMode
+import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.CategoryStore
 import com.quickdrawer.app.ui.DrawerScreen
 import kotlinx.coroutines.launch
@@ -33,6 +37,12 @@ class MainActivity : ComponentActivity() {
                 var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
                 var isLoading by remember { mutableStateOf(true) }
                 var config by remember { mutableStateOf(store.load()) }
+
+                var blurSupported by remember { mutableStateOf(isBlurSupported()) }
+
+                LaunchedEffect(config.background, config.blurRadius, config.dimAmount, blurSupported) {
+                    applyWindowBackground(config, blurSupported)
+                }
 
                 LaunchedEffect(Unit) {
                     apps = AppRepository.getApps(applicationContext)
@@ -65,9 +75,44 @@ class MainActivity : ComponentActivity() {
                             isLoading = false
                         }
                     },
-                    onDismiss = { finish() }
+                    onDismiss = { finish() },
+                    blurSupported = blurSupported
                 )
+
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    val listener = java.util.function.Consumer<Boolean> { blurSupported = it }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        windowManager.addCrossWindowBlurEnabledListener(listener)
+                    }
+                    onDispose {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            windowManager.removeCrossWindowBlurEnabledListener(listener)
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    private fun isBlurSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && windowManager.isCrossWindowBlurEnabled
+
+    /** Blur/dim whatever is behind this translucent window (home screen or the app underneath). */
+    private fun applyWindowBackground(cfg: DrawerConfig, blurSupported: Boolean) {
+        val useBlur = cfg.background == BackgroundMode.BLUR && blurSupported
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (useBlur) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = cfg.blurRadius }
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            }
+        }
+        if (cfg.background == BackgroundMode.NONE) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(cfg.dimAmount)
         }
     }
 
