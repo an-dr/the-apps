@@ -49,8 +49,19 @@ data class DrawerConfig(
     val marginH: Int = 14,      // dp around the drawer; 0/0 = fullscreen
     val marginV: Int = 96,
     val cornerRadius: Int = 24,
-    val showGroupTitle: Boolean = true
+    val showGroupTitle: Boolean = true,
+    val foldersFirst: Boolean = true,
+    val folderStyle: FolderStyle = FolderStyle.GRID4,
+    val folderBg: FolderBg = FolderBg.SUBTLE,
+    val folderMatchIconShape: Boolean = false,
+    val folderShowCount: Boolean = false
 )
+
+@Serializable
+enum class FolderStyle { GRID4, GRID9, STACK, FIRST }
+
+@Serializable
+enum class FolderBg { SUBTLE, ACCENT, PANEL, NONE }
 
 /** A folder lives inside one group (groupId; "all" = Ungrouped) and holds app keys ("package/activity"). */
 @Serializable

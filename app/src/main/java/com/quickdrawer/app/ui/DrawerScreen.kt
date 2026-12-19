@@ -161,9 +161,10 @@ fun DrawerScreen(
         val groupApps = if (catId == CategoryIds.ALL) visible.filter { groupOf(it) == null }
                         else visible.filter { groupOf(it) == catId }
         val all: List<GridItem> = folderItems + groupApps.filter { it.key() !in inFolders }.map(::AppItem)
-        if (config.sortMode != SortMode.MANUAL) return all.sortedBy { it.label.lowercase() }
+        val folderRank: (GridItem) -> Int = { if (config.foldersFirst && it is FolderItem) 0 else 1 }
+        if (config.sortMode != SortMode.MANUAL) return all.sortedWith(compareBy(folderRank, { it.label.lowercase() }))
         val order = config.appOrder[catId].orEmpty().withIndex().associate { it.value to it.index }
-        return all.sortedWith(compareBy({ order[it.key] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
+        return all.sortedWith(compareBy(folderRank, { order[it.key] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
     }
 
     /** Remove app keys from folders; folders left with fewer than 2 apps dissolve. */
@@ -216,6 +217,12 @@ fun DrawerScreen(
 
     val iconFilter = remember(config.iconFilter, config.iconTint) { iconColorFilter(config.iconFilter, config.iconTint) }
     val appIconShape = remember(config.iconShape) { iconShape(config.iconShape) }
+    val folderLook = FolderLook(
+        style = config.folderStyle,
+        bg = config.folderBg,
+        shape = if (config.folderMatchIconShape) appIconShape else null,
+        showCount = config.folderShowCount
+    )
 
     // Appearance animation: enter on first frame, play exit before dismissing
     var shown by remember { mutableStateOf(false) }
@@ -401,6 +408,7 @@ fun DrawerScreen(
                                 iconFor = iconFor,
                                 iconFilter = iconFilter,
                                 iconShape = appIconShape,
+                                folderLook = folderLook,
                                 onLaunch = onLaunchApp,
                                 onOpenFolder = { openFolderId = it.folder.id },
                                 onMenu = { when (it) { is AppItem -> appForMenu = it.app; is FolderItem -> openFolderId = it.folder.id } },
@@ -444,7 +452,7 @@ fun DrawerScreen(
                     colorFilter = iconFilter,
                     modifier = overlay.size(56.dp).clip(appIconShape)
                 )
-                is FolderItem -> FolderIcon(dragged.apps, 56.dp, iconFor, iconFilter, overlay)
+                is FolderItem -> FolderIcon(dragged.apps, 56.dp, iconFor, iconFilter, folderLook, overlay)
             }
         }
     }

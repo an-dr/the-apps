@@ -57,6 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.FolderDef
+import com.quickdrawer.app.data.FolderBg
+import com.quickdrawer.app.data.FolderStyle
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -92,36 +97,92 @@ class DragState {
     }
 }
 
-/** 2x2 preview of a folder's first apps. */
+data class FolderLook(
+    val style: FolderStyle = FolderStyle.GRID4,
+    val bg: FolderBg = FolderBg.SUBTLE,
+    val shape: Shape? = null, // null = rounded square
+    val showCount: Boolean = false
+)
+
+/** Folder tile: preview of its apps in the configured style. */
 @Composable
 fun FolderIcon(
     apps: List<AppEntry>,
     size: Dp,
     iconFor: (AppEntry) -> ImageBitmap,
     iconFilter: ColorFilter?,
+    look: FolderLook,
     modifier: Modifier = Modifier
 ) {
-    val mini = size * 0.36f
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(SearchBg)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(size * 0.06f)) {
-            apps.take(4).chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(size * 0.06f)) {
-                    row.forEach { a ->
+    val bgColor = when (look.bg) {
+        FolderBg.SUBTLE -> SearchBg
+        FolderBg.ACCENT -> Accent.copy(alpha = 0.35f)
+        FolderBg.PANEL -> RailBg
+        FolderBg.NONE -> Color.Transparent
+    }
+    val tileShape = look.shape ?: RoundedCornerShape(size * 0.28f)
+    Box(modifier = modifier.size(size)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(size).clip(tileShape).background(bgColor)
+        ) {
+            when (look.style) {
+                FolderStyle.GRID4, FolderStyle.GRID9 -> {
+                    val n = if (look.style == FolderStyle.GRID4) 2 else 3
+                    val gap = size * (if (n == 2) 0.06f else 0.04f)
+                    val mini = (size * (if (n == 2) 0.72f else 0.78f) - gap * (n - 1)) / n
+                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                        apps.take(n * n).chunked(n).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                row.forEach { a ->
+                                    Image(
+                                        bitmap = iconFor(a), contentDescription = null, colorFilter = iconFilter,
+                                        modifier = Modifier.size(mini).clip(RoundedCornerShape(mini * 0.25f))
+                                    )
+                                }
+                                repeat(n - row.size) { Spacer(Modifier.size(mini)) }
+                            }
+                        }
+                    }
+                }
+                FolderStyle.STACK -> {
+                    val mini = size * 0.58f
+                    val step = size * 0.12f
+                    val shown = apps.take(3).reversed()
+                    Box(Modifier.size(mini + step * 2)) {
+                        shown.forEachIndexed { i, a ->
+                            val pos = shown.size - 1 - i // front app is last drawn, offset 0
+                            Image(
+                                bitmap = iconFor(a), contentDescription = null, colorFilter = iconFilter,
+                                modifier = Modifier
+                                    .offset(x = step * (2 - pos), y = step * pos)
+                                    .size(mini)
+                                    .clip(RoundedCornerShape(mini * 0.25f))
+                            )
+                        }
+                    }
+                }
+                FolderStyle.FIRST -> {
+                    apps.firstOrNull()?.let { a ->
                         Image(
-                            bitmap = iconFor(a),
-                            contentDescription = null,
-                            colorFilter = iconFilter,
-                            modifier = Modifier.size(mini).clip(RoundedCornerShape(mini * 0.25f))
+                            bitmap = iconFor(a), contentDescription = null, colorFilter = iconFilter,
+                            modifier = Modifier.size(size * 0.68f).clip(RoundedCornerShape(size * 0.18f))
                         )
                     }
-                    if (row.size == 1) Spacer(Modifier.size(mini))
                 }
+            }
+        }
+        if (look.showCount || look.style == FolderStyle.FIRST) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 4.dp, y = (-4).dp)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Accent)
+            ) {
+                Text("${apps.size}", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -144,6 +205,7 @@ fun AppGrid(
     iconFor: (AppEntry) -> ImageBitmap,
     iconFilter: ColorFilter?,
     iconShape: Shape,
+    folderLook: FolderLook,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onOpenFolder: (FolderItem) -> Unit,
     onMenu: (GridItem) -> Unit,
@@ -292,7 +354,7 @@ fun AppGrid(
                         colorFilter = iconFilter,
                         modifier = iconMod.size(46.dp).clip(iconShape)
                     )
-                    is FolderItem -> FolderIcon(item.apps, 46.dp, iconFor, iconFilter, iconMod)
+                    is FolderItem -> FolderIcon(item.apps, 46.dp, iconFor, iconFilter, folderLook, iconMod)
                 }
                 if (showNames) {
                     Spacer(Modifier.height(5.dp))

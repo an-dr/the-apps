@@ -38,6 +38,8 @@ import com.quickdrawer.app.data.IconFilter
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.SortMode
+import com.quickdrawer.app.data.FolderStyle
+import com.quickdrawer.app.data.FolderBg
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.WindowInsets
@@ -154,6 +156,35 @@ fun SettingsDialog(
                             label = { prettyEnum(it) },
                             onSelect = { onConfigChange(config.copy(iconShape = it)) }
                         )
+                        Spacer(Modifier.height(14.dp))
+                        SectionTitle("Folders")
+                        Text("Preview", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = FolderStyle.entries,
+                            selected = config.folderStyle,
+                            label = { when (it) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" } },
+                            onSelect = { onConfigChange(config.copy(folderStyle = it)) }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text("Background", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = FolderBg.entries,
+                            selected = config.folderBg,
+                            label = { prettyEnum(it) },
+                            onSelect = { onConfigChange(config.copy(folderBg = it)) }
+                        )
+                        ToggleRow("Same shape as app icons", null, config.folderMatchIconShape) {
+                            onConfigChange(config.copy(folderMatchIconShape = it))
+                        }
+                        ToggleRow("Show app count badge", null, config.folderShowCount) {
+                            onConfigChange(config.copy(folderShowCount = it))
+                        }
+                        ToggleRow("Folders first", "Keep folders at the top of each group", config.foldersFirst) {
+                            onConfigChange(config.copy(foldersFirst = it))
+                        }
+                        Spacer(Modifier.height(6.dp))
                         ToggleRow("Show app names", null, config.showAppNames) {
                             onConfigChange(config.copy(showAppNames = it))
                         }
