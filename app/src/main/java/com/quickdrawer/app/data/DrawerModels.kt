@@ -69,7 +69,14 @@ data class DrawerConfig(
     val rowSpacing: Int = 12,     // dp between rows
     val columnWidth: Int = 0,     // legacy, unused
     val columnsPortrait: Int = 0, // 0 = auto
-    val columnsLandscape: Int = 0
+    val columnsLandscape: Int = 0,
+    // Open folder
+    val folderSameAsDrawer: Boolean = true,  // reuse the drawer's icon size/labels
+    val folderIconSize: Int = 48,
+    val folderLabelSize: Int = 11,
+    val folderLabelLines: Int = 1,
+    val folderShowNames: Boolean = true,
+    val folderColumns: Int = 0               // 0 = auto (up to 4)
 )
 
 @Serializable

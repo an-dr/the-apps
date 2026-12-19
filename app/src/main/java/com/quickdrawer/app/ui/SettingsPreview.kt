@@ -60,7 +60,7 @@ import kotlinx.coroutines.delay
  * search bar, icon size/shape/filter/labels, columns and a folder tile. [replay] re-runs the open animation.
  */
 @Composable
-fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, modifier: Modifier = Modifier) {
+fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, modifier: Modifier = Modifier, showOpenFolder: Boolean = false) {
     var shown by remember { mutableStateOf(true) }
     LaunchedEffect(replay) {
         if (replay > 0) { shown = false; delay(config.animationMs + 150L); shown = true }
@@ -170,6 +170,38 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
                     TabPosition.RIGHT -> Row { content(Modifier.weight(1f)); rail() }
                     TabPosition.TOP -> Column { rail(); content(Modifier.weight(1f)) }
                     TabPosition.BOTTOM -> Column { content(Modifier.weight(1f)); rail() }
+                }
+            }
+        }
+        if (showOpenFolder && folderApps.size >= 2) {
+            val size = if (config.folderSameAsDrawer) config.iconSize else config.folderIconSize
+            val lsize = if (config.folderSameAsDrawer) config.labelSize else config.folderLabelSize
+            val lines = if (config.folderSameAsDrawer) config.labelLines else config.folderLabelLines
+            val names = if (config.folderSameAsDrawer) config.showAppNames else config.folderShowNames
+            val all = apps.take(8)
+            val cols = if (config.folderColumns > 0) config.folderColumns else minOf(4, all.size)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth(0.86f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(SearchBg)
+                        .padding(12.dp)
+                ) {
+                    Text("Folder", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    all.chunked(cols).take(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            row.forEach { a ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                    Image(iconFor(a), null, colorFilter = filter, modifier = Modifier.size(size.dp).clip(shape))
+                                    if (names) Text(a.label, color = TextPrimary, fontSize = lsize.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                }
+                            }
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
         }

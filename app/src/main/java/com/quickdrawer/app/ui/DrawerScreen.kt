@@ -791,6 +791,19 @@ fun DrawerScreen(
                 anchored = config.folderAnchored,
                 origin = folderOrigin,
                 border = drawerBorder,
+                tileCornerFraction = if (!config.folderMatchIconShape) 0.28f else when (config.iconShape) {
+                    IconShape.CIRCLE -> 0.5f
+                    IconShape.SQUIRCLE -> 0.32f
+                    IconShape.SQUARE -> 4f / config.iconSize
+                    IconShape.ORIGINAL -> 12f / config.iconSize
+                },
+                icons = if (config.folderSameAsDrawer) FolderIconsStyle(
+                    iconSize = config.iconSize.dp, labelSize = config.labelSize,
+                    labelLines = config.labelLines, columns = config.folderColumns, showNames = config.showAppNames
+                ) else FolderIconsStyle(
+                    iconSize = config.folderIconSize.dp, labelSize = config.folderLabelSize,
+                    labelLines = config.folderLabelLines, columns = config.folderColumns, showNames = config.folderShowNames
+                ),
                 onDismiss = { openFolderId = null }
             )
         }

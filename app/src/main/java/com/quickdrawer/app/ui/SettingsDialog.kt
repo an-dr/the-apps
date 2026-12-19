@@ -102,9 +102,9 @@ fun SettingsDialog(
         title = { Text("Settings") },
         text = {
             Column {
-                if (tab != 4 && previewApps.isNotEmpty()) {
+                if (tab != 5 && previewApps.isNotEmpty()) {
                     Box {
-                        SettingsPreview(config, previewApps, replay)
+                        SettingsPreview(config, previewApps, replay, showOpenFolder = tab == 2)
                         androidx.compose.material3.TextButton(
                             onClick = { replay++ },
                             modifier = Modifier.align(Alignment.TopEnd)
@@ -112,12 +112,13 @@ fun SettingsDialog(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                PrimaryTabRow(
+                androidx.compose.material3.PrimaryScrollableTabRow(
                     selectedTabIndex = tab,
+                    edgePadding = 0.dp,
                     containerColor = Color.Transparent,
                     contentColor = Accent
                 ) {
-                    listOf("Layout", "Icons", "Look", "Motion", "Backup").forEachIndexed { i, name ->
+                    listOf("Layout", "Icons", "Folders", "Look", "Motion", "Backup").forEachIndexed { i, name ->
                         Tab(
                             selected = tab == i,
                             onClick = { tab = i },
@@ -267,8 +268,15 @@ fun SettingsDialog(
                         )
                         Text("Auto fits as many as the icon size allows.", fontSize = 11.sp)
 
-                        Spacer(Modifier.height(14.dp))
-                        SectionTitle("Folders")
+                        Spacer(Modifier.height(6.dp))
+                        ToggleRow("Show app names", null, config.showAppNames) {
+                            onConfigChange(config.copy(showAppNames = it))
+                        }
+
+
+                        }
+                        2 -> {
+                        SectionTitle("Folder icon")
                         Text("Preview", color = TextPrimary, fontSize = 13.sp)
                         Spacer(Modifier.height(4.dp))
                         ChipRow(
@@ -298,14 +306,51 @@ fun SettingsDialog(
                         ToggleRow("Folders first", "Keep folders at the top of each group", config.foldersFirst) {
                             onConfigChange(config.copy(foldersFirst = it))
                         }
-                        Spacer(Modifier.height(6.dp))
-                        ToggleRow("Show app names", null, config.showAppNames) {
-                            onConfigChange(config.copy(showAppNames = it))
-                        }
 
-
+                        Spacer(Modifier.height(14.dp))
+                        SectionTitle("Open folder")
+                        ToggleRow("Same icons as the drawer", "Use the icon size and labels from the Icons tab", config.folderSameAsDrawer) {
+                            onConfigChange(config.copy(folderSameAsDrawer = it))
                         }
-                        2 -> {
+                        if (!config.folderSameAsDrawer) {
+                            LabeledSlider(
+                                label = "Icon size",
+                                valueText = "${config.folderIconSize} dp",
+                                value = config.folderIconSize.toFloat(),
+                                range = 32f..80f,
+                                onChange = { onConfigChange(config.copy(folderIconSize = it.roundToInt())) }
+                            )
+                            LabeledSlider(
+                                label = "Label size",
+                                valueText = "${config.folderLabelSize} sp",
+                                value = config.folderLabelSize.toFloat(),
+                                range = 8f..18f,
+                                onChange = { onConfigChange(config.copy(folderLabelSize = it.roundToInt())) }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text("Label lines", color = TextPrimary, fontSize = 13.sp)
+                            Spacer(Modifier.height(4.dp))
+                            ChipRow(
+                                options = listOf(1, 2),
+                                selected = config.folderLabelLines,
+                                label = { "$it" },
+                                onSelect = { onConfigChange(config.copy(folderLabelLines = it)) }
+                            )
+                            ToggleRow("Show app names", null, config.folderShowNames) {
+                                onConfigChange(config.copy(folderShowNames = it))
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Columns", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = listOf(0, 2, 3, 4, 5, 6),
+                            selected = config.folderColumns,
+                            label = { if (it == 0) "Auto" else "$it" },
+                            onSelect = { onConfigChange(config.copy(folderColumns = it)) }
+                        )
+                        }
+                        3 -> {
                         SectionTitle("Border")
                 ChipRow(
                     options = BorderStyle.entries,
@@ -403,7 +448,7 @@ fun SettingsDialog(
                         )
 
                         }
-                        3 -> {
+                        4 -> {
                         SectionTitle("Open animation")
                         ChipRow(
                             options = OpenAnimation.entries,
