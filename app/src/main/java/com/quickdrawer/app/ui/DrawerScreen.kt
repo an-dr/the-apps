@@ -335,7 +335,8 @@ fun DrawerScreen(
         style = config.folderStyle,
         bg = config.folderBg,
         shape = if (config.folderMatchIconShape) appIconShape else null,
-        showCount = config.folderShowCount
+        showCount = config.folderShowCount,
+        miniShape = miniIconShape(config.iconShape)
     )
 
     // Appearance animation: enter on first frame, play exit before dismissing

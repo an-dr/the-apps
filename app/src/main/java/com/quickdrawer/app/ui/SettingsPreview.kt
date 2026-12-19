@@ -69,7 +69,7 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
         if (config.iconShape == IconShape.ORIGINAL) { a -> a.icon } else { a -> a.fullIcon }
     val filter = iconColorFilter(config.iconFilter, config.iconTint)
     val shape = iconShape(config.iconShape)
-    val look = FolderLook(config.folderStyle, config.folderBg, if (config.folderMatchIconShape) shape else null, config.folderShowCount)
+    val look = FolderLook(config.folderStyle, config.folderBg, if (config.folderMatchIconShape) shape else null, config.folderShowCount, miniIconShape(config.iconShape))
     val border = if (config.borderWidth <= 0f) null else BorderStroke(
         config.borderWidth.dp,
         when (config.borderStyle) {

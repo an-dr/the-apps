@@ -101,7 +101,8 @@ data class FolderLook(
     val style: FolderStyle = FolderStyle.GRID4,
     val bg: FolderBg = FolderBg.SUBTLE,
     val shape: Shape? = null, // null = rounded square
-    val showCount: Boolean = false
+    val showCount: Boolean = false,
+    val miniShape: Shape = RoundedCornerShape(25) // shape of the small app icons inside the tile
 )
 
 /** Folder tile: preview of its apps in the configured style. */
@@ -137,7 +138,7 @@ fun FolderIcon(
                                 row.forEach { a ->
                                     Image(
                                         bitmap = iconFor(a), contentDescription = null, colorFilter = iconFilter,
-                                        modifier = Modifier.size(mini).clip(RoundedCornerShape(mini * 0.25f))
+                                        modifier = Modifier.size(mini).clip(look.miniShape)
                                     )
                                 }
                                 repeat(n - row.size) { Spacer(Modifier.size(mini)) }
@@ -157,7 +158,7 @@ fun FolderIcon(
                                 modifier = Modifier
                                     .offset(x = step * (2 - pos), y = step * pos)
                                     .size(mini)
-                                    .clip(RoundedCornerShape(mini * 0.25f))
+                                    .clip(look.miniShape)
                             )
                         }
                     }
@@ -166,7 +167,7 @@ fun FolderIcon(
                     apps.firstOrNull()?.let { a ->
                         Image(
                             bitmap = iconFor(a), contentDescription = null, colorFilter = iconFilter,
-                            modifier = Modifier.size(size * 0.68f).clip(RoundedCornerShape(size * 0.18f))
+                            modifier = Modifier.size(size * 0.68f).clip(look.miniShape)
                         )
                     }
                 }

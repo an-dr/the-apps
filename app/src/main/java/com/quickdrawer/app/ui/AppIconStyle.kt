@@ -38,4 +38,12 @@ fun iconShape(shape: IconShape): Shape = when (shape) {
     IconShape.SQUARE -> RoundedCornerShape(4.dp)
 }
 
+/** Same shape as [iconShape] but proportional, so it also reads right at the tiny size inside a folder tile. */
+fun miniIconShape(shape: IconShape): Shape = when (shape) {
+    IconShape.ORIGINAL -> RoundedCornerShape(26)
+    IconShape.CIRCLE -> CircleShape
+    IconShape.SQUIRCLE -> RoundedCornerShape(32)
+    IconShape.SQUARE -> RoundedCornerShape(9)
+}
+
 fun prettyEnum(e: Enum<*>): String = e.name.lowercase().replaceFirstChar(Char::uppercase)
