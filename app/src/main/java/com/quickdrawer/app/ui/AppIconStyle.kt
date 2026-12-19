@@ -46,4 +46,10 @@ fun miniIconShape(shape: IconShape): Shape = when (shape) {
     IconShape.SQUARE -> RoundedCornerShape(9)
 }
 
+/** Colours for group tabs (null = theme default). */
+val GroupColors: List<Long> = listOf(
+    0xFF7AA2F7, 0xFF2AC3DE, 0xFF73DACA, 0xFF9ECE6A, 0xFFE0AF68, 0xFFFF9E64,
+    0xFFF7768E, 0xFFFF5D8F, 0xFFBB9AF7, 0xFFC0CAF5, 0xFFFFFFFF, 0xFF565F89
+)
+
 fun prettyEnum(e: Enum<*>): String = e.name.lowercase().replaceFirstChar(Char::uppercase)

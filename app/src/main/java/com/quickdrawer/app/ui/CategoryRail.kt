@@ -158,15 +158,20 @@ fun CategoryRail(
         val selected = cat.id == selectedId
         val hovered = cat.id == hoverId
         val dragging = cat.id == draggingId
+        val own = cat.color?.let { Color(it) }
+        val hi = own ?: Accent
         val bg by animateColorAsState(
             when {
-                hovered || dragging -> Accent.copy(alpha = 0.45f)
-                selected -> Accent.copy(alpha = 0.22f)
+                hovered || dragging -> hi.copy(alpha = 0.45f)
+                selected -> hi.copy(alpha = 0.22f)
                 else -> Color.Transparent
             },
             tween(if (animate) 140 else 0), label = "tabBg"
         )
-        val tint by animateColorAsState(if (selected) Accent else TextSecondary, tween(if (animate) 140 else 0), label = "tabTint")
+        val tint by animateColorAsState(
+            if (selected) hi else own?.copy(alpha = 0.75f) ?: TextSecondary,
+            tween(if (animate) 140 else 0), label = "tabTint"
+        )
         val tabScale by animateFloatAsState(
             when {
                 hovered || dragging -> 1.25f

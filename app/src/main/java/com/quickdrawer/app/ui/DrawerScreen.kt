@@ -1008,19 +1008,20 @@ fun DrawerScreen(
         GroupEditDialog(
             existing = editing,
             onDismiss = { showAddCategory = false; categoryToManage = null },
-            onSave = { name, iconKey ->
+            onSave = { name, iconKey, color ->
                 if (editing == null) {
                     val newCat = CategoryDef(
                         id = "custom_${UUID.randomUUID().toString().take(8)}",
                         name = name,
                         iconKey = iconKey,
-                        isBuiltIn = false
+                        isBuiltIn = false,
+                        color = color
                     )
                     onConfigChange(config.copy(categories = config.categories + newCat))
                     selectedCategoryId = newCat.id
                 } else {
                     onConfigChange(config.copy(categories = config.categories.map {
-                        if (it.id == editing.id) it.copy(name = name, iconKey = iconKey) else it
+                        if (it.id == editing.id) it.copy(name = name, iconKey = iconKey, color = color) else it
                     }))
                 }
                 showAddCategory = false; categoryToManage = null

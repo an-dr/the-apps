@@ -235,7 +235,8 @@ private fun MiniRail(config: DrawerConfig, vertical: Boolean) {
                 .background(if (i == 0) Accent.copy(alpha = 0.22f) else Color.Transparent)
                 .padding(horizontal = 6.dp, vertical = 4.dp)
         ) {
-            Icon(iconForKey(c.iconKey), null, tint = if (i == 0) Accent else TextSecondary, modifier = Modifier.size(16.dp))
+            val own = c.color?.let { Color(it) }
+            Icon(iconForKey(c.iconKey), null, tint = if (i == 0) (own ?: Accent) else (own?.copy(alpha = 0.75f) ?: TextSecondary), modifier = Modifier.size(16.dp))
             if (config.showGroupNames && c.name.isNotBlank()) {
                 Text(c.name, color = TextSecondary, fontSize = 7.sp, maxLines = 1)
             }

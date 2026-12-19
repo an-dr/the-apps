@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,11 +47,13 @@ import com.quickdrawer.app.data.CategoryDef
 fun GroupEditDialog(
     existing: CategoryDef?,
     onDismiss: () -> Unit,
-    onSave: (name: String, iconKey: String) -> Unit,
+    onSave: (name: String, iconKey: String, color: Long?) -> Unit,
     onDelete: (() -> Unit)?
 ) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var selectedIcon by remember { mutableStateOf(existing?.iconKey ?: "folder") }
+    var color by remember { mutableStateOf(existing?.color) }
+    var iconQuery by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -66,28 +72,64 @@ fun GroupEditDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
-                Text("Icon:", fontSize = 12.sp, color = TextSecondary)
+                Text("Colour:", fontSize = 12.sp, color = TextSecondary)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    // "Theme" = no custom colour
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(SearchBg)
+                            .border(if (color == null) 2.dp else 1.dp, if (color == null) TextPrimary else TextSecondary.copy(alpha = 0.3f), CircleShape)
+                            .clickable { color = null }
+                    ) { Text("A", color = TextSecondary, fontSize = 11.sp) }
+                    GroupColors.forEach { c ->
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(c))
+                                .border(if (color == c) 2.dp else 0.dp, TextPrimary, CircleShape)
+                                .clickable { color = c }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = iconQuery,
+                    onValueChange = { iconQuery = it },
+                    placeholder = { Text("Find icon (e.g. music, bank, car)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(8.dp))
+                val iconTint = color?.let { Color(it) } ?: Accent
+                val keys = SelectableIconKeys.filter { iconQuery.isBlank() || it.contains(iconQuery.trim().lowercase()) }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(40.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.height(190.dp)
+                    modifier = Modifier.height(220.dp)
                 ) {
-                    items(SelectableIconKeys) { key ->
+                    items(keys) { key ->
                         val isSelected = key == selectedIcon
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) Accent.copy(alpha = 0.25f) else SearchBg)
+                                .background(if (isSelected) iconTint.copy(alpha = 0.25f) else SearchBg)
                                 .clickable { selectedIcon = key }
                         ) {
                             Icon(
                                 iconForKey(key),
                                 contentDescription = key,
-                                tint = if (isSelected) Accent else TextSecondary,
+                                tint = if (isSelected) iconTint else (color?.let { Color(it).copy(alpha = 0.8f) } ?: TextSecondary),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -117,7 +159,7 @@ fun GroupEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name.trim(), selectedIcon) }) {
+            TextButton(onClick = { onSave(name.trim(), selectedIcon, color) }) {
                 Text(if (existing == null) "Create" else "Save", color = Accent)
             }
         },

@@ -17,7 +17,8 @@ data class CategoryDef(
     val id: String,
     val name: String,
     val iconKey: String,
-    val isBuiltIn: Boolean = false
+    val isBuiltIn: Boolean = false,
+    val color: Long? = null   // tab icon colour; null = theme colours
 )
 
 @Serializable
