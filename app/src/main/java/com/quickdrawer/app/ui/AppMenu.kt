@@ -58,7 +58,13 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -90,34 +96,33 @@ fun AppMenu(
     var above by remember { mutableStateOf(true) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 700f)) }
-    BackHandler(onBack = onDismiss)
 
     val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.25f * appear.value))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-    ) {
+    val margin = with(density) { 12.dp.roundToPx() }
+    val gap = with(density) { 8.dp.roundToPx() }
+    val provider = remember(anchor) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val w = windowSize.width; val h = windowSize.height
+                val a = anchor ?: Rect(w / 2f, h / 2f, w / 2f, h / 2f)
+                val top = topInset + margin
+                val bottom = h - bottomInset - margin
+                val x = (a.center.x - popupContentSize.width / 2f).roundToInt()
+                    .coerceIn(margin, (w - popupContentSize.width - margin).coerceAtLeast(margin))
+                val fitsAbove = a.top - gap - popupContentSize.height >= top
+                above = fitsAbove
+                val y = (if (fitsAbove) a.top - gap - popupContentSize.height else a.bottom + gap).roundToInt()
+                    .coerceIn(top, (bottom - popupContentSize.height).coerceAtLeast(top))
+                return IntOffset(x, y)
+            }
+        }
+    }
+    // A real popup window: any touch outside (or Back) dismisses it
+    Popup(popupPositionProvider = provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         val shape = RoundedCornerShape(24.dp)
         Column(
             Modifier
-                .layout { m, c ->
-                    val pl = m.measure(c.copy(minWidth = 0, minHeight = 0))
-                    val margin = 12.dp.roundToPx()
-                    val gap = 8.dp.roundToPx()
-                    val top = topInset + margin
-                    val bottom = c.maxHeight - bottomInset - margin
-                    val a = anchor ?: Rect(c.maxWidth / 2f, c.maxHeight / 2f, c.maxWidth / 2f, c.maxHeight / 2f)
-                    val x = (a.center.x - pl.width / 2f).roundToInt()
-                        .coerceIn(margin, (c.maxWidth - pl.width - margin).coerceAtLeast(margin))
-                    val fitsAbove = a.top - gap - pl.height >= top
-                    above = fitsAbove
-                    val y = (if (fitsAbove) a.top - gap - pl.height else a.bottom + gap).roundToInt()
-                        .coerceIn(top, (bottom - pl.height).coerceAtLeast(top))
-                    layout(c.maxWidth, c.maxHeight) { pl.place(x, y) }
-                }
                 .width(260.dp)
                 .graphicsLayer {
                     val s = 0.85f + 0.15f * appear.value
@@ -127,7 +132,6 @@ fun AppMenu(
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
                 .clip(shape)
                 .background(DialogBg)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

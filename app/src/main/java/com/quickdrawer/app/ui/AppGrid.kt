@@ -210,6 +210,7 @@ fun AppGrid(
     onLaunch: (AppEntry, Rect?) -> Unit,
     onOpenFolder: (FolderItem, Rect?) -> Unit,
     onMenu: (GridItem, Rect?) -> Unit,
+    onMenuDismiss: () -> Unit = {},
     onReorder: (List<String>) -> Unit,
     onDropOnTab: (GridItem, String) -> Unit,
     onMerge: (AppItem, GridItem) -> Unit
@@ -222,6 +223,7 @@ fun AppGrid(
     val currentOnReorder by rememberUpdatedState(onReorder)
     val currentOnDrop by rememberUpdatedState(onDropOnTab)
     val currentOnMenu by rememberUpdatedState(onMenu)
+    val currentOnMenuDismiss by rememberUpdatedState(onMenuDismiss)
     val currentOnMerge by rememberUpdatedState(onMerge)
     val currentItems by rememberUpdatedState(items)
 
@@ -277,12 +279,17 @@ fun AppGrid(
                                 drag.item = item
                                 suppressClick = true // the release after a long-press must not launch
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                // Pixel-style: the app menu appears right away; moving the finger turns it into a drag
+                                if (item is AppItem) currentOnMenu(item, iconBounds)
                             },
                             onDrag = { change, amount ->
                                 change.consume()
                                 drag.pointer += amount
                                 val p = drag.pointer
-                                if (!moved && (p - start).getDistance() > viewConfiguration.touchSlop * 2) moved = true
+                                if (!moved && (p - start).getDistance() > 12.dp.toPx()) {
+                                    moved = true
+                                    currentOnMenuDismiss()
+                                }
                                 if (!moved) return@detectDragGesturesAfterLongPress
 
                                 val tab = drag.tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
@@ -323,7 +330,7 @@ fun AppGrid(
                                 val tab = drag.hoverTabId
                                 val mergeTarget = drag.mergeKey?.let { mk -> order.firstOrNull { it.key == mk } }
                                 when {
-                                    !moved -> currentOnMenu(item, iconBounds)
+                                    !moved -> if (item is FolderItem) currentOnMenu(item, iconBounds)
                                     tab != null -> currentOnDrop(item, tab)
                                     mergeTarget != null && item is AppItem -> currentOnMerge(item, mergeTarget)
                                     reorder -> currentOnReorder(order.map { it.key })

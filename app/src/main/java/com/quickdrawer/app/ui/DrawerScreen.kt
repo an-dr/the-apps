@@ -84,6 +84,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.Velocity
 import com.quickdrawer.app.data.BorderStyle
@@ -250,19 +255,54 @@ fun DrawerScreen(
             searchScope.launch { delay(120); runCatching { searchFocus.requestFocus() } }
         }
     }
-    val revealState = rememberUpdatedState(revealSearch)
+    // Pull-to-search: content follows the finger with resistance; release past the threshold shows search
+    var pullPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
+    val pullThreshold = with(density) { 72.dp.toPx() }
+    val pullEnabled = config.searchMode == SearchMode.PULL_DOWN && !searchRevealed && searchQuery.isBlank()
+    val pullEnabledState = rememberUpdatedState(pullEnabled)
+    val releasePull: () -> Unit = {
+        if (pullPx >= pullThreshold) revealSearch()
+        val from = pullPx
+        searchScope.launch { animate(from, 0f, animationSpec = spring(stiffness = 600f)) { v, _ -> pullPx = v } }
+    }
+    val releaseState = rememberUpdatedState(releasePull)
     val pullConn = remember {
         object : NestedScrollConnection {
-            var acc = 0f
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f) {
-                    acc += available.y
-                    if (acc > with(density) { 64.dp.toPx() }) { acc = 0f; revealState.value() }
-                } else if (consumed.y != 0f) acc = 0f
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (pullPx > 0f && available.y < 0f) {
+                    val c = maxOf(available.y, -pullPx)
+                    pullPx += c
+                    return Offset(0f, c)
+                }
                 return Offset.Zero
             }
-            override suspend fun onPreFling(available: Velocity): Velocity { acc = 0f; return Velocity.Zero }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (pullEnabledState.value && source == NestedScrollSource.UserInput && available.y > 0f) {
+                    pullPx += available.y * 0.45f
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullPx > 0f) { releaseState.value(); return available }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    // Hide the pulled-down search again once the keyboard closes with nothing typed
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    var imeWasVisible by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) imeWasVisible = true
+        else if (imeWasVisible) {
+            imeWasVisible = false
+            if (config.searchMode == SearchMode.PULL_DOWN && searchQuery.isBlank()) {
+                searchRevealed = false
+                focusManager.clearFocus()
+            }
         }
     }
 
@@ -419,13 +459,14 @@ fun DrawerScreen(
                                             val fin = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
                                             if (fin == null || !fin.pressed) break
                                             if (fin.isConsumed) othersConsumed = true
+                                            else if (pullEnabled && total.y > 0f) pullPx = total.y * 0.45f
                                         }
                                     }
                                     val threshold = 56.dp.toPx()
                                     if (mode == 1 && kotlin.math.abs(total.x) > threshold) {
                                         switchGroupBy(if (total.x < 0) 1 else -1)
-                                    } else if (mode == 2 && !othersConsumed && total.y > threshold) {
-                                        revealSearch() // pull down where nothing scrolls (empty group)
+                                    } else if (mode == 2 && !othersConsumed && pullPx > 0f) {
+                                        releasePull() // pull down where nothing scrolls (empty group)
                                     }
                                 }
                             }
@@ -478,6 +519,30 @@ fun DrawerScreen(
                         }
                         }
 
+                        if (pullPx > 0.5f) {
+                            val prog = (pullPx / pullThreshold).coerceIn(0f, 1f)
+                            Box(
+                                contentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(with(density) { pullPx.toDp() })
+                                    .clipToBounds()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .padding(bottom = 8.dp)
+                                        .graphicsLayer { alpha = prog; scaleX = 0.8f + 0.2f * prog; scaleY = scaleX }
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(if (prog >= 1f) Accent.copy(alpha = 0.25f) else SearchBg)
+                                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Search, null, tint = if (prog >= 1f) Accent else TextSecondary, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (prog >= 1f) "Release to search" else "Pull to search", color = TextPrimary, fontSize = 13.sp)
+                                }
+                            }
+                        }
                         if (!searchVisible) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Spacer(Modifier.weight(1f))
@@ -563,6 +628,7 @@ fun DrawerScreen(
                                 hiddenKey = openFolderId?.let { "folder:$it" },
                                 onLaunch = onLaunchApp,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
+                                onMenuDismiss = { appForMenu = null },
                                 onMenu = { it, r -> when (it) { is AppItem -> { appMenuAnchor = r; appForMenu = it.app }; is FolderItem -> { folderOrigin = r; openFolderId = it.folder.id } } },
                                 onMerge = { dragged, target -> merge(dragged, target, catId) },
                                 onReorder = { keys ->
