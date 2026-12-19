@@ -203,6 +203,47 @@ fun SettingsDialog(
                             onSelect = { onConfigChange(config.copy(iconShape = it)) }
                         )
                         Spacer(Modifier.height(14.dp))
+                        SectionTitle("Size & spacing")
+                        LabeledSlider(
+                            label = "Icon size",
+                            valueText = "${config.iconSize} dp",
+                            value = config.iconSize.toFloat(),
+                            range = 32f..80f,
+                            onChange = { onConfigChange(config.copy(iconSize = it.roundToInt())) }
+                        )
+                        LabeledSlider(
+                            label = "Label size",
+                            valueText = "${config.labelSize} sp",
+                            value = config.labelSize.toFloat(),
+                            range = 8f..18f,
+                            onChange = { onConfigChange(config.copy(labelSize = it.roundToInt())) }
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("Label lines", color = TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        ChipRow(
+                            options = listOf(1, 2),
+                            selected = config.labelLines,
+                            label = { "$it" },
+                            onSelect = { onConfigChange(config.copy(labelLines = it)) }
+                        )
+                        LabeledSlider(
+                            label = "Row spacing",
+                            valueText = "${config.rowSpacing} dp",
+                            value = config.rowSpacing.toFloat(),
+                            range = 0f..40f,
+                            onChange = { onConfigChange(config.copy(rowSpacing = it.roundToInt())) }
+                        )
+                        LabeledSlider(
+                            label = "Column width",
+                            valueText = if (config.columnWidth == 0) "Auto" else "${config.columnWidth} dp",
+                            value = config.columnWidth.toFloat(),
+                            range = 0f..140f,
+                            onChange = { v -> onConfigChange(config.copy(columnWidth = if (v < 50f) 0 else v.roundToInt())) }
+                        )
+                        Text("Column width sets how many columns fit: smaller = more columns. Below 50 = automatic.", fontSize = 11.sp)
+
+                        Spacer(Modifier.height(14.dp))
                         SectionTitle("Folders")
                         Text("Preview", color = TextPrimary, fontSize = 13.sp)
                         Spacer(Modifier.height(4.dp))

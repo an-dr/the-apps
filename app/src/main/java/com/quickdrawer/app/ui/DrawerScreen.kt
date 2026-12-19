@@ -625,6 +625,11 @@ fun DrawerScreen(
                                 iconFilter = iconFilter,
                                 iconShape = appIconShape,
                                 folderLook = folderLook,
+                                iconSize = config.iconSize.dp,
+                                labelSize = config.labelSize,
+                                labelLines = config.labelLines,
+                                rowSpacing = config.rowSpacing.dp,
+                                columnWidth = config.columnWidth.dp,
                                 hiddenKey = openFolderId?.let { "folder:$it" },
                                 onLaunch = onLaunchApp,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
@@ -658,7 +663,7 @@ fun DrawerScreen(
 
         // Floating icon while dragging
         drag.item?.let { dragged ->
-            val half = with(LocalDensity.current) { 28.dp.toPx() }
+            val half = with(LocalDensity.current) { ((config.iconSize + 10) / 2).dp.toPx() }
             val overlay = Modifier
                 .align(Alignment.TopStart)
                 .offset { IntOffset((drag.pointer.x - half).roundToInt(), (drag.pointer.y - half).roundToInt()) }
@@ -668,9 +673,9 @@ fun DrawerScreen(
                     bitmap = iconFor(dragged.app),
                     contentDescription = null,
                     colorFilter = iconFilter,
-                    modifier = overlay.size(56.dp).clip(appIconShape)
+                    modifier = overlay.size((config.iconSize + 10).dp).clip(appIconShape)
                 )
-                is FolderItem -> FolderIcon(dragged.apps, 56.dp, iconFor, iconFilter, folderLook, overlay)
+                is FolderItem -> FolderIcon(dragged.apps, (config.iconSize + 10).dp, iconFor, iconFilter, folderLook, overlay)
             }
         }
     }

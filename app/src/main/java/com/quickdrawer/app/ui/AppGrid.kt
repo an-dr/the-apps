@@ -207,6 +207,11 @@ fun AppGrid(
     iconShape: Shape,
     folderLook: FolderLook,
     hiddenKey: String? = null,
+    iconSize: Dp = 46.dp,
+    labelSize: Int = 11,
+    labelLines: Int = 1,
+    rowSpacing: Dp = 12.dp,
+    columnWidth: Dp = 0.dp,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onOpenFolder: (FolderItem, Rect?) -> Unit,
     onMenu: (GridItem, Rect?) -> Unit,
@@ -228,9 +233,9 @@ fun AppGrid(
     val currentItems by rememberUpdatedState(items)
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(76.dp),
+        columns = GridCells.Adaptive(if (columnWidth > 0.dp) columnWidth else iconSize + 30.dp),
         contentPadding = PaddingValues(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(rowSpacing),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize()
     ) {
@@ -365,18 +370,18 @@ fun AppGrid(
                         bitmap = iconFor(item.app),
                         contentDescription = item.label,
                         colorFilter = iconFilter,
-                        modifier = iconMod.size(46.dp).clip(iconShape)
+                        modifier = iconMod.size(iconSize).clip(iconShape)
                     )
-                    is FolderItem -> FolderIcon(item.apps, 46.dp, iconFor, iconFilter, folderLook, iconMod)
+                    is FolderItem -> FolderIcon(item.apps, iconSize, iconFor, iconFilter, folderLook, iconMod)
                 }
                 if (showNames) {
                     Spacer(Modifier.height(5.dp))
                     Text(
                         text = item.label,
                         color = TextPrimary,
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        maxLines = 1,
+                        fontSize = labelSize.sp,
+                        lineHeight = (labelSize + 2).sp,
+                        maxLines = labelLines,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )

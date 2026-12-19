@@ -62,7 +62,12 @@ data class DrawerConfig(
     val searchMode: SearchMode = SearchMode.ALWAYS,
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
     val folderAnchored: Boolean = true,  // open folder over its icon (native) vs screen centre
-    val customLabels: Map<String, String> = emptyMap() // app key -> name
+    val customLabels: Map<String, String> = emptyMap(), // app key -> name
+    val iconSize: Int = 46,       // dp
+    val labelSize: Int = 11,      // sp
+    val labelLines: Int = 1,
+    val rowSpacing: Int = 12,     // dp between rows
+    val columnWidth: Int = 0      // dp per cell, 0 = auto from icon size
 )
 
 @Serializable
