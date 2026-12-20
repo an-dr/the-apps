@@ -192,7 +192,8 @@ fun Dashboard(
                                         }
                                         false
                                     } ?: true
-                                    if (!long || !editable) {
+                                    // long-press + drag moves an item in normal mode too (like a home screen)
+                                    if (!long) {
                                         if (!long && !moved && item.isApp) apps[item.appKey]?.let { onLaunch(it, iconBounds) }
                                         return@awaitEachGesture
                                     }
@@ -203,7 +204,7 @@ fun Dashboard(
                                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                         ev.changes.forEach { it.consume() }
                                         if (!ch.pressed) break
-                                        move += ch.positionChange()
+                                        move += ch.position - ch.previousPosition
                                     }
                                     if (move != Offset.Zero) {
                                         val nx = (item.x + move.x / cellWpx).roundToInt()
