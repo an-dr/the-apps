@@ -181,6 +181,10 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         ChipRow(listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
         LabeledSlider("Row spacing", "${c.rowSpacing} dp", c.rowSpacing.toFloat(), 0f..40f) { set(c.copy(rowSpacing = it.roundToInt())) }
     }
+    Card("Widgets") {
+        ToggleRow("Pin above the apps", "Off: widgets scroll with the apps", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
+        Hint("Long-press a group tab → Add widget. Long-press a widget to resize or remove it.")
+    }
     Card("Open folders") {
         ToggleRow("Open over the folder", "Off: open in the middle of the screen", c.folderAnchored) { set(c.copy(folderAnchored = it)) }
         Label("Columns")

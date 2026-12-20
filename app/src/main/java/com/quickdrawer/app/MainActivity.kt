@@ -42,6 +42,10 @@ class MainActivity : ComponentActivity() {
                 var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
                 var isLoading by remember { mutableStateOf(true) }
                 var config by remember { mutableStateOf(store.load()) }
+                onWidgetReady = { w ->
+                    config = config.copy(widgets = config.widgets + w)
+                    store.save(config)
+                }
 
                 var blurSupported by remember { mutableStateOf(isBlurSupported()) }
 
@@ -82,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     onLaunchApp = { entry, bounds ->
                         launchApp(entry, if (config.inAppAnimations) bounds else null)
                     },
+                    onAddWidget = { gid, info -> startAddWidget(gid, info) },
                     onLaunchSplit = { entry ->
                         SplitScreen.open(this@MainActivity, entry, config.splitMethod) { finish() }?.let { msg ->
                             android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show()
@@ -143,6 +148,61 @@ class MainActivity : ComponentActivity() {
     }
 
     private var resumeTick by androidx.compose.runtime.mutableIntStateOf(0)
+
+    // ---- widgets: allocate id → (ask to bind) → (configure) → add
+    private var onWidgetReady: ((com.quickdrawer.app.data.WidgetDef) -> Unit)? = null
+    private var pendingWidget: Triple<Int, String, android.appwidget.AppWidgetProviderInfo>? = null
+
+    override fun onStart() { super.onStart(); runCatching { Widgets.host(this).startListening() } }
+    override fun onStop() { super.onStop(); runCatching { Widgets.host(this).stopListening() } }
+
+    private fun startAddWidget(groupId: String, info: android.appwidget.AppWidgetProviderInfo) {
+        val host = Widgets.host(this)
+        val id = host.allocateAppWidgetId()
+        pendingWidget = Triple(id, groupId, info)
+        if (Widgets.manager(this).bindAppWidgetIdIfAllowed(id, info.provider)) configureOrAdd()
+        else @Suppress("DEPRECATION") startActivityForResult(
+            Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider),
+            REQ_BIND
+        )
+    }
+
+    private fun configureOrAdd() {
+        val (id, _, info) = pendingWidget ?: return
+        if (info.configure != null) {
+            runCatching {
+                Widgets.host(this).startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG, null)
+            }.onFailure { finishAddWidget() }
+        } else finishAddWidget()
+    }
+
+    private fun finishAddWidget() {
+        val (id, gid, info) = pendingWidget ?: return
+        pendingWidget = null
+        onWidgetReady?.invoke(com.quickdrawer.app.data.WidgetDef(id, gid, info.suggestedSpanCompat(), info.suggestedRowsCompat()))
+    }
+
+    private fun android.appwidget.AppWidgetProviderInfo.suggestedSpanCompat() =
+        (if (Build.VERSION.SDK_INT >= 31 && targetCellWidth > 0) targetCellWidth else (minWidth + 30) / 70).coerceIn(1, 4)
+    private fun android.appwidget.AppWidgetProviderInfo.suggestedRowsCompat() =
+        (if (Build.VERSION.SDK_INT >= 31 && targetCellHeight > 0) targetCellHeight else (minHeight + 30) / 70).coerceIn(1, 4)
+
+    @Deprecated("Widget bind/configure use the classic result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        val pending = pendingWidget ?: return
+        when (requestCode) {
+            REQ_BIND -> if (resultCode == RESULT_OK) configureOrAdd() else { Widgets.delete(this, pending.first); pendingWidget = null }
+            REQ_CONFIG -> if (resultCode == RESULT_OK) finishAddWidget() else { Widgets.delete(this, pending.first); pendingWidget = null }
+        }
+    }
+
+    companion object {
+        private const val REQ_BIND = 7101
+        private const val REQ_CONFIG = 7102
+    }
 
     override fun onResume() {
         super.onResume()

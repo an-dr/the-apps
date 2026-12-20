@@ -225,7 +225,8 @@ fun AppGrid(
     onReorder: (List<String>) -> Unit,
     onDropOnTab: (GridItem, String) -> Unit,
     onMerge: (AppItem, GridItem) -> Unit,
-    onDropSplit: (AppItem) -> Unit = {}
+    onDropSplit: (AppItem) -> Unit = {},
+    header: (@Composable () -> Unit)? = null
 ) {
     var order by remember(items) { mutableStateOf(items) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
@@ -248,6 +249,7 @@ fun AppGrid(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        if (header != null) item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
         items(items = order, key = { it.key }) { item ->
             val k = item.key
             var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }

@@ -66,6 +66,8 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.zIndex
@@ -166,6 +168,7 @@ fun DrawerScreen(
     onConfigChange: (DrawerConfig) -> Unit,
     onLaunchApp: (AppEntry, Rect?) -> Unit,
     onLaunchSplit: (AppEntry) -> Unit = {},
+    onAddWidget: (groupId: String, info: android.appwidget.AppWidgetProviderInfo) -> Unit = { _, _ -> },
     onOpenAppInfo: (AppEntry) -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
@@ -178,6 +181,10 @@ fun DrawerScreen(
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
+    var widgetPickerFor by remember { mutableStateOf<String?>(null) }
+    var widgetMenuFor by remember { mutableStateOf<com.quickdrawer.app.data.WidgetDef?>(null) }
+    val widgetBounds = remember { androidx.compose.runtime.mutableStateMapOf<Int, Rect>() }
+    var paneOrigin by remember { mutableStateOf(Offset.Zero) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var folderOrigin by remember { mutableStateOf<Rect?>(null) }
     var selectedCategoryId by remember { mutableStateOf(config.categories.firstOrNull()?.id ?: CategoryIds.ALL) }
@@ -588,6 +595,7 @@ fun DrawerScreen(
                 val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     Column(
                         modifier = paneModifier
+                            .onGloballyPositioned { paneOrigin = it.positionInRoot() }
                             .nestedScroll(pullConn)
                             .pointerInput(config.swipeGroups, config.searchMode) {
                                 // Runs in the Initial pass (before the scrolling grid) so a horizontal swipe is
@@ -596,6 +604,8 @@ fun DrawerScreen(
                                 val longPress = viewConfiguration.longPressTimeoutMillis
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    // touches that start on a widget belong to the widget
+                                    if (widgetBounds.values.any { it.contains(down.position + paneOrigin) }) return@awaitEachGesture
                                     var total = Offset.Zero
                                     var mode = 0 // 0 undecided, 1 horizontal swipe, 2 vertical/other
                                     var othersConsumed = false
@@ -745,7 +755,14 @@ fun DrawerScreen(
                                 )
                             }
                         } else {
+                            val groupWidgets = if (searching) emptyList() else config.widgets.filter { it.groupId == catId }
+                            val rowH = (config.iconSize + config.rowSpacing + (if (config.showAppNames) (config.labelSize * 1.4f + 17).toInt() else 12)).dp
+                            val widgetBlock: @Composable () -> Unit = {
+                                WidgetArea(groupWidgets, rowH, widgetBounds) { widgetMenuFor = it }
+                            }
+                            if (config.widgetsPinned && groupWidgets.isNotEmpty()) widgetBlock()
                             AppGrid(
+                                header = if (!config.widgetsPinned && groupWidgets.isNotEmpty()) widgetBlock else null,
                                 items = list,
                                 showNames = config.showAppNames,
                                 anim = anim,
@@ -985,9 +1002,33 @@ fun DrawerScreen(
                 Column {
                     MenuRow(Icons.Rounded.Edit, "Edit group") { groupMenuFor = null; categoryToManage = cat }
                     MenuRow(Icons.Rounded.Add, "New group") { groupMenuFor = null; showAddCategory = true }
+                    MenuRow(Icons.Rounded.Widgets, "Add widget") { groupMenuFor = null; widgetPickerFor = cat.id }
                 }
             },
             confirmButton = { TextButton(onClick = { groupMenuFor = null }) { Text("Close", color = Accent) } }
+        )
+    }
+
+    widgetPickerFor?.let { gid ->
+        WidgetPicker(
+            onPick = { info -> widgetPickerFor = null; onAddWidget(gid, info) },
+            onDismiss = { widgetPickerFor = null }
+        )
+    }
+    widgetMenuFor?.let { w ->
+        WidgetMenu(
+            w = w,
+            onChange = { nw ->
+                widgetMenuFor = nw
+                onConfigChange(config.copy(widgets = config.widgets.map { if (it.id == nw.id) nw else it }))
+            },
+            onRemove = {
+                com.quickdrawer.app.Widgets.delete(context, w.id)
+                widgetBounds.remove(w.id)
+                onConfigChange(config.copy(widgets = config.widgets.filterNot { it.id == w.id }))
+                widgetMenuFor = null
+            },
+            onDismiss = { widgetMenuFor = null }
         )
     }
 

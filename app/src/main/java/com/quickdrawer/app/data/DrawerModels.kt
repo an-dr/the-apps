@@ -105,8 +105,14 @@ data class DrawerConfig(
     val folderOutline: Float = 1f,
     val folderOutlineColor: Long = 0xFF55585F,
     val splitMethod: SplitMethod = SplitMethod.REOPEN_PREVIOUS,
-    val splitDropZone: Boolean = true   // drag an app to the top strip to open it in split screen
+    val splitDropZone: Boolean = true,  // drag an app to the top strip to open it in split screen
+    val widgets: List<WidgetDef> = emptyList(),
+    val widgetsPinned: Boolean = false  // true: stay above the apps; false: scroll with them
 )
+
+/** An Android widget hosted at the top of a group. span = quarters of the width (1..4), rows = icon rows. */
+@Serializable
+data class WidgetDef(val id: Int, val groupId: String, val span: Int = 4, val rows: Int = 2)
 
 @Serializable
 enum class SplitMethod { ADJACENT, REOPEN_PREVIOUS, ACCESSIBILITY }
