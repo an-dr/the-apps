@@ -566,7 +566,7 @@ fun DrawerScreen(
             Box(Modifier.fillMaxSize().clip(panelShape).padding(innerPad)) {
                 // Drop zone: drag an app here to open it in split screen
                 AnimatedVisibility(
-                    visible = config.splitDropZone && drag.item is AppItem,
+                    visible = config.splitDropZone && drag.item is AppItem && !selectMode, // drags only happen in edit mode, where split is not offered
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
                     modifier = Modifier.align(Alignment.TopCenter).zIndex(2f).padding(12.dp)
