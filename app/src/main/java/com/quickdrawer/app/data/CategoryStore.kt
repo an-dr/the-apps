@@ -16,11 +16,11 @@ class CategoryStore(context: Context) {
         if (!file.exists()) return DrawerConfig()
         return try {
             val raw = json.decodeFromString<DrawerConfig>(file.readText())
-            val loaded = if (raw.railOnRight && raw.tabPosition == TabPosition.LEFT) {
+            val legacy = if (raw.railOnRight && raw.tabPosition == TabPosition.LEFT) {
                 raw.copy(tabPosition = TabPosition.RIGHT, railOnRight = false)
             } else raw
             // Ensure built-in "All" tab always exists
-            val loaded = migrateIcons(loaded)
+            val loaded = migrateIcons(legacy)
             val renamed = loaded.copy(categories = loaded.categories.map {
                 if (it.id == CategoryIds.ALL && it.name == "All") it.copy(name = "Ungrouped", iconKey = "inbox") else it
             })
