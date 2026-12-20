@@ -624,9 +624,12 @@ private fun <T> MenuSelect(
                 .padding(vertical = 10.dp, horizontal = 2.dp)
         ) {
             Text(title, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(label(selected), color = Accent, fontSize = 14.sp)
-            Text("  ▾", color = TextSecondary, fontSize = 12.sp)
-        }
+            // the menu is anchored to the value, so it opens next to it
+            Box {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label(selected), color = Accent, fontSize = 14.sp)
+                Text("  ▾", color = TextSecondary, fontSize = 12.sp)
+            }
         androidx.compose.material3.DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
@@ -638,6 +641,8 @@ private fun <T> MenuSelect(
                     enabled = enabled(o),
                     onClick = { open = false; onSelect(o) }
                 )
+            }
+        }
             }
         }
     }
