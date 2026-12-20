@@ -781,7 +781,9 @@ fun DrawerScreen(
                                 )
                             }
                             if (!showDash) { widgetBounds.remove(-1); drag.dashTarget = null }
+                            Column(Modifier.fillMaxSize()) {
                             if (config.widgetsPinned && showDash) dashBlock()
+                            Box(Modifier.weight(1f)) {
                             AppGrid(
                                 header = if (!config.widgetsPinned && showDash) dashBlock else null,
                                 onDropToDash = { a, x, y ->
@@ -831,6 +833,8 @@ fun DrawerScreen(
                                     }
                                 }
                             )
+                            }
+                            }
                         }
                         }
                         if (pullPx > 0.5f) {
