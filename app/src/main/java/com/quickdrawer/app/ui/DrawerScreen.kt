@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -711,7 +712,36 @@ fun DrawerScreen(
                             Spacer(Modifier.width(4.dp))
                             if (!searchVisible) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
                             barIcon(Icons.Rounded.Shop, "Play Store", openPlayStore)
-                            barIcon(Icons.Rounded.Settings, "Settings") { showSettings = true }
+                            Box {
+                                var barMenu by remember { mutableStateOf(false) }
+                                barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true }
+                                androidx.compose.material3.DropdownMenu(
+                                    expanded = barMenu,
+                                    onDismissRequest = { barMenu = false },
+                                    containerColor = DialogBg
+                                ) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(if (selectMode) "Edit mode: On" else "Edit mode: Off", color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Rounded.Checklist, null, tint = if (selectMode) Accent else TextSecondary) },
+                                        trailingIcon = {
+                                            androidx.compose.material3.Switch(
+                                                checked = selectMode, onCheckedChange = null,
+                                                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Accent)
+                                            )
+                                        },
+                                        onClick = {
+                                            barMenu = false
+                                            selected = emptySet()
+                                            selectMode = !selectMode
+                                        }
+                                    )
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("Settings", color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = TextSecondary) },
+                                        onClick = { barMenu = false; showSettings = true }
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
 
@@ -1072,9 +1102,6 @@ fun DrawerScreen(
                     MenuRow(Icons.Rounded.Edit, "Edit group") { groupMenuFor = null; categoryToManage = cat }
                     MenuRow(Icons.Rounded.Add, "New group") { groupMenuFor = null; showAddCategory = true }
                     MenuRow(Icons.Rounded.Widgets, "Add widget") { groupMenuFor = null; widgetPickerFor = cat.id }
-                    MenuRow(Icons.Rounded.Checklist, "Edit layout") {
-                        groupMenuFor = null; selectedCategoryId = cat.id; selected = emptySet(); selectMode = true
-                    }
                 }
             },
             confirmButton = { TextButton(onClick = { groupMenuFor = null }) { Text("Close", color = Accent) } }

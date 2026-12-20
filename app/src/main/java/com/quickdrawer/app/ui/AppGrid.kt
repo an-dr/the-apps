@@ -316,13 +316,14 @@ fun AppGrid(
                         var moved = false
                         var start = Offset.Zero
                         var lastSwap: String? = null
+                        var movable = false // icons can only be moved in edit mode
                         detectDragGesturesAfterLongPress(
                             onDragStart = { off ->
                                 moved = false
+                                movable = selectModeState
                                 lastSwap = null
                                 start = coords?.localToRoot(off) ?: Offset.Zero
-                                drag.pointer = start
-                                drag.item = item
+                                if (movable) { drag.pointer = start; drag.item = item }
                                 suppressClick = true // the release after a long-press must not launch
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 // Pixel-style: the app menu appears right away; moving the finger turns it into a drag
@@ -330,6 +331,7 @@ fun AppGrid(
                             },
                             onDrag = { change, amount ->
                                 change.consume()
+                                if (!movable) return@detectDragGesturesAfterLongPress
                                 drag.pointer += amount
                                 val p = drag.pointer
                                 if (!moved && (p - start).getDistance() > 12.dp.toPx()) {
@@ -389,6 +391,11 @@ fun AppGrid(
                                 }
                             },
                             onDragEnd = {
+                                if (!movable) {
+                                    if (item is FolderItem) currentOnMenu(item, iconBounds)
+                                    scope.launch { delay(80); suppressClick = false }
+                                    return@detectDragGesturesAfterLongPress
+                                }
                                 val tab = drag.hoverTabId
                                 val mergeTarget = drag.mergeKey?.let { mk -> order.firstOrNull { it.key == mk } }
                                 when {

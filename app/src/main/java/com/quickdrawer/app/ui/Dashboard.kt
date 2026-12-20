@@ -201,7 +201,6 @@ fun Dashboard(
                                         }
                                         false
                                     } ?: true
-                                    // long-press + drag moves an item in normal mode too (like a home screen)
                                     if (!long) {
                                         if (!long && !moved && item.isApp) apps[item.appKey]?.let { onLaunch(it, iconBounds) }
                                         return@awaitEachGesture
@@ -210,7 +209,18 @@ fun Dashboard(
                                     selected = item.id
                                     // apps get the normal app menu; it closes once the finger starts moving
                                     var menuOpen = false
-                                    if (item.isApp) apps[item.appKey]?.let { onMenu(it, iconBounds); menuOpen = true }
+                                    if (item.isApp && !editable) apps[item.appKey]?.let { onMenu(it, iconBounds); menuOpen = true }
+                                    if (!editable) {
+                                        // outside edit mode: menu only, nothing moves
+                                        selected = null
+                                        while (true) {
+                                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                            ev.changes.forEach { it.consume() }
+                                            if (!ch.pressed) break
+                                        }
+                                        return@awaitEachGesture
+                                    }
                                     val menuSlop = 12.dp.toPx()
                                     var total = Offset.Zero
                                     var dragging = false
