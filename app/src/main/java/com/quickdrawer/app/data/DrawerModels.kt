@@ -63,6 +63,8 @@ data class DrawerConfig(
     val tabRows: Int = 0,                 // 0 = auto, 1 or 2
     val swipeGroups: Boolean = true,
     val searchMode: SearchMode = SearchMode.ALWAYS,
+    /** When the bar is hidden: swipe up past the end of the list to reveal it (the search button always works). */
+    val pullToSearch: Boolean = true,
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
     val folderAnchored: Boolean = true,  // open folder over its icon (native) vs screen centre
     val customLabels: Map<String, String> = emptyMap(), // app key -> name

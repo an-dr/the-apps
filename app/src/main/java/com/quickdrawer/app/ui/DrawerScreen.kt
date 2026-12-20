@@ -347,7 +347,7 @@ fun DrawerScreen(
     val density = LocalDensity.current
     val pullThreshold = with(density) { 72.dp.toPx() }
     val dismissThreshold = with(density) { 110.dp.toPx() }
-    val pullEnabled = config.searchMode == SearchMode.PULL_DOWN && !searchRevealed && searchQuery.isBlank() && !selectMode
+    val pullEnabled = config.searchMode == SearchMode.PULL_DOWN && !searchRevealed && searchQuery.isBlank() && !selectMode && config.pullToSearch
     val pullEnabledState = rememberUpdatedState(pullEnabled)
     val dismissRef = remember { arrayOfNulls<() -> Unit>(1) }
     val releasePull: () -> Unit = {

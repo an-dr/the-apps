@@ -170,7 +170,11 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     }
     Card("App list") {
         ToggleRow("Group title", null, c.showGroupTitle) { set(c.copy(showGroupTitle = it)) }
-        MenuSelect("Search bar", SearchMode.entries, c.searchMode, { if (it == SearchMode.ALWAYS) "Always" else "Swipe up to show" }) { set(c.copy(searchMode = it)) }
+        ToggleRow("Always show search bar", "Off: hidden until you tap the search button", c.searchMode == SearchMode.ALWAYS) {
+            set(c.copy(searchMode = if (it) SearchMode.ALWAYS else SearchMode.PULL_DOWN))
+        }
+        if (c.searchMode != SearchMode.ALWAYS)
+            ToggleRow("Swipe up to search", "Pull past the end of the list to show the bar", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
         ToggleRow("Swipe to switch groups", null, c.swipeGroups) { set(c.copy(swipeGroups = it)) }
         MenuSelect("Columns · portrait", listOf(0, 3, 4, 5, 6, 7), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
         MenuSelect("Columns · landscape", listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
