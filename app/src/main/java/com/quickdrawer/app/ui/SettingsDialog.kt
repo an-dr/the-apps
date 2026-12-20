@@ -318,6 +318,7 @@ private fun SystemTab(
                 com.quickdrawer.app.data.SplitMethod.ADJACENT -> "Launch adjacent"
             }
         }) { set(c.copy(splitMethod = it)) }
+        ToggleRow("Drag to split", "While dragging an app, drop it on the strip at the top", c.splitDropZone) { set(c.copy(splitDropZone = it)) }
         val ctx = androidx.compose.ui.platform.LocalContext.current
         var usage by remember { mutableStateOf(com.quickdrawer.app.SplitScreen.hasUsageAccess(ctx)) }
         var a11y by remember { mutableStateOf(com.quickdrawer.app.SplitScreen.accessibilityOn()) }

@@ -104,7 +104,8 @@ data class DrawerConfig(
     val folderPlateColor: Long = 0xFF24262C,
     val folderOutline: Float = 1f,
     val folderOutlineColor: Long = 0xFF55585F,
-    val splitMethod: SplitMethod = SplitMethod.ACCESSIBILITY
+    val splitMethod: SplitMethod = SplitMethod.REOPEN_PREVIOUS,
+    val splitDropZone: Boolean = true   // drag an app to the top strip to open it in split screen
 )
 
 @Serializable

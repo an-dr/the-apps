@@ -66,6 +66,11 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
@@ -530,6 +535,30 @@ fun DrawerScreen(
         ) {
             val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
             Box(Modifier.fillMaxSize().clip(panelShape).padding(innerPad)) {
+                // Drop zone: drag an app here to open it in split screen
+                AnimatedVisibility(
+                    visible = config.splitDropZone && drag.item is AppItem,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                    modifier = Modifier.align(Alignment.TopCenter).zIndex(2f).padding(12.dp)
+                ) {
+                    DisposableEffect(Unit) { onDispose { drag.splitZone = null } }
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .onGloballyPositioned { drag.splitZone = it.boundsInRoot() }
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Accent.copy(alpha = if (drag.overSplit) 0.5f else 0.18f))
+                            .border(1.5.dp, Accent.copy(alpha = if (drag.overSplit) 1f else 0.5f), RoundedCornerShape(20.dp))
+                    ) {
+                        Icon(Icons.Rounded.VerticalSplit, null, tint = TextPrimary, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (drag.overSplit) "Release to open in split screen" else "Drop here for split screen", color = TextPrimary, fontSize = 14.sp)
+                    }
+                }
                 val rail: @Composable () -> Unit = {
                     CategoryRail(
                         vertical = vertical,
@@ -739,6 +768,7 @@ fun DrawerScreen(
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
                                 onMenuDismiss = { appForMenu = null },
                                 onMenu = { it, r -> when (it) { is AppItem -> { appMenuAnchor = r; appForMenu = it.app }; is FolderItem -> { folderOrigin = r; openFolderId = it.folder.id } } },
+                                onDropSplit = { onLaunchSplit(it.app) },
                                 onMerge = { dragged, target ->
                                     if (selectMode && dragged.key in selected) mergeSelection(target, catId)
                                     else merge(dragged, target, catId)

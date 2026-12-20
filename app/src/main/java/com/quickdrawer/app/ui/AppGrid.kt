@@ -89,12 +89,15 @@ class DragState {
     var pointer by mutableStateOf(Offset.Zero)
     var hoverTabId by mutableStateOf<String?>(null)
     var mergeKey by mutableStateOf<String?>(null)
+    var splitZone by mutableStateOf<Rect?>(null)
+    var overSplit by mutableStateOf(false)
     val tabBounds = mutableStateMapOf<String, Rect>()
 
     fun reset() {
         item = null
         hoverTabId = null
         mergeKey = null
+        overSplit = false
     }
 }
 
@@ -221,7 +224,8 @@ fun AppGrid(
     onMenuDismiss: () -> Unit = {},
     onReorder: (List<String>) -> Unit,
     onDropOnTab: (GridItem, String) -> Unit,
-    onMerge: (AppItem, GridItem) -> Unit
+    onMerge: (AppItem, GridItem) -> Unit,
+    onDropSplit: (AppItem) -> Unit = {}
 ) {
     var order by remember(items) { mutableStateOf(items) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
@@ -234,6 +238,7 @@ fun AppGrid(
     val currentOnMenuDismiss by rememberUpdatedState(onMenuDismiss)
     val selectModeState by rememberUpdatedState(selectMode)
     val currentOnMerge by rememberUpdatedState(onMerge)
+    val currentOnSplit by rememberUpdatedState(onDropSplit)
     val currentItems by rememberUpdatedState(items)
 
     LazyVerticalGrid(
@@ -301,6 +306,12 @@ fun AppGrid(
                                 }
                                 if (!moved) return@detectDragGesturesAfterLongPress
 
+                                val split = item is AppItem && drag.splitZone?.contains(p) == true
+                                if (split != drag.overSplit) {
+                                    drag.overSplit = split
+                                    if (split) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                if (split) { drag.mergeKey = null; drag.hoverTabId = null; return@detectDragGesturesAfterLongPress }
                                 val tab = drag.tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
                                 if (tab != drag.hoverTabId) {
                                     drag.hoverTabId = tab
@@ -340,6 +351,7 @@ fun AppGrid(
                                 val mergeTarget = drag.mergeKey?.let { mk -> order.firstOrNull { it.key == mk } }
                                 when {
                                     !moved -> if (item is FolderItem) currentOnMenu(item, iconBounds)
+                                    drag.overSplit && item is AppItem -> currentOnSplit(item)
                                     tab != null -> currentOnDrop(item, tab)
                                     mergeTarget != null && item is AppItem -> currentOnMerge(item, mergeTarget)
                                     reorder -> currentOnReorder(order.map { it.key })
