@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.launch
 
 fun AppEntry.key(): String = "$packageName/$activityName"
@@ -248,12 +249,34 @@ fun AppGrid(
     val currentOnDash by rememberUpdatedState(onDropToDash)
     val currentItems by rememberUpdatedState(items)
 
+    // Auto-scroll while dragging near the top/bottom edge; faster the closer the finger is to the edge
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    var gridBounds by remember { mutableStateOf<Rect?>(null) }
+    val dragging = drag.item != null
+    val edgePx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+    androidx.compose.runtime.LaunchedEffect(dragging) {
+        while (dragging) {
+            val b = gridBounds
+            if (b != null) {
+                val y = drag.pointer.y
+                val speed = when {
+                    y < b.top + edgePx -> -((b.top + edgePx - y) / edgePx).coerceIn(0f, 1.5f)
+                    y > b.bottom - edgePx -> ((y - (b.bottom - edgePx)) / edgePx).coerceIn(0f, 1.5f)
+                    else -> 0f
+                }
+                if (speed != 0f) gridState.scrollBy(speed * 28f)
+            }
+            delay(16)
+        }
+    }
+
     LazyVerticalGrid(
+        state = gridState,
         columns = if (columns > 0) GridCells.Fixed(columns) else GridCells.Adaptive(iconSize + 30.dp),
         contentPadding = PaddingValues(horizontal = PaneBleed, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(rowSpacing),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxSize().bleed()
+        modifier = Modifier.fillMaxSize().bleed().onGloballyPositioned { gridBounds = it.boundsInRoot() }
     ) {
         if (header != null) item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
         items(items = order, key = { it.key }) { item ->
