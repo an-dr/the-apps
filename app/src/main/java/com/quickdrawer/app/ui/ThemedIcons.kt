@@ -2,23 +2,25 @@ package com.quickdrawer.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.Color
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.DrawerConfig
-import com.quickdrawer.app.data.GlyphColour
+import com.quickdrawer.app.data.IconColour
+import com.quickdrawer.app.data.IconContent
 import com.quickdrawer.app.data.IconShape
-import com.quickdrawer.app.data.IconStyle
+import com.quickdrawer.app.data.PlateType
 
 /** Pastel version of an app's colour: readable on dark plates, like Android's themed icons. */
 fun pastel(c: Int): Int {
@@ -29,72 +31,109 @@ fun pastel(c: Int): Int {
     return android.graphics.Color.HSVToColor(hsv)
 }
 
-/** Draws one themed icon: plate (shape + fill + outline) with the app's glyph in a single colour. */
-fun renderThemed(app: AppEntry, cfg: DrawerConfig, accent: Int, size: Int = 144): ImageBitmap {
+private fun shapeRadius(shape: IconShape, s: Float) = when (shape) {
+    IconShape.CIRCLE -> s / 2f
+    IconShape.SQUIRCLE -> s * 0.32f
+    IconShape.SQUARE -> s * 0.09f
+    IconShape.ORIGINAL -> s * 0.26f
+}
+
+/** Colour for a single-colour treatment, or null when the icon keeps its own colours. */
+private fun solidColour(cfg: DrawerConfig, app: AppEntry, accent: Int): Int? = when (cfg.iconColour) {
+    IconColour.WHITE -> android.graphics.Color.WHITE
+    IconColour.APP -> pastel(app.mainColour)
+    IconColour.ACCENT -> accent
+    IconColour.CUSTOM -> cfg.themedGlyphColor.toInt()
+    else -> null
+}
+
+/**
+ * Renders one app icon from two layers:
+ *  - background: none / fill / outline / both, in the chosen shape
+ *  - icon: the full app icon or its single-colour glyph, recoloured, scaled inside the shape
+ */
+fun renderIcon(app: AppEntry, cfg: DrawerConfig, accent: Int, size: Int = 144): ImageBitmap {
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val s = size.toFloat()
-    val radius = when (cfg.iconShape) {
-        IconShape.CIRCLE -> s / 2f
-        IconShape.SQUIRCLE -> s * 0.32f
-        IconShape.SQUARE -> s * 0.09f
-        IconShape.ORIGINAL -> s * 0.26f
-    }
-    val stroke = s * 0.022f * cfg.themedOutline
+    val hasFill = cfg.plateType == PlateType.FILL || cfg.plateType == PlateType.FILL_OUTLINE
+    val hasOutline = cfg.plateType == PlateType.OUTLINE || cfg.plateType == PlateType.FILL_OUTLINE
+    val stroke = if (hasOutline) s * 0.022f * cfg.themedOutline.coerceAtLeast(0.3f) else 0f
     val rect = RectF(stroke / 2f, stroke / 2f, s - stroke / 2f, s - stroke / 2f)
-    if (cfg.themedPlate) {
-        c.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cfg.themedPlateColor.toInt() })
-    }
-    if (stroke > 0f) {
-        c.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            color = cfg.themedOutlineColor.toInt()
-        })
-    }
-    val glyphColour = when (cfg.themedGlyph) {
-        GlyphColour.WHITE -> android.graphics.Color.WHITE
-        GlyphColour.APP -> pastel(app.mainColour)
-        GlyphColour.ACCENT -> accent
-        GlyphColour.CUSTOM -> cfg.themedGlyphColor.toInt()
-    }
-    val g = s * cfg.themedGlyphScale
+    val r = shapeRadius(cfg.iconShape, s)
+    val shapePath = Path().apply { addRoundRect(rect, r, r, Path.Direction.CW) }
+
+    if (hasFill) c.drawPath(shapePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cfg.themedPlateColor.toInt() })
+
+    val g = s * cfg.iconScale
     val dst = RectF((s - g) / 2f, (s - g) / 2f, (s + g) / 2f, (s + g) / 2f)
-    c.drawBitmap(app.glyph.asAndroidBitmap(), null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = PorterDuffColorFilter(glyphColour, PorterDuff.Mode.SRC_IN)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val solid = solidColour(cfg, app, accent)
+    when (cfg.iconContent) {
+        IconContent.GLYPH -> {
+            val col = solid ?: when (cfg.iconColour) {
+                IconColour.ORIGINAL -> app.mainColour
+                IconColour.MUTED -> pastel(app.mainColour)
+                else -> android.graphics.Color.rgb(205, 205, 210)
+            }
+            paint.colorFilter = PorterDuffColorFilter(col, PorterDuff.Mode.SRC_IN)
+            c.drawBitmap(app.glyph.asAndroidBitmap(), null, dst, paint)
+        }
+        IconContent.FULL -> {
+            // System shape keeps the launcher's own icon mask; any other shape clips the unmasked icon
+            val src = if (cfg.iconShape == IconShape.ORIGINAL && !hasFill) app.icon else app.fullIcon
+            paint.colorFilter = when (cfg.iconColour) {
+                IconColour.ORIGINAL -> null
+                IconColour.MUTED -> ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.35f) })
+                IconColour.GRAYSCALE -> ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                else -> tintFilter(solid ?: android.graphics.Color.WHITE)
+            }
+            c.save()
+            if (!(cfg.iconShape == IconShape.ORIGINAL && !hasFill)) {
+                val clipR = r * (g / s)
+                c.clipPath(Path().apply { addRoundRect(dst, clipR, clipR, Path.Direction.CW) })
+            }
+            c.drawBitmap(src.asAndroidBitmap(), null, dst, paint)
+            c.restore()
+        }
+    }
+    if (hasOutline) c.drawPath(shapePath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = stroke; color = cfg.themedOutlineColor.toInt()
     })
     return bmp.asImageBitmap()
 }
 
-/** Picks the right bitmap per app for the current style; themed icons are rendered once and cached. */
+/** Luminance mapped onto one colour (keeps the icon's detail, like a duotone). */
+private fun tintFilter(col: Int): ColorMatrixColorFilter {
+    val r = android.graphics.Color.red(col) / 255f
+    val g = android.graphics.Color.green(col) / 255f
+    val b = android.graphics.Color.blue(col) / 255f
+    val k = 0.75f; val base = 0.25f * 255f
+    fun row(ch: Float) = floatArrayOf(0.299f * ch * k, 0.587f * ch * k, 0.114f * ch * k, 0f, base * ch)
+    return ColorMatrixColorFilter(ColorMatrix(row(r) + row(g) + row(b) + floatArrayOf(0f, 0f, 0f, 1f, 0f)))
+}
+
+/** Bitmap per app for the current look, rendered once and cached until the look changes. */
 @Composable
 fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
     val accent = Accent.toArgb()
-    val themedKey = listOf(
-        cfg.iconStyle, cfg.iconShape, cfg.themedGlyph, cfg.themedGlyphColor, cfg.themedPlate, cfg.themedPlateColor,
-        cfg.themedOutline, cfg.themedOutlineColor, cfg.themedGlyphScale, accent
+    val key = listOf(
+        cfg.plateType, cfg.iconShape, cfg.themedPlateColor, cfg.themedOutline, cfg.themedOutlineColor,
+        cfg.iconContent, cfg.iconColour, cfg.themedGlyphColor, cfg.iconScale, accent
     )
-    val cache = remember(themedKey) { HashMap<String, ImageBitmap>() }
-    return remember(themedKey) {
-        when {
-            cfg.iconStyle == IconStyle.THEMED -> { a -> cache.getOrPut(a.key()) { renderThemed(a, cfg, accent) } }
-            cfg.iconShape == IconShape.ORIGINAL -> { a -> a.icon }
-            else -> { a -> a.fullIcon }
-        }
-    }
+    val cache = remember(key) { HashMap<String, ImageBitmap>() }
+    return remember(key) { { a -> cache.getOrPut(a.key()) { renderIcon(a, cfg, accent) } } }
 }
 
-/** Colour filters only apply to original-style icons; themed ones already have their colours. */
-fun effectiveIconFilter(cfg: DrawerConfig): ColorFilter? =
-    if (cfg.iconStyle == IconStyle.THEMED) null else iconColorFilter(cfg.iconFilter, cfg.iconTint)
+data class IconPreset(val name: String, val apply: (DrawerConfig) -> DrawerConfig)
 
-data class ThemedPreset(val name: String, val apply: (DrawerConfig) -> DrawerConfig)
-
-val ThemedPresets = listOf(
-    ThemedPreset("Monochrome") { it.copy(iconStyle = IconStyle.THEMED, themedGlyph = GlyphColour.WHITE, themedPlate = false, themedOutline = 0f, themedGlyphScale = 0.85f) },
-    ThemedPreset("Pastel") { it.copy(iconStyle = IconStyle.THEMED, iconShape = IconShape.CIRCLE, themedGlyph = GlyphColour.APP, themedPlate = true, themedPlateColor = 0xFF0C0D10, themedOutline = 0f, themedGlyphScale = 0.72f) },
-    ThemedPreset("Square line") { it.copy(iconStyle = IconStyle.THEMED, iconShape = IconShape.SQUIRCLE, themedGlyph = GlyphColour.WHITE, themedPlate = true, themedPlateColor = 0xFF0C0D10, themedOutline = 1f, themedOutlineColor = 0xFF3A3D45, themedGlyphScale = 0.72f) },
-    ThemedPreset("Circle line") { it.copy(iconStyle = IconStyle.THEMED, iconShape = IconShape.CIRCLE, themedGlyph = GlyphColour.APP, themedPlate = true, themedPlateColor = 0xFF0C0D10, themedOutline = 1.2f, themedOutlineColor = 0xFF55585F, themedGlyphScale = 0.7f) },
+val IconPresets = listOf(
+    IconPreset("Original") { it.copy(plateType = PlateType.NONE, iconContent = IconContent.FULL, iconColour = IconColour.ORIGINAL, iconScale = 1f) },
+    IconPreset("Monochrome") { it.copy(plateType = PlateType.NONE, iconContent = IconContent.GLYPH, iconColour = IconColour.WHITE, iconScale = 0.85f) },
+    IconPreset("Pastel") { it.copy(iconShape = IconShape.CIRCLE, plateType = PlateType.FILL, themedPlateColor = 0xFF0C0D10, iconContent = IconContent.GLYPH, iconColour = IconColour.APP, iconScale = 0.72f) },
+    IconPreset("Square line") { it.copy(iconShape = IconShape.SQUIRCLE, plateType = PlateType.FILL_OUTLINE, themedPlateColor = 0xFF0C0D10, themedOutline = 1f, themedOutlineColor = 0xFF3A3D45, iconContent = IconContent.GLYPH, iconColour = IconColour.WHITE, iconScale = 0.72f) },
+    IconPreset("Circle line") { it.copy(iconShape = IconShape.CIRCLE, plateType = PlateType.FILL_OUTLINE, themedPlateColor = 0xFF0C0D10, themedOutline = 1.2f, themedOutlineColor = 0xFF55585F, iconContent = IconContent.GLYPH, iconColour = IconColour.APP, iconScale = 0.7f) },
+    IconPreset("Framed") { it.copy(iconShape = IconShape.SQUIRCLE, plateType = PlateType.FILL, themedPlateColor = 0xFF1C1C1E, iconContent = IconContent.FULL, iconColour = IconColour.ORIGINAL, iconScale = 0.7f) },
 )
 
 val PlateSwatches = listOf(0xFF0C0D10, 0xFF1C1C1E, 0xFF2A2D35, 0xFF3A3D45, 0xFFF2F2F5, 0xFF1E2A44, 0xFF2B1E3D)

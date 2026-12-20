@@ -20,6 +20,7 @@ class CategoryStore(context: Context) {
                 raw.copy(tabPosition = TabPosition.RIGHT, railOnRight = false)
             } else raw
             // Ensure built-in "All" tab always exists
+            val loaded = migrateIcons(loaded)
             val renamed = loaded.copy(categories = loaded.categories.map {
                 if (it.id == CategoryIds.ALL && it.name == "All") it.copy(name = "Ungrouped", iconKey = "inbox") else it
             })
@@ -48,5 +49,40 @@ class CategoryStore(context: Context) {
         } catch (_: Exception) {
             // Ignore write errors on full storage
         }
+    }
+
+    /** Older configs had an "original vs themed" switch and separate filters; map them onto the layered model. */
+    private fun migrateIcons(c: DrawerConfig): DrawerConfig {
+        if (c.iconModelV2) return c
+        return if (c.iconStyle == IconStyle.THEMED) c.copy(
+            iconModelV2 = true,
+            iconContent = IconContent.GLYPH,
+            plateType = when {
+                c.themedPlate && c.themedOutline > 0f -> PlateType.FILL_OUTLINE
+                c.themedPlate -> PlateType.FILL
+                c.themedOutline > 0f -> PlateType.OUTLINE
+                else -> PlateType.NONE
+            },
+            themedOutline = if (c.themedOutline > 0f) c.themedOutline else 1f,
+            iconColour = when (c.themedGlyph) {
+                GlyphColour.WHITE -> IconColour.WHITE
+                GlyphColour.APP -> IconColour.APP
+                GlyphColour.ACCENT -> IconColour.ACCENT
+                GlyphColour.CUSTOM -> IconColour.CUSTOM
+            },
+            iconScale = c.themedGlyphScale
+        ) else c.copy(
+            iconModelV2 = true,
+            iconContent = IconContent.FULL,
+            plateType = PlateType.NONE,
+            iconColour = when (c.iconFilter) {
+                IconFilter.ORIGINAL -> IconColour.ORIGINAL
+                IconFilter.MUTED -> IconColour.MUTED
+                IconFilter.GRAYSCALE -> IconColour.GRAYSCALE
+                IconFilter.TINTED -> IconColour.CUSTOM
+            },
+            themedGlyphColor = if (c.iconFilter == IconFilter.TINTED) c.iconTint else c.themedGlyphColor,
+            iconScale = 1f
+        )
     }
 }

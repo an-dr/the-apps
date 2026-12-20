@@ -420,8 +420,9 @@ fun DrawerScreen(
     val iconFor: (AppEntry) -> ImageBitmap = rememberIconProvider(config)
 
 
-    val iconFilter = remember(config.iconFilter, config.iconTint, config.iconStyle) { effectiveIconFilter(config) }
-    val appIconShape = remember(config.iconShape) { iconShape(config.iconShape) }
+    // Icons are fully rendered (shape, colours, plate) by rememberIconProvider: no extra filter or clip
+    val iconFilter: androidx.compose.ui.graphics.ColorFilter? = null
+    val appIconShape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape
     val drawerBorder: BorderStroke? = if (config.borderWidth <= 0f) null else BorderStroke(
         config.borderWidth.dp,
         when (config.borderStyle) {
@@ -433,9 +434,9 @@ fun DrawerScreen(
     val folderLook = FolderLook(
         style = config.folderStyle,
         bg = config.folderBg,
-        shape = if (config.folderMatchIconShape) appIconShape else null,
+        shape = if (config.folderMatchIconShape) iconShape(config.iconShape) else null,
         showCount = config.folderShowCount,
-        miniShape = miniIconShape(config.iconShape)
+        miniShape = androidx.compose.ui.graphics.RectangleShape
     )
 
     // Appearance animation: enter on first frame, play exit before dismissing

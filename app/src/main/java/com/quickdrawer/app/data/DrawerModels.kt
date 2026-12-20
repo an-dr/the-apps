@@ -90,8 +90,23 @@ data class DrawerConfig(
     val themedPlateColor: Long = 0xFF0C0D10,
     val themedOutline: Float = 0f,
     val themedOutlineColor: Long = 0xFF55585F,
-    val themedGlyphScale: Float = 0.72f
+    val themedGlyphScale: Float = 0.72f,
+    // Unified icon look (v2): background layer + icon layer
+    val iconModelV2: Boolean = false,
+    val plateType: PlateType = PlateType.NONE,
+    val iconContent: IconContent = IconContent.FULL,
+    val iconColour: IconColour = IconColour.ORIGINAL,
+    val iconScale: Float = 1f
 )
+
+@Serializable
+enum class PlateType { NONE, FILL, OUTLINE, FILL_OUTLINE }
+
+@Serializable
+enum class IconContent { FULL, GLYPH }
+
+@Serializable
+enum class IconColour { ORIGINAL, MUTED, GRAYSCALE, WHITE, APP, ACCENT, CUSTOM }
 
 @Serializable
 enum class IconStyle { ORIGINAL, THEMED }
