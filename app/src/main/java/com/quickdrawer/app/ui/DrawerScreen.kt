@@ -417,10 +417,10 @@ fun DrawerScreen(
             selectedCategoryId = next.id
         }
     }
-    val iconFor: (AppEntry) -> ImageBitmap = if (config.iconShape == IconShape.ORIGINAL) { a -> a.icon } else { a -> a.fullIcon }
+    val iconFor: (AppEntry) -> ImageBitmap = rememberIconProvider(config)
 
 
-    val iconFilter = remember(config.iconFilter, config.iconTint) { iconColorFilter(config.iconFilter, config.iconTint) }
+    val iconFilter = remember(config.iconFilter, config.iconTint, config.iconStyle) { effectiveIconFilter(config) }
     val appIconShape = remember(config.iconShape) { iconShape(config.iconShape) }
     val drawerBorder: BorderStroke? = if (config.borderWidth <= 0f) null else BorderStroke(
         config.borderWidth.dp,

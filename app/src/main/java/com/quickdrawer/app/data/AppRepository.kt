@@ -44,14 +44,19 @@ object AppRepository {
                             ?: info.activityInfo.packageName
                         val drawable = info.loadIcon(pm)
                         val icon = drawable.toBitmap(width = 128, height = 128).asImageBitmap()
-                        val fullIcon = fullBleed(drawable, 128).asImageBitmap()
+                        val fullBmp = fullBleed(drawable, 128)
+                        val fullIcon = fullBmp.asImageBitmap()
+                        val glyph = IconGlyph.glyph(drawable, fullBmp, 128).asImageBitmap()
+                        val mainColour = IconGlyph.mainColour(fullBmp)
                         AppEntry(
                             packageName = info.activityInfo.packageName,
                             activityName = info.activityInfo.name,
                             label = label,
                             defaultCategoryId = mapAndroidCategory(appInfo.category),
                             icon = icon,
-                            fullIcon = fullIcon
+                            fullIcon = fullIcon,
+                            glyph = glyph,
+                            mainColour = mainColour
                         )
                     } catch (_: Exception) {
                         null

@@ -9,7 +9,9 @@ data class AppEntry(
     val label: String,
     val defaultCategoryId: String,
     val icon: ImageBitmap,      // system-shaped icon
-    val fullIcon: ImageBitmap   // unmasked square (adaptive layers / legacy on a plate), for custom shapes
+    val fullIcon: ImageBitmap,  // unmasked square (adaptive layers / legacy on a plate), for custom shapes
+    val glyph: ImageBitmap,     // white silhouette for themed icons
+    val mainColour: Int         // brand colour, for pastel themed glyphs
 )
 
 @Serializable
@@ -79,8 +81,23 @@ data class DrawerConfig(
     val folderShowNames: Boolean = true,
     val folderColumns: Int = 0,              // 0 = auto (up to 4)
     val marginBottom: Int = -1,              // -1 = same as marginV (top)
-    val keepAlive: Boolean = true            // foreground service keeps the drawer loaded
+    val keepAlive: Boolean = true,           // foreground service keeps the drawer loaded
+    // Themed icons
+    val iconStyle: IconStyle = IconStyle.ORIGINAL,
+    val themedGlyph: GlyphColour = GlyphColour.WHITE,
+    val themedGlyphColor: Long = 0xFFFFFFFF,
+    val themedPlate: Boolean = true,
+    val themedPlateColor: Long = 0xFF0C0D10,
+    val themedOutline: Float = 0f,
+    val themedOutlineColor: Long = 0xFF55585F,
+    val themedGlyphScale: Float = 0.72f
 )
+
+@Serializable
+enum class IconStyle { ORIGINAL, THEMED }
+
+@Serializable
+enum class GlyphColour { WHITE, APP, ACCENT, CUSTOM }
 
 @Serializable
 enum class SearchMode { ALWAYS, PULL_DOWN }

@@ -38,6 +38,8 @@ import com.quickdrawer.app.data.IconFilter
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.SortMode
+import com.quickdrawer.app.data.IconStyle
+import com.quickdrawer.app.data.GlyphColour
 import com.quickdrawer.app.data.SearchMode
 import com.quickdrawer.app.data.DrawerStyle
 import com.quickdrawer.app.data.BorderStyle
@@ -213,14 +215,79 @@ fun SettingsDialog(
                         1 -> {
                         SectionTitle("App icons")
                         ChipRow(
-                            options = IconFilter.entries,
-                            selected = config.iconFilter,
-                            label = { prettyEnum(it) },
-                            onSelect = { onConfigChange(config.copy(iconFilter = it)) }
+                            options = IconStyle.entries,
+                            selected = config.iconStyle,
+                            label = { if (it == IconStyle.ORIGINAL) "Original" else "Themed" },
+                            onSelect = { onConfigChange(config.copy(iconStyle = it)) }
                         )
-                        if (config.iconFilter == IconFilter.TINTED) {
-                            Spacer(Modifier.height(6.dp))
-                            SwatchRow(TintSwatches, config.iconTint) { onConfigChange(config.copy(iconTint = it)) }
+                        Spacer(Modifier.height(6.dp))
+                        if (config.iconStyle == IconStyle.ORIGINAL) {
+                            Text("Filter", color = TextPrimary, fontSize = 13.sp)
+                            Spacer(Modifier.height(4.dp))
+                            ChipRow(
+                                options = IconFilter.entries,
+                                selected = config.iconFilter,
+                                label = { prettyEnum(it) },
+                                onSelect = { onConfigChange(config.copy(iconFilter = it)) }
+                            )
+                            if (config.iconFilter == IconFilter.TINTED) {
+                                Spacer(Modifier.height(6.dp))
+                                SwatchRow(TintSwatches, config.iconTint) { onConfigChange(config.copy(iconTint = it)) }
+                            }
+                        } else {
+                            Text("Single-colour glyphs from each app (its own themed icon when it has one).", fontSize = 11.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Presets", color = TextPrimary, fontSize = 13.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                            ) {
+                                ThemedPresets.forEach { pr ->
+                                    androidx.compose.material3.AssistChip(
+                                        onClick = { onConfigChange(pr.apply(config)) },
+                                        label = { Text(pr.name, fontSize = 12.sp, color = TextPrimary) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("Glyph colour", color = TextPrimary, fontSize = 13.sp)
+                            Spacer(Modifier.height(4.dp))
+                            ChipRow(
+                                options = GlyphColour.entries,
+                                selected = config.themedGlyph,
+                                label = { when (it) { GlyphColour.WHITE -> "White"; GlyphColour.APP -> "App colour"; GlyphColour.ACCENT -> "Accent"; GlyphColour.CUSTOM -> "Custom" } },
+                                onSelect = { onConfigChange(config.copy(themedGlyph = it)) }
+                            )
+                            if (config.themedGlyph == GlyphColour.CUSTOM) {
+                                Spacer(Modifier.height(6.dp))
+                                SwatchRow(TintSwatches, config.themedGlyphColor) { onConfigChange(config.copy(themedGlyphColor = it)) }
+                            }
+                            LabeledSlider(
+                                label = "Glyph size",
+                                valueText = "${(config.themedGlyphScale * 100).roundToInt()}%",
+                                value = config.themedGlyphScale,
+                                range = 0.4f..1.2f,
+                                onChange = { onConfigChange(config.copy(themedGlyphScale = it)) }
+                            )
+                            ToggleRow("Background plate", null, config.themedPlate) {
+                                onConfigChange(config.copy(themedPlate = it))
+                            }
+                            if (config.themedPlate) {
+                                Spacer(Modifier.height(6.dp))
+                                SwatchRow(PlateSwatches, config.themedPlateColor) { onConfigChange(config.copy(themedPlateColor = it)) }
+                            }
+                            LabeledSlider(
+                                label = "Outline",
+                                valueText = if (config.themedOutline <= 0f) "Off" else "%.1f".format(config.themedOutline),
+                                value = config.themedOutline,
+                                range = 0f..3f,
+                                onChange = { onConfigChange(config.copy(themedOutline = (it * 10).roundToInt() / 10f)) }
+                            )
+                            if (config.themedOutline > 0f) {
+                                SwatchRow(OutlineSwatches, config.themedOutlineColor) { onConfigChange(config.copy(themedOutlineColor = it)) }
+                            }
+                            Text("The icon Shape below sets the plate's shape.", fontSize = 11.sp)
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("Shape", color = TextPrimary, fontSize = 13.sp)

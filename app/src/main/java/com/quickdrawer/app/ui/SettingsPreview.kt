@@ -65,9 +65,8 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
     LaunchedEffect(replay) {
         if (replay > 0) { shown = false; delay(config.animationMs + 150L); shown = true }
     }
-    val iconFor: (AppEntry) -> androidx.compose.ui.graphics.ImageBitmap =
-        if (config.iconShape == IconShape.ORIGINAL) { a -> a.icon } else { a -> a.fullIcon }
-    val filter = iconColorFilter(config.iconFilter, config.iconTint)
+    val iconFor: (AppEntry) -> androidx.compose.ui.graphics.ImageBitmap = rememberIconProvider(config)
+    val filter = effectiveIconFilter(config)
     val shape = iconShape(config.iconShape)
     val look = FolderLook(config.folderStyle, config.folderBg, if (config.folderMatchIconShape) shape else null, config.folderShowCount, miniIconShape(config.iconShape))
     val border = if (config.borderWidth <= 0f) null else BorderStroke(
