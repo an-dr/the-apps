@@ -103,8 +103,12 @@ data class DrawerConfig(
     val folderShape: IconShape = IconShape.SQUIRCLE,
     val folderPlateColor: Long = 0xFF24262C,
     val folderOutline: Float = 1f,
-    val folderOutlineColor: Long = 0xFF55585F
+    val folderOutlineColor: Long = 0xFF55585F,
+    val splitMethod: SplitMethod = SplitMethod.ACCESSIBILITY
 )
+
+@Serializable
+enum class SplitMethod { ADJACENT, REOPEN_PREVIOUS, ACCESSIBILITY }
 
 @Serializable
 enum class PlateType { NONE, FILL, OUTLINE, FILL_OUTLINE }

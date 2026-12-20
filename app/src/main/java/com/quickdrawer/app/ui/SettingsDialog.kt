@@ -308,6 +308,38 @@ private fun SystemTab(
     c: DrawerConfig, set: (DrawerConfig) -> Unit, allApps: List<AppEntry>, backupMsg: String?,
     onExport: () -> Unit, onImport: () -> Unit
 ) {
+    Card("Split screen") {
+        Hint("How \"Open in split screen\" works. Try them; phones differ.")
+        Label("Method")
+        ChipRow(com.quickdrawer.app.data.SplitMethod.entries, c.splitMethod, {
+            when (it) {
+                com.quickdrawer.app.data.SplitMethod.ACCESSIBILITY -> "System split"
+                com.quickdrawer.app.data.SplitMethod.REOPEN_PREVIOUS -> "Reopen previous"
+                com.quickdrawer.app.data.SplitMethod.ADJACENT -> "Launch adjacent"
+            }
+        }) { set(c.copy(splitMethod = it)) }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var usage by remember { mutableStateOf(com.quickdrawer.app.SplitScreen.hasUsageAccess(ctx)) }
+        var a11y by remember { mutableStateOf(com.quickdrawer.app.SplitScreen.accessibilityOn()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                usage = com.quickdrawer.app.SplitScreen.hasUsageAccess(ctx)
+                a11y = com.quickdrawer.app.SplitScreen.accessibilityOn()
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+        when (c.splitMethod) {
+            com.quickdrawer.app.data.SplitMethod.ACCESSIBILITY -> {
+                Hint("Splits the app you were in (like the recents menu), then opens the new app in the other half. Needs The Apps turned on in Accessibility; it's used for nothing else.")
+                PermissionRow(a11y, "Accessibility", android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+            com.quickdrawer.app.data.SplitMethod.REOPEN_PREVIOUS -> {
+                Hint("Brings back the app you were in, then opens the new app next to it. Needs Usage access to know which app that was.")
+                PermissionRow(usage, "Usage access", android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            }
+            com.quickdrawer.app.data.SplitMethod.ADJACENT -> Hint("Asks Android to open the app next to the current one. Simple, but often just opens fullscreen.")
+        }
+    }
     Card("Speed") {
         ToggleRow("Keep loaded in memory", "Opens instantly. Shows a quiet notification you can hide.", c.keepAlive) { set(c.copy(keepAlive = it)) }
     }
@@ -551,5 +583,16 @@ private fun FullscreenPanel(
                 ) { Box(Modifier.weight(1f)) { text() } }
             }
         }
+    }
+}
+
+@Composable
+private fun PermissionRow(granted: Boolean, name: String, settingsAction: String) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(if (granted) "✓ $name allowed" else "$name not allowed", color = if (granted) Accent else TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        if (!granted) TextButton(onClick = {
+            runCatching { ctx.startActivity(android.content.Intent(settingsAction).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }) { Text("Open settings", color = Accent) }
     }
 }

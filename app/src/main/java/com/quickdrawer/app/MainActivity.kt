@@ -81,7 +81,11 @@ class MainActivity : ComponentActivity() {
                     onLaunchApp = { entry, bounds ->
                         launchApp(entry, if (config.inAppAnimations) bounds else null)
                     },
-                    onLaunchSplit = { entry -> launchApp(entry, null, split = true) },
+                    onLaunchSplit = { entry ->
+                        SplitScreen.open(this@MainActivity, entry, config.splitMethod) { finish() }?.let { msg ->
+                            android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
                     onOpenAppInfo = { entry ->
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.fromParts("package", entry.packageName, null)
