@@ -66,7 +66,7 @@ import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
 
-private val Tabs = listOf("Layout", "Icons", "Folders", "Look", "Motion", "System")
+private val Tabs = listOf("Layout", "Theme", "Look", "System")
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -119,13 +119,8 @@ fun SettingsDialog(
                 // Preview that fits the tab
                 when (tab) {
                     1 -> IconStrip(config, previewApps)
-                    5 -> Unit
-                    else -> Box {
-                        SettingsPreview(config, previewApps, replay, showOpenFolder = tab == 2)
-                        if (tab == 4) TextButton(onClick = { replay++ }, modifier = Modifier.align(Alignment.TopEnd)) {
-                            Text("▶ Replay", color = Color.White, fontSize = 11.sp)
-                        }
-                    }
+                    3 -> Unit
+                    else -> SettingsPreview(config, previewApps, replay)
                 }
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.material3.PrimaryScrollableTabRow(
@@ -148,10 +143,8 @@ fun SettingsDialog(
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when (tab) {
                         0 -> LayoutTab(config, set)
-                        1 -> IconsTab(config, set)
-                        2 -> FoldersTab(config, set)
-                        3 -> LookTab(config, set, blurSupported)
-                        4 -> MotionTab(config, set)
+                        1 -> ThemeTab(config, set)
+                        2 -> LookTab(config, set, blurSupported)
                         else -> SystemTab(
                             config, set, allApps, backupMsg,
                             onExport = { exportLauncher.launch("the-apps-backup.json") },
@@ -174,30 +167,34 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         ChipRow(TabPosition.entries, c.tabPosition, { prettyEnum(it) }) { set(c.copy(tabPosition = it)) }
         Label("Rows")
         ChipRow(listOf(0, 1, 2), c.tabRows, { if (it == 0) "Auto" else "$it" }) { set(c.copy(tabRows = it)) }
-        ToggleRow("Show group names", null, c.showGroupNames) { set(c.copy(showGroupNames = it)) }
-        ToggleRow("Slide to select", "Touch the tabs and slide your finger", c.slideToSelect) { set(c.copy(slideToSelect = it)) }
-        Hint("Long-press a tab for its menu; long-press and drag to reorder.")
+        ToggleRow("Group names", null, c.showGroupNames) { set(c.copy(showGroupNames = it)) }
+        Hint("Touch and slide across tabs to switch. Long-press a tab for its menu, or long-press and drag to reorder.")
     }
     Card("App list") {
         ToggleRow("Group title", null, c.showGroupTitle) { set(c.copy(showGroupTitle = it)) }
         Label("Search bar")
         ChipRow(SearchMode.entries, c.searchMode, { if (it == SearchMode.ALWAYS) "Always" else "Swipe up to show" }) { set(c.copy(searchMode = it)) }
-        ToggleRow("Swipe to switch groups", "Left/right over the apps. Pull down at the top closes the drawer.", c.swipeGroups) { set(c.copy(swipeGroups = it)) }
+        ToggleRow("Swipe to switch groups", null, c.swipeGroups) { set(c.copy(swipeGroups = it)) }
         Label("Columns · portrait")
-        ChipRow(listOf(0, 3, 4, 5, 6, 7, 8), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
+        ChipRow(listOf(0, 3, 4, 5, 6, 7), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
         Label("Columns · landscape")
-        ChipRow(listOf(0, 4, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
+        ChipRow(listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
         LabeledSlider("Row spacing", "${c.rowSpacing} dp", c.rowSpacing.toFloat(), 0f..40f) { set(c.copy(rowSpacing = it.roundToInt())) }
     }
+    Card("Open folders") {
+        ToggleRow("Open over the folder", "Off: open in the middle of the screen", c.folderAnchored) { set(c.copy(folderAnchored = it)) }
+        Label("Columns")
+        ChipRow(listOf(0, 3, 4, 5), c.folderColumns, { if (it == 0) "Auto" else "$it" }) { set(c.copy(folderColumns = it)) }
+    }
     Card("Grouping & order") {
-        ToggleRow("Auto-group by app type", "Off: new apps stay in Ungrouped", c.autoGroup) { set(c.copy(autoGroup = it)) }
+        ToggleRow("Auto-group new apps", "By their type; off keeps them in Ungrouped", c.autoGroup) { set(c.copy(autoGroup = it)) }
         Label("Sort")
         ChipRow(SortMode.entries, c.sortMode, { if (it == SortMode.NAME) "A–Z" else "Manual (drag)" }) { set(c.copy(sortMode = it)) }
     }
 }
 
 @Composable
-private fun IconsTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+private fun ThemeTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Presets") {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             IconPresets.forEach { p ->
@@ -205,26 +202,16 @@ private fun IconsTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
             }
         }
     }
-    Card("Background") {
-        Label("Type")
-        ChipRow(PlateType.entries, c.plateType, {
-            when (it) { PlateType.NONE -> "None"; PlateType.FILL -> "Filled"; PlateType.OUTLINE -> "Outline"; PlateType.FILL_OUTLINE -> "Filled + outline" }
-        }) { set(c.copy(plateType = it)) }
-        Label("Shape")
-        ChipRow(IconShape.entries, c.iconShape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }) { set(c.copy(iconShape = it)) }
-        if (c.plateType == PlateType.FILL || c.plateType == PlateType.FILL_OUTLINE) {
-            Label("Fill colour")
-            SwatchRow(PlateSwatches, c.themedPlateColor) { set(c.copy(themedPlateColor = it)) }
-        }
-        if (c.plateType == PlateType.OUTLINE || c.plateType == PlateType.FILL_OUTLINE) {
-            LabeledSlider("Outline width", "%.1f".format(c.themedOutline), c.themedOutline, 0.3f..3f) { set(c.copy(themedOutline = (it * 10).roundToInt() / 10f)) }
-            SwatchRow(OutlineSwatches, c.themedOutlineColor) { set(c.copy(themedOutlineColor = it)) }
-        }
+    Card("App icon · background") {
+        PlateControls(
+            type = c.plateType, shape = c.iconShape, fill = c.themedPlateColor, outline = c.themedOutline, outlineColour = c.themedOutlineColor,
+            onType = { set(c.copy(plateType = it)) }, onShape = { set(c.copy(iconShape = it)) }, onFill = { set(c.copy(themedPlateColor = it)) },
+            onOutline = { set(c.copy(themedOutline = it)) }, onOutlineColour = { set(c.copy(themedOutlineColor = it)) }
+        )
     }
-    Card("Icon") {
+    Card("App icon · symbol") {
         Label("Style")
         ChipRow(IconContent.entries, c.iconContent, { if (it == IconContent.FULL) "App icon" else "Glyph" }) { set(c.copy(iconContent = it)) }
-        if (c.iconContent == IconContent.GLYPH) Hint("Single-colour logo: the app's own themed icon when it has one, otherwise cut out of its icon.")
         Label("Colour")
         ChipRow(IconColour.entries, c.iconColour, {
             when (it) {
@@ -235,9 +222,22 @@ private fun IconsTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         if (c.iconColour == IconColour.CUSTOM) SwatchRow(TintSwatches, c.themedGlyphColor) { set(c.copy(themedGlyphColor = it)) }
         LabeledSlider("Size inside the shape", "${(c.iconScale * 100).roundToInt()}%", c.iconScale, 0.4f..1.2f) { set(c.copy(iconScale = it)) }
     }
+    Card("Folder icon") {
+        Label("Contents")
+        ChipRow(FolderStyle.entries, c.folderStyle, {
+            when (it) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" }
+        }) { set(c.copy(folderStyle = it)) }
+        ToggleRow("App count badge", null, c.folderShowCount) { set(c.copy(folderShowCount = it)) }
+        ToggleRow("Same background as app icons", null, c.folderSameAsIcons) { set(c.copy(folderSameAsIcons = it)) }
+        if (!c.folderSameAsIcons) PlateControls(
+            type = c.folderPlateType, shape = c.folderShape, fill = c.folderPlateColor, outline = c.folderOutline, outlineColour = c.folderOutlineColor,
+            onType = { set(c.copy(folderPlateType = it)) }, onShape = { set(c.copy(folderShape = it)) }, onFill = { set(c.copy(folderPlateColor = it)) },
+            onOutline = { set(c.copy(folderOutline = it)) }, onOutlineColour = { set(c.copy(folderOutlineColor = it)) }
+        )
+    }
     Card("Size & labels") {
         LabeledSlider("Icon size", "${c.iconSize} dp", c.iconSize.toFloat(), 32f..80f) { set(c.copy(iconSize = it.roundToInt())) }
-        ToggleRow("Show app names", null, c.showAppNames) { set(c.copy(showAppNames = it)) }
+        ToggleRow("App names", null, c.showAppNames) { set(c.copy(showAppNames = it)) }
         if (c.showAppNames) {
             LabeledSlider("Label size", "${c.labelSize} sp", c.labelSize.toFloat(), 8f..18f) { set(c.copy(labelSize = it.roundToInt())) }
             Label("Label lines")
@@ -246,33 +246,26 @@ private fun IconsTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     }
 }
 
+/** Background controls shared by app icons and folder icons. */
 @Composable
-private fun FoldersTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
-    Card("Folder icon") {
-        Label("Preview")
-        ChipRow(FolderStyle.entries, c.folderStyle, {
-            when (it) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" }
-        }) { set(c.copy(folderStyle = it)) }
-        Label("Background")
-        ChipRow(FolderBg.entries, c.folderBg, { prettyEnum(it) }) { set(c.copy(folderBg = it)) }
-        ToggleRow("Same shape as app icons", null, c.folderMatchIconShape) { set(c.copy(folderMatchIconShape = it)) }
-        ToggleRow("App count badge", null, c.folderShowCount) { set(c.copy(folderShowCount = it)) }
-        ToggleRow("Folders first", "Keep folders at the top of each group", c.foldersFirst) { set(c.copy(foldersFirst = it)) }
+private fun PlateControls(
+    type: PlateType, shape: IconShape, fill: Long, outline: Float, outlineColour: Long,
+    onType: (PlateType) -> Unit, onShape: (IconShape) -> Unit, onFill: (Long) -> Unit,
+    onOutline: (Float) -> Unit, onOutlineColour: (Long) -> Unit
+) {
+    Label("Type")
+    ChipRow(PlateType.entries, type, {
+        when (it) { PlateType.NONE -> "None"; PlateType.FILL -> "Filled"; PlateType.OUTLINE -> "Outline"; PlateType.FILL_OUTLINE -> "Both" }
+    }, onSelect = onType)
+    Label("Shape")
+    ChipRow(IconShape.entries, shape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }, onSelect = onShape)
+    if (type == PlateType.FILL || type == PlateType.FILL_OUTLINE) {
+        Label("Fill")
+        SwatchRow(PlateSwatches, fill, onFill)
     }
-    Card("Open folder") {
-        ToggleRow("Open over the folder icon", "Off: open in the middle of the screen", c.folderAnchored) { set(c.copy(folderAnchored = it)) }
-        Label("Columns")
-        ChipRow(listOf(0, 2, 3, 4, 5, 6), c.folderColumns, { if (it == 0) "Auto" else "$it" }) { set(c.copy(folderColumns = it)) }
-        ToggleRow("Same icon size & labels as the drawer", null, c.folderSameAsDrawer) { set(c.copy(folderSameAsDrawer = it)) }
-        if (!c.folderSameAsDrawer) {
-            LabeledSlider("Icon size", "${c.folderIconSize} dp", c.folderIconSize.toFloat(), 32f..80f) { set(c.copy(folderIconSize = it.roundToInt())) }
-            ToggleRow("Show app names", null, c.folderShowNames) { set(c.copy(folderShowNames = it)) }
-            if (c.folderShowNames) {
-                LabeledSlider("Label size", "${c.folderLabelSize} sp", c.folderLabelSize.toFloat(), 8f..18f) { set(c.copy(folderLabelSize = it.roundToInt())) }
-                Label("Label lines")
-                ChipRow(listOf(1, 2), c.folderLabelLines, { "$it" }) { set(c.copy(folderLabelLines = it)) }
-            }
-        }
+    if (type == PlateType.OUTLINE || type == PlateType.FILL_OUTLINE) {
+        LabeledSlider("Outline", "%.1f".format(outline), outline, 0.3f..3f) { onOutline((it * 10).roundToInt() / 10f) }
+        SwatchRow(OutlineSwatches, outlineColour, onOutlineColour)
     }
 }
 
@@ -286,22 +279,17 @@ private fun LookTab(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported:
         LabeledSlider("Panel opacity", "${(c.panelOpacity * 100).roundToInt()}%", c.panelOpacity, 0.3f..1f) { set(c.copy(panelOpacity = it)) }
     }
     Card("Drawer") {
-        Label("Style")
         ChipRow(DrawerStyle.entries, c.drawerStyle, { if (it == DrawerStyle.CARD) "Floating card" else "Bottom sheet" }) { set(c.copy(drawerStyle = it)) }
         val sheet = c.drawerStyle == DrawerStyle.SHEET
         val bottom = if (c.marginBottom < 0) c.marginV else c.marginBottom
         if (!sheet) LabeledSlider("Side margin", "${c.marginH} dp", c.marginH.toFloat(), 0f..48f) { set(c.copy(marginH = it.roundToInt())) }
         LabeledSlider("Top margin", "${c.marginV} dp", c.marginV.toFloat(), 0f..400f) { set(c.copy(marginV = it.roundToInt(), marginBottom = bottom)) }
         if (!sheet) LabeledSlider("Bottom margin", "$bottom dp", bottom.toFloat(), 0f..400f) { set(c.copy(marginBottom = it.roundToInt())) }
-        else Hint("A bottom sheet sits on the bottom edge across the full width.")
-        LabeledSlider("Corner radius", "${c.cornerRadius} dp", c.cornerRadius.toFloat(), 0f..40f) { set(c.copy(cornerRadius = it.roundToInt())) }
-        TextButton(onClick = { set(c.copy(marginH = 0, marginV = 0, marginBottom = 0, cornerRadius = 0)) }) { Text("Make fullscreen", color = Accent) }
-    }
-    Card("Border") {
-        ChipRow(BorderStyle.entries, c.borderStyle, { prettyEnum(it) }) { set(c.copy(borderStyle = it)) }
-        LabeledSlider("Width", if (c.borderWidth <= 0f) "Off" else "%.1f dp".format(c.borderWidth), c.borderWidth, 0f..4f) {
+        LabeledSlider("Corners", "${c.cornerRadius} dp", c.cornerRadius.toFloat(), 0f..40f) { set(c.copy(cornerRadius = it.roundToInt())) }
+        LabeledSlider("Border", if (c.borderWidth <= 0f) "Off" else "%.1f dp".format(c.borderWidth), c.borderWidth, 0f..4f) {
             set(c.copy(borderWidth = (it * 2).roundToInt() / 2f))
         }
+        if (c.borderWidth > 0f) ChipRow(BorderStyle.entries, c.borderStyle, { prettyEnum(it) }) { set(c.copy(borderStyle = it)) }
     }
     Card("Behind the drawer") {
         ChipRow(BackgroundMode.entries, c.background, { prettyEnum(it) }, enabled = { it != BackgroundMode.BLUR || blurSupported }) { set(c.copy(background = it)) }
@@ -309,19 +297,10 @@ private fun LookTab(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported:
         if (c.background == BackgroundMode.BLUR) LabeledSlider("Blur", "${c.blurRadius}", c.blurRadius.toFloat(), 5f..150f) { set(c.copy(blurRadius = it.roundToInt())) }
         if (c.background != BackgroundMode.NONE) LabeledSlider("Dim", "${(c.dimAmount * 100).roundToInt()}%", c.dimAmount, 0f..0.9f) { set(c.copy(dimAmount = it)) }
     }
-}
-
-@Composable
-private fun MotionTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
-    Card("Opening") {
-        ChipRow(listOf(OpenAnimation.NONE, OpenAnimation.FADE), effectiveAnimation(c.animation), { prettyEnum(it) }) { set(c.copy(animation = it)) }
-        if (c.animation != OpenAnimation.NONE) {
-            LabeledSlider("Duration", "${c.animationMs} ms", c.animationMs.toFloat(), 80f..600f) { set(c.copy(animationMs = (it / 10).roundToInt() * 10)) }
+    Card("Motion") {
+        ToggleRow("Animations", "Opening, switching groups, folders, app launch", c.inAppAnimations) {
+            set(c.copy(inAppAnimations = it, animation = if (it) OpenAnimation.FADE else OpenAnimation.NONE))
         }
-        Hint("The drawer appears first, then the background blur/dim eases in.")
-    }
-    Card("Inside the drawer") {
-        ToggleRow("Animations", "Group switching, icon press, app launch, folders", c.inAppAnimations) { set(c.copy(inAppAnimations = it)) }
     }
 }
 
@@ -362,35 +341,41 @@ private fun SystemTab(
 // ---------------------------------------------------------------- previews & building blocks
 
 /** Close-up of real icons with the current look, on panel and on a wallpaper-like strip. */
+/** Close-up of real icons and a folder with the current theme, on the panel and on a wallpaper-like strip. */
 @Composable
 private fun IconStrip(c: DrawerConfig, apps: List<AppEntry>) {
     val iconFor = rememberIconProvider(c)
-    val sample = apps.take(6)
+    val look = folderLookFor(c)
+    val sample = apps.take(9)
+    val size = c.iconSize.dp.coerceAtMost(60.dp)
+    val row: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+            if (sample.size >= 6) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FolderIcon(sample.drop(4), size, iconFor, null, look)
+                if (c.showAppNames) Text("Folder", color = TextPrimary, fontSize = c.labelSize.sp, maxLines = 1)
+            }
+            sample.take(3).forEach { a ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(iconFor(a), null, Modifier.size(size))
+                    if (c.showAppNames) Text(a.label, color = TextPrimary, fontSize = c.labelSize.sp, maxLines = 1)
+                }
+            }
+        }
+    }
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(CardBg)
             .border(1.dp, TextSecondary.copy(alpha = 0.15f), RoundedCornerShape(18.dp))
-            .padding(vertical = 16.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-            sample.take(4).forEach { a ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(iconFor(a), null, Modifier.size(c.iconSize.dp.coerceAtMost(64.dp)))
-                    if (c.showAppNames) Text(a.label, color = TextPrimary, fontSize = c.labelSize.sp, maxLines = 1)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp))
+        Box(Modifier.padding(vertical = 14.dp)) { row() }
+        Box(
+            Modifier
+                .fillMaxWidth()
                 .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFFB9BCC9))))
-                .padding(vertical = 10.dp)
-        ) {
-            sample.forEach { a -> Image(iconFor(a), null, Modifier.size(36.dp)) }
-        }
+                .padding(vertical = 14.dp)
+        ) { row() }
     }
 }
 

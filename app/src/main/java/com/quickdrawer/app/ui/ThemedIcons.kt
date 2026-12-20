@@ -10,6 +10,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -77,7 +78,10 @@ fun renderIcon(app: AppEntry, cfg: DrawerConfig, accent: Int, size: Int = 144): 
                 else -> android.graphics.Color.rgb(205, 205, 210)
             }
             paint.colorFilter = PorterDuffColorFilter(col, PorterDuff.Mode.SRC_IN)
+            c.save()
+            if (hasFill || hasOutline) c.clipPath(shapePath) // never spill past the plate
             c.drawBitmap(app.glyph.asAndroidBitmap(), null, dst, paint)
+            c.restore()
         }
         IconContent.FULL -> {
             // System shape keeps the launcher's own icon mask; any other shape clips the unmasked icon
@@ -138,3 +142,30 @@ val IconPresets = listOf(
 
 val PlateSwatches = listOf(0xFF0C0D10, 0xFF1C1C1E, 0xFF2A2D35, 0xFF3A3D45, 0xFFF2F2F5, 0xFF1E2A44, 0xFF2B1E3D)
 val OutlineSwatches = listOf(0xFF3A3D45, 0xFF55585F, 0xFF8A8F99, 0xFFFFFFFF, 0xFF7AA2F7, 0xFFF7768E)
+
+/** Folder tile look from settings: either the app icons' background or the folder's own. */
+fun folderLookFor(cfg: DrawerConfig): FolderLook {
+    val type = if (cfg.folderSameAsIcons) cfg.plateType else cfg.folderPlateType
+    val shape = if (cfg.folderSameAsIcons) cfg.iconShape else cfg.folderShape
+    val fillCol = if (cfg.folderSameAsIcons) cfg.themedPlateColor else cfg.folderPlateColor
+    val outW = if (cfg.folderSameAsIcons) cfg.themedOutline else cfg.folderOutline
+    val outCol = if (cfg.folderSameAsIcons) cfg.themedOutlineColor else cfg.folderOutlineColor
+    val fill = when (type) {
+        PlateType.FILL, PlateType.FILL_OUTLINE -> androidx.compose.ui.graphics.Color(fillCol)
+        PlateType.OUTLINE -> androidx.compose.ui.graphics.Color.Transparent
+        // icons without a plate still need a visible folder tile
+        PlateType.NONE -> SearchBg
+    }
+    val outline = if (type == PlateType.OUTLINE || type == PlateType.FILL_OUTLINE)
+        androidx.compose.foundation.BorderStroke((outW * 1.1f).dp, androidx.compose.ui.graphics.Color(outCol)) else null
+    return FolderLook(
+        style = cfg.folderStyle,
+        fill = fill,
+        outline = outline,
+        shape = iconShape(shape),
+        cornerFraction = when (shape) {
+            IconShape.CIRCLE -> 0.5f; IconShape.SQUIRCLE -> 0.32f; IconShape.SQUARE -> 0.09f; IconShape.ORIGINAL -> 0.26f
+        },
+        showCount = cfg.folderShowCount
+    )
+}

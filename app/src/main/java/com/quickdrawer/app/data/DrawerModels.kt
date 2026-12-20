@@ -96,7 +96,14 @@ data class DrawerConfig(
     val plateType: PlateType = PlateType.NONE,
     val iconContent: IconContent = IconContent.FULL,
     val iconColour: IconColour = IconColour.ORIGINAL,
-    val iconScale: Float = 1f
+    val iconScale: Float = 1f,
+    // Folder tile background: same as app icons, or its own
+    val folderSameAsIcons: Boolean = true,
+    val folderPlateType: PlateType = PlateType.FILL,
+    val folderShape: IconShape = IconShape.SQUIRCLE,
+    val folderPlateColor: Long = 0xFF24262C,
+    val folderOutline: Float = 1f,
+    val folderOutlineColor: Long = 0xFF55585F
 )
 
 @Serializable

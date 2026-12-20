@@ -214,7 +214,7 @@ fun DrawerScreen(
         val groupApps = if (catId == CategoryIds.ALL) visible.filter { groupOf(it) == null }
                         else visible.filter { groupOf(it) == catId }
         val all: List<GridItem> = folderItems + groupApps.filter { it.key() !in inFolders }.map(::AppItem)
-        val folderRank: (GridItem) -> Int = { if (config.foldersFirst && it is FolderItem) 0 else 1 }
+        val folderRank: (GridItem) -> Int = { if (it is FolderItem) 0 else 1 }
         if (config.sortMode != SortMode.MANUAL) return all.sortedWith(compareBy(folderRank, { it.label.lowercase() }))
         val order = config.appOrder[catId].orEmpty().withIndex().associate { it.value to it.index }
         return all.sortedWith(compareBy(folderRank, { order[it.key] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
@@ -431,13 +431,7 @@ fun DrawerScreen(
             BorderStyle.LIGHT -> Color.White.copy(alpha = 0.6f)
         }
     )
-    val folderLook = FolderLook(
-        style = config.folderStyle,
-        bg = config.folderBg,
-        shape = if (config.folderMatchIconShape) iconShape(config.iconShape) else null,
-        showCount = config.folderShowCount,
-        miniShape = androidx.compose.ui.graphics.RectangleShape
-    )
+    val folderLook = folderLookFor(config)
 
     // Appearance animation: enter on first frame, play exit before dismissing
     var shown by remember { mutableStateOf(false) }
@@ -537,7 +531,7 @@ fun DrawerScreen(
                 val rail: @Composable () -> Unit = {
                     CategoryRail(
                         vertical = vertical,
-                        slideToSelect = config.slideToSelect,
+                        slideToSelect = true,
                         categories = config.categories,
                         selectedId = if (searchQuery.isNotBlank()) "" else selectedCategoryId,
                         onSelect = {
@@ -988,19 +982,13 @@ fun DrawerScreen(
                 anchored = config.folderAnchored,
                 origin = folderOrigin,
                 border = drawerBorder,
-                tileCornerFraction = if (!config.folderMatchIconShape) 0.28f else when (config.iconShape) {
-                    IconShape.CIRCLE -> 0.5f
-                    IconShape.SQUIRCLE -> 0.32f
-                    IconShape.SQUARE -> 4f / config.iconSize
-                    IconShape.ORIGINAL -> 12f / config.iconSize
-                },
-                icons = if (config.folderSameAsDrawer) FolderIconsStyle(
+                tileCornerFraction = folderLook.cornerFraction,
+
+                icons = FolderIconsStyle(
                     iconSize = config.iconSize.dp, labelSize = config.labelSize,
                     labelLines = config.labelLines, columns = config.folderColumns, showNames = config.showAppNames
-                ) else FolderIconsStyle(
-                    iconSize = config.folderIconSize.dp, labelSize = config.folderLabelSize,
-                    labelLines = config.folderLabelLines, columns = config.folderColumns, showNames = config.folderShowNames
                 ),
+
                 onDismiss = { openFolderId = null }
             )
         }

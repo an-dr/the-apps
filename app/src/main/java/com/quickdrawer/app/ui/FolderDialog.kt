@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
-import com.quickdrawer.app.data.FolderBg
 import com.quickdrawer.app.data.FolderStyle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -175,12 +174,7 @@ fun FolderDialog(
 
     val card = cardBounds
     val tile = origin ?: card?.let { Rect(it.center - Offset(60f, 60f), Size(120f, 120f)) }
-    val tileBg = when (look.bg) {
-        FolderBg.SUBTLE -> SearchBg
-        FolderBg.ACCENT -> Accent.copy(alpha = 0.35f)
-        FolderBg.PANEL -> RailBg
-        FolderBg.NONE -> SearchBg.copy(alpha = 0f)
-    }
+    val tileBg = if (look.fill == Color.Unspecified) SearchBg else look.fill
     val cardBg = SearchBg
     val cols = if (icons.columns > 0) icons.columns
                else if (folder.apps.size <= 4) folder.apps.size.coerceAtLeast(2) else 4

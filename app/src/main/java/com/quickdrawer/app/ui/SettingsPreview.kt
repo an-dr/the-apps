@@ -68,7 +68,7 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
     val iconFor: (AppEntry) -> androidx.compose.ui.graphics.ImageBitmap = rememberIconProvider(config)
     val filter: androidx.compose.ui.graphics.ColorFilter? = null
     val shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape
-    val look = FolderLook(config.folderStyle, config.folderBg, if (config.folderMatchIconShape) iconShape(config.iconShape) else null, config.folderShowCount, androidx.compose.ui.graphics.RectangleShape)
+    val look = folderLookFor(config)
     val border = if (config.borderWidth <= 0f) null else BorderStroke(
         config.borderWidth.dp,
         when (config.borderStyle) {
@@ -173,10 +173,10 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
             }
         }
         if (showOpenFolder && folderApps.size >= 2) {
-            val size = if (config.folderSameAsDrawer) config.iconSize else config.folderIconSize
-            val lsize = if (config.folderSameAsDrawer) config.labelSize else config.folderLabelSize
-            val lines = if (config.folderSameAsDrawer) config.labelLines else config.folderLabelLines
-            val names = if (config.folderSameAsDrawer) config.showAppNames else config.folderShowNames
+            val size = config.iconSize
+            val lsize = config.labelSize
+            val lines = config.labelLines
+            val names = config.showAppNames
             val all = apps.take(8)
             val cols = if (config.folderColumns > 0) config.folderColumns else minOf(4, all.size)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {

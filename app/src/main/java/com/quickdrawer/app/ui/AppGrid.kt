@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.FolderDef
-import com.quickdrawer.app.data.FolderBg
 import com.quickdrawer.app.data.FolderStyle
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
@@ -101,10 +100,12 @@ class DragState {
 
 data class FolderLook(
     val style: FolderStyle = FolderStyle.GRID4,
-    val bg: FolderBg = FolderBg.SUBTLE,
-    val shape: Shape? = null, // null = rounded square
+    val fill: Color = Color.Unspecified,          // Unspecified = theme default
+    val outline: androidx.compose.foundation.BorderStroke? = null,
+    val shape: Shape? = null,                     // null = rounded square
+    val cornerFraction: Float = 0.28f,
     val showCount: Boolean = false,
-    val miniShape: Shape = RoundedCornerShape(25) // shape of the small app icons inside the tile
+    val miniShape: Shape = androidx.compose.ui.graphics.RectangleShape
 )
 
 /** Folder tile: preview of its apps in the configured style. */
@@ -117,17 +118,13 @@ fun FolderIcon(
     look: FolderLook,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = when (look.bg) {
-        FolderBg.SUBTLE -> SearchBg
-        FolderBg.ACCENT -> Accent.copy(alpha = 0.35f)
-        FolderBg.PANEL -> RailBg
-        FolderBg.NONE -> Color.Transparent
-    }
+    val bgColor = if (look.fill == Color.Unspecified) SearchBg else look.fill
     val tileShape = look.shape ?: RoundedCornerShape(size * 0.28f)
     Box(modifier = modifier.size(size)) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(size).clip(tileShape).background(bgColor)
+                .then(if (look.outline != null) Modifier.border(look.outline, tileShape) else Modifier)
         ) {
             when (look.style) {
                 FolderStyle.GRID4, FolderStyle.GRID9 -> {

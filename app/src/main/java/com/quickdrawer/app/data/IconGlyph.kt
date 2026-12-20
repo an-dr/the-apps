@@ -41,7 +41,13 @@ object IconGlyph {
             val keep = ((dist - 45f) / 70f).coerceIn(0f, 1f) * (a / 255f)
             px[i] = Color.argb((keep * 255).toInt(), 255, 255, 255)
         }
-        out.setPixels(px, 0, size, 0, 0, size, size)
+        val mask = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        mask.setPixels(px, 0, size, 0, 0, size, size)
+        // Cut-out logos fill the whole icon; shrink to the ~68% safe area real monochrome layers use
+        val c = Canvas(out)
+        val inset = size * 0.16f
+        c.drawBitmap(mask, null, android.graphics.RectF(inset, inset, size - inset, size - inset),
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
         return out
     }
 
