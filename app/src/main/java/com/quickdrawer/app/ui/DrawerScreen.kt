@@ -530,8 +530,9 @@ fun DrawerScreen(
             shape = panelShape,
             color = CardBg.copy(alpha = config.panelOpacity),
             border = drawerBorder,
-            tonalElevation = 8.dp,
-            shadowElevation = 16.dp
+            // A shadow is drawn under the panel; through a see-through panel it shows as dark patches
+            tonalElevation = if (config.panelOpacity < 0.99f) 0.dp else 8.dp,
+            shadowElevation = if (config.panelOpacity < 0.99f) 0.dp else 16.dp
         ) {
             val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
             Box(Modifier.fillMaxSize().clip(panelShape).padding(innerPad)) {

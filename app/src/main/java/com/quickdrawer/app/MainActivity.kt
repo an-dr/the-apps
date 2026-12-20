@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import kotlin.math.roundToInt
 import android.view.WindowManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -175,12 +176,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var appliedBlur = -1
+    private var appliedDim = -1f
+
     private fun applyWindowBackground(cfg: DrawerConfig, blurSupported: Boolean) {
         val useBlur = cfg.background == BackgroundMode.BLUR && blurSupported
+        // Each window-attribute change makes the system rebuild the blur; step it (20 levels) and skip no-ops
+        val level = (bgLevel * 20f).roundToInt() / 20f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (useBlur) {
+                val radius = (cfg.blurRadius * level).toInt()
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply { blurBehindRadius = (cfg.blurRadius * bgLevel).toInt() }
+                if (radius != appliedBlur) {
+                    appliedBlur = radius
+                    window.attributes = window.attributes.apply { blurBehindRadius = radius }
+                }
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             }
@@ -189,7 +199,11 @@ class MainActivity : ComponentActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.setDimAmount(cfg.dimAmount * bgLevel)
+            val dim = cfg.dimAmount * level
+            if (dim != appliedDim) {
+                appliedDim = dim
+                window.setDimAmount(dim)
+            }
         }
     }
 
