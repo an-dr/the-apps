@@ -112,6 +112,8 @@ data class DrawerConfig(
     val widgetsPinned: Boolean = false, // true: stay above the apps; false: scroll with them
     val dash: List<DashItem> = emptyList(),
     val dashRows: Int = 2,
+    /** Per-group widget-area height (rows), set from edit mode; groups not listed use [dashRows]. */
+    val dashRowsByGroup: Map<String, Int> = emptyMap(),
     val dashTinted: Boolean = true,      // legacy on/off, superseded by dashStyle
     val dashStyle: DashStyle = DashStyle.CARD,
     val dashAtBottom: Boolean = false
@@ -262,3 +264,6 @@ fun defaultCategories(): List<CategoryDef> = listOf(
     CategoryDef(CategoryIds.GAMES, "Games", "games", isBuiltIn = true),
     CategoryDef(CategoryIds.TOOLS, "Tools", "build", isBuiltIn = true),
 )
+
+/** Widget-area height for a group. */
+fun DrawerConfig.dashRowsFor(groupId: String): Int = dashRowsByGroup[groupId] ?: dashRows

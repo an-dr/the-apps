@@ -191,7 +191,7 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
                 com.quickdrawer.app.data.DashStyle.LINE -> "Line"; com.quickdrawer.app.data.DashStyle.NONE -> "None"
             }
         }) { set(c.copy(dashStyle = it, dashTinted = true)) }
-        MenuSelect("Rows", listOf(1, 2, 3, 4), c.dashRows, { "$it" }) { set(c.copy(dashRows = it)) }
+        MenuSelect("Default rows", listOf(1, 2, 3, 4), c.dashRows, { "$it" }) { set(c.copy(dashRows = it)) }
         Hint("Add widgets from a group tab's long-press menu; drag apps from the list into the area. Long-press an item to move it, resize widgets with the corner handle, ✕ to remove.")
     }
     Card("Open folders") {

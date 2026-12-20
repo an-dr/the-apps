@@ -1,5 +1,6 @@
 package com.quickdrawer.app
 
+import com.quickdrawer.app.data.dashRowsFor
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 var config by remember { mutableStateOf(store.load()) }
                 onWidgetReady = { w ->
                     val inGroup = config.dash.filter { it.groupId == w.groupId }
-                    val (x, y) = com.quickdrawer.app.data.DashGrid.place(inGroup, w.span, w.rows, config.dashRows)
+                    val (x, y) = com.quickdrawer.app.data.DashGrid.place(inGroup, w.span, w.rows, config.dashRowsFor(w.groupId))
                     config = config.copy(dash = config.dash + com.quickdrawer.app.data.DashItem(
                         "w${w.id}", w.groupId, widgetId = w.id, x = x, y = y, w = w.span, h = w.rows
                     ))

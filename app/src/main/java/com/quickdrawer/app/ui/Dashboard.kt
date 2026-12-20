@@ -86,6 +86,7 @@ fun Dashboard(
     gestureBounds: MutableMap<Int, Rect>,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onUpdate: (DashItem) -> Unit,
+    onRowsChange: ((Int) -> Unit)? = null,
     onUpdateAll: (List<DashItem>) -> Unit = { l -> l.forEach(onUpdate) },
     onMenu: (AppEntry, Rect?) -> Unit = { _, _ -> },
     onMenuDismiss: () -> Unit = {},
@@ -348,6 +349,19 @@ fun Dashboard(
             ) {
                 SizeStepper("Width", selItem.w, { step(-1, 0) }, { step(1, 0) })
                 SizeStepper("Height", selItem.h, { step(0, -1) }, { step(0, 1) })
+            }
+        } else if (editable && onRowsChange != null) {
+            // Height of this group's widget area; can't shrink below the items in it
+            val minRows = maxOf(1, items.maxOfOrNull { it.y + it.h } ?: 0)
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            ) {
+                SizeStepper("Area height", allRows, {
+                    if (allRows - 1 >= minRows) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(allRows - 1) }
+                }, {
+                    if (allRows < 8) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(allRows + 1) }
+                })
             }
         }
         }

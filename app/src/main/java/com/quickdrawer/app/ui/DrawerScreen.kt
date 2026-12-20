@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.dashRowsFor
 import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
@@ -817,7 +818,8 @@ fun DrawerScreen(
                             val dashBlock: @Composable () -> Unit = {
                                 Dashboard(
                                     items = groupDash,
-                                    rows = config.dashRows,
+                                    rows = config.dashRowsFor(catId),
+                                    onRowsChange = { r -> onConfigChange(config.copy(dashRowsByGroup = config.dashRowsByGroup + (catId to r))) },
                                     cellH = rowH,
                                     style = if (!config.dashTinted) com.quickdrawer.app.data.DashStyle.NONE else config.dashStyle,
                                     apps = appsByKey,
@@ -852,8 +854,8 @@ fun DrawerScreen(
                                 footer = if (!config.widgetsPinned && showDash && dashBottom) dashBlock else null,
                                 onDropToDash = { a, x, y ->
                                     val inGroup = config.dash.filter { it.groupId == catId }
-                                    val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRows, (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
-                                        x to y else com.quickdrawer.app.data.DashGrid.place(inGroup, 1, 1, config.dashRows)
+                                    val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRowsFor(catId), (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
+                                        x to y else com.quickdrawer.app.data.DashGrid.place(inGroup, 1, 1, config.dashRowsFor(catId))
                                     onConfigChange(config.copy(
                                         dash = config.dash + com.quickdrawer.app.data.DashItem("a${UUID.randomUUID().toString().take(6)}", catId, appKey = a.key, x = px, y = py),
                                         folders = foldersWithout(setOf(a.key))
