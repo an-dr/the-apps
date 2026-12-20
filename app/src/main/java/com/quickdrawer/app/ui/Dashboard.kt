@@ -100,8 +100,10 @@ fun Dashboard(
             .padding(4.dp)
     ) {
         val cellW = maxWidth / DashGrid.COLS
+        val selItem = items.firstOrNull { it.id == selected && !it.isApp }
         val cellWpx = with(density) { cellW.toPx() }
         val cellHpx = with(density) { cellH.toPx() }
+        androidx.compose.foundation.layout.Column {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -136,11 +138,13 @@ fun Dashboard(
                 key(item.id) {
                     var move by remember { mutableStateOf(Offset.Zero) }
                     var grow by remember { mutableStateOf(Offset.Zero) }
+                    // snapped size shown while resizing; committed on release
+                    var sizePreview by remember(item.w, item.h) { mutableStateOf(item.w to item.h) }
                     var iconBounds by remember { mutableStateOf<Rect?>(null) }
                     val isSel = selected == item.id
                     val lift by animateFloatAsState(if (isSel) 1.04f else 1f, label = "lift")
-                    val shownW = (item.w + (grow.x / cellWpx)).coerceAtLeast(1f)
-                    val shownH = (item.h + (grow.y / cellHpx)).coerceAtLeast(1f)
+                    val shownW = sizePreview.first.toFloat()
+                    val shownH = sizePreview.second.toFloat()
                     Box(
                         Modifier
                             .offset(cellW * item.x, cellH * item.y)
@@ -214,32 +218,70 @@ fun Dashboard(
                                 .clickable { selected = null; onRemove(item) },
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Rounded.Close, "Remove", tint = Color.Black, modifier = Modifier.size(16.dp)) }
-                        // resize handle (widgets only)
-                        if (!item.isApp) Box(
-                            Modifier
-                                .offset(cellW * (item.x + item.w) - 22.dp, cellH * (item.y + item.h) - 22.dp)
-                                .graphicsLayer { translationX = grow.x; translationY = grow.y }
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Accent)
-                                .pointerInput(item.id) {
+                        // resize handles (widgets only): right edge = width, bottom edge = height, corner = both.
+                        // The widget snaps cell by cell while dragging, so release always lands on the grid.
+                        if (!item.isApp) {
+                            val resize: Modifier.(Boolean, Boolean) -> Modifier = { horiz, vert ->
+                                pointerInput(item.id, horiz, vert) {
                                     detectDragGestures(
-                                        onDrag = { ch, amount -> ch.consume(); grow += amount },
-                                        onDragEnd = {
+                                        onDrag = { ch, amount ->
+                                            ch.consume()
+                                            grow += Offset(if (horiz) amount.x else 0f, if (vert) amount.y else 0f)
                                             val nw = (item.w + grow.x / cellWpx).roundToInt().coerceIn(1, DashGrid.COLS - item.x)
                                             val nh = (item.h + grow.y / cellHpx).roundToInt().coerceIn(1, 6)
-                                            if ((nw != item.w || nh != item.h) &&
-                                                DashGrid.fits(currentItems, item.id, item.x, item.y, nw, nh, allRows + 2)
-                                            ) onUpdate(item.copy(w = nw, h = nh))
+                                            if ((nw to nh) != sizePreview && DashGrid.fits(currentItems, item.id, item.x, item.y, nw, nh, allRows + 2)) {
+                                                sizePreview = nw to nh
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (sizePreview != (item.w to item.h)) onUpdate(item.copy(w = sizePreview.first, h = sizePreview.second))
                                             grow = Offset.Zero
                                         },
-                                        onDragCancel = { grow = Offset.Zero }
+                                        onDragCancel = { grow = Offset.Zero; sizePreview = item.w to item.h }
                                     )
                                 }
-                        )
+                            }
+                            val right = cellW * (item.x + shownW)
+                            val bottom = cellH * (item.y + shownH)
+                            val midY = cellH * (item.y + shownH / 2f)
+                            val midX = cellW * (item.x + shownW / 2f)
+                            // right edge
+                            Box(Modifier.offset(right - 22.dp, midY - 22.dp).size(44.dp).resize(true, false), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(8.dp, 26.dp).clip(CircleShape).background(Accent))
+                            }
+                            // bottom edge
+                            Box(Modifier.offset(midX - 22.dp, bottom - 22.dp).size(44.dp).resize(false, true), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(26.dp, 8.dp).clip(CircleShape).background(Accent))
+                            }
+                            // corner
+                            Box(Modifier.offset(right - 24.dp, bottom - 24.dp).size(48.dp).resize(true, true), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(20.dp).clip(CircleShape).background(Accent).border(2.dp, Color.White, CircleShape))
+                            }
+                        }
                     }
                 }
             }
+        }
+        // Precise size controls for the selected widget
+        if (selItem != null) {
+            val step: (Int, Int) -> Unit = { dw, dh ->
+                val nw = (selItem.w + dw).coerceIn(1, DashGrid.COLS - selItem.x)
+                val nh = (selItem.h + dh).coerceIn(1, 6)
+                if ((nw != selItem.w || nh != selItem.h) && DashGrid.fits(items, selItem.id, selItem.x, selItem.y, nw, nh, allRows + 2)) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUpdate(selItem.copy(w = nw, h = nh))
+                }
+            }
+            androidx.compose.foundation.layout.Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            ) {
+                SizeStepper("Width", selItem.w, { step(-1, 0) }, { step(1, 0) })
+                SizeStepper("Height", selItem.h, { step(0, -1) }, { step(0, 1) })
+            }
+        }
         }
     }
 }
@@ -270,5 +312,17 @@ private fun AppWidgetHostView.reportSize(wDp: Float, hDp: Float) {
     } else {
         @Suppress("DEPRECATION")
         updateAppWidgetSize(null, wDp.toInt(), hDp.toInt(), wDp.toInt(), hDp.toInt())
+    }
+}
+
+@Composable
+private fun SizeStepper(label: String, value: Int, minus: () -> Unit, plus: () -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(SearchBg).padding(horizontal = 4.dp)
+    ) {
+        androidx.compose.material3.IconButton(onClick = minus, modifier = Modifier.size(36.dp)) { Text("−", color = TextPrimary, fontSize = 18.sp) }
+        Text("$label $value", color = TextPrimary, fontSize = 13.sp)
+        androidx.compose.material3.IconButton(onClick = plus, modifier = Modifier.size(36.dp)) { Text("+", color = TextPrimary, fontSize = 18.sp) }
     }
 }
