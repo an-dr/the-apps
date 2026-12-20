@@ -741,7 +741,8 @@ fun DrawerScreen(
                         AnimatedContent(
                             targetState = Triple(isLoading, selectedCategoryId, searchQuery.isNotBlank()),
                             transitionSpec = {
-                                if (!anim) {
+                                // no clipping: bled content (band joined to the tab rail) keeps its edges while animating
+                                (if (!anim) {
                                     EnterTransition.None togetherWith ExitTransition.None
                                 } else {
                                     val from = config.categories.indexOfFirst { it.id == initialState.second }
@@ -755,7 +756,7 @@ fun DrawerScreen(
                                         (slideInHorizontally(spec) { dir * it / 6 } + fadeIn(tween(200, 40))) togetherWith
                                             (slideOutHorizontally(spec) { -dir * it / 6 } + fadeOut(tween(120)))
                                     }
-                                }
+                                }).using(androidx.compose.animation.SizeTransform(clip = false))
                             },
                             label = "groupChange",
                             modifier = Modifier.weight(1f).fillMaxWidth()
