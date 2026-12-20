@@ -66,6 +66,7 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
@@ -598,66 +599,64 @@ fun DrawerScreen(
                             .padding(12.dp)
                     ) {
                         val searchVisible = config.searchMode == SearchMode.ALWAYS || searchRevealed || searchQuery.isNotBlank()
-                        AnimatedVisibility(
-                            visible = searchVisible,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut()
-                        ) {
-                        Column {
-                        // Top bar: Search + settings + refresh
+                        val pullMode = config.searchMode == SearchMode.PULL_DOWN
+                        val groupName = config.categories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
+                        val openPlayStore: () -> Unit = {
+                            val q = searchQuery.trim()
+                            // With a query: search the store for it; otherwise just open the store
+                            val intent = if (q.isNotEmpty())
+                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=${android.net.Uri.encode(q)}&c=apps"))
+                            else context.packageManager.getLaunchIntentForPackage("com.android.vending")
+                                ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=&c=apps"))
+                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (runCatching { context.startActivity(intent) }.isSuccess) onDismiss()
+                        }
+                        val barIcon: @Composable (androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit) -> Unit = { icon, desc, action ->
+                            IconButton(onClick = action, modifier = Modifier.size(40.dp)) {
+                                Icon(icon, contentDescription = desc, tint = TextSecondary, modifier = Modifier.size(21.dp))
+                            }
+                        }
+                        // Top bar: in "swipe up to show" mode the group title lives here and the search field replaces it
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().height(52.dp)
                         ) {
-                            SearchField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                focusRequester = searchFocus,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                val slot = if (searchVisible) "\u0000search" else if (config.showGroupTitle) groupName else ""
+                                AnimatedContent(
+                                    targetState = slot,
+                                    transitionSpec = {
+                                        (fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 3 }) togetherWith
+                                            (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 3 })
+                                    },
+                                    label = "topBarSlot"
+                                ) { t ->
+                                    if (t == "\u0000search") SearchField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        focusRequester = searchFocus,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) else Text(
+                                        t,
+                                        color = TextPrimary,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 6.dp)
+                                    )
+                                }
+                            }
                             Spacer(Modifier.width(4.dp))
-                            IconButton(
-                                onClick = { showSettings = true },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Settings,
-                                    contentDescription = "Settings",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = onRefresh,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = "Refresh app list",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            if (!searchVisible) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
+                            barIcon(Icons.Rounded.Shop, "Play Store", openPlayStore)
+                            barIcon(Icons.Rounded.Settings, "Settings") { showSettings = true }
                         }
-
                         Spacer(Modifier.height(10.dp))
-                        }
-                        }
 
-                        if (!searchVisible) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { revealSearch() }, modifier = Modifier.size(36.dp)) {
-                                    Icon(Icons.Rounded.Search, contentDescription = "Search", tint = TextSecondary, modifier = Modifier.size(20.dp))
-                                }
-                                IconButton(onClick = { showSettings = true }, modifier = Modifier.size(36.dp)) {
-                                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = TextSecondary, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                        }
-                        if (config.showGroupTitle) {
-                            val title = if (searchQuery.isNotBlank()) "Search"
-                                else config.categories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
+                        // Always-visible search: the title keeps its own line under the bar
+                        if (!pullMode && config.showGroupTitle) {
+                            val title = if (searchQuery.isNotBlank()) "Search" else groupName
                             AnimatedContent(
                                 targetState = title,
                                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
