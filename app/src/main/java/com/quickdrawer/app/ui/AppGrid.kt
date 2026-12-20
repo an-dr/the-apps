@@ -331,7 +331,8 @@ fun AppGrid(
                                 suppressClick = true // the release after a long-press must not launch
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 // Pixel-style: the app menu appears right away; moving the finger turns it into a drag
-                                if (item is AppItem && !selectModeState) currentOnMenu(item, iconBounds)
+                                // the app menu appears right away (normal and edit mode); moving the finger turns it into a drag
+                                if (item is AppItem) currentOnMenu(item, iconBounds)
                             },
                             onDrag = { change, amount ->
                                 change.consume()
@@ -404,7 +405,7 @@ fun AppGrid(
                                 val mergeTarget = drag.mergeKey?.let { mk -> order.firstOrNull { it.key == mk } }
                                 when {
                                     // edit mode: a long-press released in place opens the (edit) menu
-                                    !moved -> currentOnMenu(item, iconBounds)
+                                    !moved -> if (item is FolderItem) currentOnMenu(item, iconBounds)
                                     drag.overSplit && item is AppItem -> currentOnSplit(item)
                                     drag.dashHover != null && item is AppItem -> drag.dashHover?.let { (x, y) -> currentOnDash(item, x, y) }
                                     tab != null -> currentOnDrop(item, tab)

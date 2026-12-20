@@ -87,6 +87,7 @@ fun Dashboard(
     onLaunch: (AppEntry, Rect?) -> Unit,
     onUpdate: (DashItem) -> Unit,
     onRowsChange: ((Int) -> Unit)? = null,
+    onPositionChange: ((Boolean) -> Unit)? = null,
     onUpdateAll: (List<DashItem>) -> Unit = { l -> l.forEach(onUpdate) },
     onMenu: (AppEntry, Rect?) -> Unit = { _, _ -> },
     onMenuDismiss: () -> Unit = {},
@@ -214,7 +215,7 @@ fun Dashboard(
                                     selected = item.id
                                     // apps get the normal app menu; it closes once the finger starts moving
                                     var menuOpen = false
-                                    if (item.isApp && !editable) apps[item.appKey]?.let { onMenu(it, iconBounds); menuOpen = true }
+                                    if (item.isApp) apps[item.appKey]?.let { onMenu(it, iconBounds); menuOpen = true }
                                     if (!editable) {
                                         // outside edit mode: menu only, nothing moves
                                         selected = null
@@ -255,7 +256,6 @@ fun Dashboard(
                                     preview = null
                                     move = Offset.Zero
                                     if (dragging && result != null) onUpdateAll(result)
-                                    if (!dragging && item.isApp) apps[item.appKey]?.let { onMenu(it, iconBounds) }
                                     if (!dragging && !editable) selected = null
                                 }
                             }
@@ -354,10 +354,24 @@ fun Dashboard(
             // Height of this group's widget area; can't shrink below the items in it
             val minRows = maxOf(1, items.maxOfOrNull { it.y + it.h } ?: 0)
             androidx.compose.foundation.layout.Row(
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
             ) {
-                SizeStepper("Area height", allRows, {
+                if (onPositionChange != null) {
+                    // move this group's area above / below the apps
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SearchBg)
+                            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPositionChange(!atBottom) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(if (atBottom) "↑  Move to top" else "↓  Move to bottom", color = TextPrimary, fontSize = 13.sp)
+                    }
+                }
+                SizeStepper("Height", allRows, {
                     if (allRows - 1 >= minRows) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(allRows - 1) }
                 }, {
                     if (allRows < 8) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(allRows + 1) }

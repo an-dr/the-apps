@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.dashRowsFor
+import com.quickdrawer.app.data.dashAtBottomFor
 import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
@@ -827,8 +828,9 @@ fun DrawerScreen(
                                     iconSize = config.iconSize.dp,
                                     drag = drag,
                                     editable = selectMode,
-                                    atBottom = config.dashAtBottom,
-                                    joinRail = config.widgetsPinned && config.dashAtBottom && config.tabPosition == TabPosition.BOTTOM,
+                                    atBottom = config.dashAtBottomFor(catId),
+                                    joinRail = config.widgetsPinned && config.dashAtBottomFor(catId) && config.tabPosition == TabPosition.BOTTOM,
+                                    onPositionChange = { b -> onConfigChange(config.copy(dashBottomByGroup = config.dashBottomByGroup + (catId to b))) },
                                     gestureBounds = widgetBounds,
                                     onLaunch = launchIfNormal,
                                     onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
@@ -846,7 +848,7 @@ fun DrawerScreen(
                             }
                             if (!showDash) { widgetBounds.remove(-1); drag.dashTarget = null }
                             Column(Modifier.fillMaxSize()) {
-                            val dashBottom = config.dashAtBottom
+                            val dashBottom = config.dashAtBottomFor(catId)
                             if (config.widgetsPinned && showDash && !dashBottom) dashBlock()
                             Box(Modifier.weight(1f)) {
                             AppGrid(

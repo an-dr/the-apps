@@ -181,7 +181,7 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         LabeledSlider("Row spacing", "${c.rowSpacing} dp", c.rowSpacing.toFloat(), 0f..40f) { set(c.copy(rowSpacing = it.roundToInt())) }
     }
     Card("Widgets & favourites") {
-        MenuSelect("Position", listOf(false, true), c.dashAtBottom, { if (it) "Below the apps" else "Above the apps" }) { set(c.copy(dashAtBottom = it)) }
+        MenuSelect("Default position", listOf(false, true), c.dashAtBottom, { if (it) "Below the apps" else "Above the apps" }) { set(c.copy(dashAtBottom = it)) }
         ToggleRow("Pinned", "Off: the area scrolls with the apps", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
         Label("Style")
         val effective = if (!c.dashTinted) com.quickdrawer.app.data.DashStyle.NONE else c.dashStyle
