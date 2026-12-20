@@ -89,6 +89,7 @@ fun AppMenu(
     onSelect: () -> Unit,
     onSplit: () -> Unit,
     onAddWidget: (android.appwidget.AppWidgetProviderInfo) -> Unit = {},
+    editMode: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -151,7 +152,7 @@ fun AppMenu(
             }
             HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
             MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
-            if (appWidgets.isNotEmpty()) {
+            if (editMode && appWidgets.isNotEmpty()) {
                 MenuItem(
                     Icons.Rounded.Widgets, "Widgets (${appWidgets.size})",
                     trailing = if (showWidgets) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
@@ -164,8 +165,10 @@ fun AppMenu(
             }
             MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
             MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
-            MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
-            MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
+            if (editMode) {
+                MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
+                MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
+            }
             MenuItem(
                 Icons.Rounded.DriveFileMove, "Move to group",
                 trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore

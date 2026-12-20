@@ -250,6 +250,7 @@ fun Dashboard(
                                     preview = null
                                     move = Offset.Zero
                                     if (dragging && result != null) onUpdateAll(result)
+                                    if (!dragging && item.isApp) apps[item.appKey]?.let { onMenu(it, iconBounds) }
                                     if (!dragging && !editable) selected = null
                                 }
                             }

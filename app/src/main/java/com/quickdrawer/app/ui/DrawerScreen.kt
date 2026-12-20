@@ -1049,6 +1049,7 @@ fun DrawerScreen(
             onSplit = { onLaunchSplit(app) },
             // widgets go into the widget area of the group being shown
             onAddWidget = { info -> onAddWidget(selectedCategoryId, info) },
+            editMode = selectMode,
             onDismiss = { appForMenu = null }
         )
     }

@@ -399,7 +399,8 @@ fun AppGrid(
                                 val tab = drag.hoverTabId
                                 val mergeTarget = drag.mergeKey?.let { mk -> order.firstOrNull { it.key == mk } }
                                 when {
-                                    !moved -> if (item is FolderItem) currentOnMenu(item, iconBounds)
+                                    // edit mode: a long-press released in place opens the (edit) menu
+                                    !moved -> currentOnMenu(item, iconBounds)
                                     drag.overSplit && item is AppItem -> currentOnSplit(item)
                                     drag.dashHover != null && item is AppItem -> drag.dashHover?.let { (x, y) -> currentOnDash(item, x, y) }
                                     tab != null -> currentOnDrop(item, tab)
