@@ -70,7 +70,8 @@ fun CategoryRail(
     onReorder: (List<String>) -> Unit,
     animate: Boolean = true,
     tabBounds: MutableMap<String, Rect> = remember { mutableStateMapOf() },
-    hoverId: String? = null
+    hoverId: String? = null,
+    edgeInset: Dp = 8.dp
 ) {
     var order by remember(categories) { mutableStateOf(categories) }
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -219,7 +220,7 @@ fun CategoryRail(
             modifier = Modifier
                 .fillMaxHeight()
                 .background(RailBg)
-                .padding(vertical = 8.dp, horizontal = 4.dp)
+                .padding(vertical = edgeInset, horizontal = 4.dp)
                 .onGloballyPositioned { railOrigin = it.positionInRoot() }
                 .then(gesture),
             contentAlignment = Alignment.TopCenter
@@ -239,7 +240,7 @@ fun CategoryRail(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(RailBg)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .padding(horizontal = edgeInset, vertical = (edgeInset * 0.5f).coerceAtLeast(4.dp))
                 .onGloballyPositioned { railOrigin = it.positionInRoot() }
                 .then(gesture)
         ) {

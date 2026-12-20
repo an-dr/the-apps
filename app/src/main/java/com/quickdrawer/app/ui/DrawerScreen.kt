@@ -497,6 +497,10 @@ fun DrawerScreen(
         val padEnd = bars.calculateEndPadding(dir) + mH
         val padTop = bars.calculateTopPadding() + mTop
         val padBottom = if (sheet) 0.dp else bars.calculateBottomPadding() + mBottom
+        val panelShape = if (sheet) RoundedCornerShape(
+            topStart = config.cornerRadius.dp, topEnd = config.cornerRadius.dp,
+            bottomStart = screenCorner, bottomEnd = screenCorner
+        ) else RoundedCornerShape(config.cornerRadius.dp)
         val innerPad = PaddingValues(bottom = if (sheet) bars.calculateBottomPadding() else 0.dp)
         val revealP by transition.animateFloat(
             transitionSpec = { tween(config.animationMs, easing = FastOutSlowInEasing) },
@@ -521,17 +525,14 @@ fun DrawerScreen(
                     indication = null,
                     onClick = {} // absorb clicks inside card
                 ),
-            shape = if (sheet) RoundedCornerShape(
-                        topStart = config.cornerRadius.dp, topEnd = config.cornerRadius.dp,
-                        bottomStart = screenCorner, bottomEnd = screenCorner
-                    ) else RoundedCornerShape(config.cornerRadius.dp),
+            shape = panelShape,
             color = CardBg.copy(alpha = config.panelOpacity),
             border = drawerBorder,
             tonalElevation = 8.dp,
             shadowElevation = 16.dp
         ) {
             val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
-            Box(Modifier.fillMaxSize().padding(innerPad)) {
+            Box(Modifier.fillMaxSize().clip(panelShape).padding(innerPad)) {
                 val rail: @Composable () -> Unit = {
                     CategoryRail(
                         vertical = vertical,
@@ -544,6 +545,8 @@ fun DrawerScreen(
                             selectedCategoryId = it.id
                         },
                         rows = config.tabRows,
+                        // keep tabs clear of the panel's rounded corners
+                        edgeInset = (maxOf(config.cornerRadius.dp, if (sheet) screenCorner else 0.dp) * 0.35f).coerceAtLeast(8.dp),
                         onReorder = { ids ->
                             onConfigChange(config.copy(categories = ids.mapNotNull { id -> config.categories.firstOrNull { it.id == id } }))
                         },
