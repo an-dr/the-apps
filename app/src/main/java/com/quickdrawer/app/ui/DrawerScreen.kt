@@ -198,6 +198,8 @@ fun DrawerScreen(
     // Multi-select (Nothing OS style)
     val context = androidx.compose.ui.platform.LocalContext.current
     var selectMode by remember { mutableStateOf(false) }
+    // edit mode never launches anything
+    val launchIfNormal: (AppEntry, Rect?) -> Unit = { a, r -> if (!selectMode) onLaunchApp(a, r) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var showMovePicker by remember { mutableStateOf(false) }
     val exitSelect = { selectMode = false; selected = emptySet() }
@@ -826,7 +828,7 @@ fun DrawerScreen(
                                     atBottom = config.dashAtBottom,
                                     joinRail = config.widgetsPinned && config.dashAtBottom && config.tabPosition == TabPosition.BOTTOM,
                                     gestureBounds = widgetBounds,
-                                    onLaunch = onLaunchApp,
+                                    onLaunch = launchIfNormal,
                                     onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
                                     onUpdateAll = { l ->
                                         val byId = l.associateBy { it.id }
@@ -876,7 +878,7 @@ fun DrawerScreen(
                                 selectMode = selectMode,
                                 selected = selected,
                                 onToggleSelect = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key },
-                                onLaunch = onLaunchApp,
+                                onLaunch = launchIfNormal,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
                                 onMenuDismiss = { appForMenu = null },
                                 onMenu = { it, r -> when (it) { is AppItem -> { appMenuAnchor = r; appForMenu = it.app }; is FolderItem -> { folderOrigin = r; openFolderId = it.folder.id } } },
@@ -1147,7 +1149,7 @@ fun DrawerScreen(
                 iconFor = iconFor,
                 iconFilter = iconFilter,
                 iconShape = appIconShape,
-                onLaunch = { onLaunchApp(it, null) },
+                onLaunch = { launchIfNormal(it, null) },
                 onRemoveApp = { app ->
                     val remaining = foldersWithout(setOf(app.key()))
                     onConfigChange(config.copy(folders = remaining))

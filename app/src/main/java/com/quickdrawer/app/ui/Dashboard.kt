@@ -192,17 +192,21 @@ fun Dashboard(
                                 // Runs before the widget: tap on apps launches, long-press selects + drags to move
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    // edit mode: widgets and apps here don't get touches, only our move / menu handling
+                                    if (editable) down.consume()
                                     var moved = false
                                     val long = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                                         while (true) {
-                                            val ch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                                            val ev0 = awaitPointerEvent(PointerEventPass.Initial)
+                                            if (editable) ev0.changes.forEach { it.consume() }
+                                            val ch = ev0.changes.firstOrNull { it.id == down.id } ?: break
                                             if (!ch.pressed) break
                                             if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) { moved = true; break }
                                         }
                                         false
                                     } ?: true
                                     if (!long) {
-                                        if (!long && !moved && item.isApp) apps[item.appKey]?.let { onLaunch(it, iconBounds) }
+                                        if (!long && !moved && item.isApp && !editable) apps[item.appKey]?.let { onLaunch(it, iconBounds) }
                                         return@awaitEachGesture
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
