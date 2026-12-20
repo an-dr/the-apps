@@ -325,7 +325,7 @@ fun DrawerScreen(
         }
     }
 
-    val drag = remember { DragState() }
+    val drag = dragState
     val appsByKey = remember(apps) { apps.associateBy { it.key() } }
 
     // Search bar can be hidden and pulled down
@@ -374,6 +374,7 @@ fun DrawerScreen(
     }
     val releaseState = rememberUpdatedState(releasePull)
     val releaseDismissState = rememberUpdatedState(releaseDismiss)
+    val dragState = remember { DragState() }
     val pullConn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -390,7 +391,7 @@ fun DrawerScreen(
                 return Offset.Zero
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || dragState.item != null) return Offset.Zero
                 if (available.y > 0f) {
                     dismissPx += available.y * 0.6f
                     return Offset(0f, available.y)
@@ -627,7 +628,10 @@ fun DrawerScreen(
                                             // see whether the grid / an icon drag used it (Final pass)
                                             val fin = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
                                             if (fin == null || !fin.pressed) break
-                                            if (fin.isConsumed) othersConsumed = true
+                                            if (fin.isConsumed || drag.item != null) {
+                                                // an icon drag (or the grid) owns this touch: no pull gestures
+                                                if (!othersConsumed) { othersConsumed = true; pullPx = 0f; dismissPx = 0f }
+                                            }
                                             else if (total.y > 0f) { dismissPx = total.y * 0.6f; pullPx = 0f }
                                             else if (pullEnabled && total.y < 0f) { pullPx = -total.y * 0.45f; dismissPx = 0f }
                                         }
