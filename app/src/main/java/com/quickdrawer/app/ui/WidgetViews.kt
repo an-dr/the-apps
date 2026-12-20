@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -138,61 +144,124 @@ private fun AppWidgetHostView.reportSize(wDp: Float, hDp: Float) {
     }
 }
 
-/** Picker of installed widgets, grouped by app, with their preview images. */
+/** Fullscreen widget picker: search, apps collapsed with their widgets folded underneath. */
 @Composable
 fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    var items by remember { mutableStateOf<List<Triple<AppWidgetProviderInfo, String, ImageBitmap?>>?>(null) }
+    var groups by remember { mutableStateOf<List<Triple<String, ImageBitmap?, List<AppWidgetProviderInfo>>>?>(null) }
+    var query by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(Unit) {
-        items = withContext(Dispatchers.IO) {
-            val dpi = ctx.resources.displayMetrics.densityDpi
-            Widgets.providers(ctx).map { p ->
-                val preview = runCatching { (p.loadPreviewImage(ctx, dpi) ?: p.loadIcon(ctx, dpi))?.toBitmap(360, 220)?.asImageBitmap() }.getOrNull()
-                Triple(p, Widgets.appLabel(ctx, p), preview)
-            }
+        groups = withContext(Dispatchers.IO) {
+            Widgets.providers(ctx).groupBy { it.provider.packageName }.map { (pkg, list) ->
+                val icon = runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+                Triple(Widgets.appLabel(ctx, list.first()), icon, list)
+            }.sortedBy { it.first.lowercase() }
         }
     }
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        containerColor = DialogBg,
-        titleContentColor = TextPrimary,
-        title = { Text("Add widget") },
-        text = {
-            val list = items
-            if (list == null) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            else LazyColumn(Modifier.heightIn(max = 520.dp)) {
-                var lastApp = ""
-                list.forEach { (p, app, preview) ->
-                    if (app != lastApp) {
-                        lastApp = app
-                        item(key = "h:${p.provider}") {
-                            Text(app, color = Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                        }
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        androidx.compose.material3.Surface(color = CardBg.copy(alpha = 1f), modifier = Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                    androidx.compose.material3.IconButton(onClick = onDismiss) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = TextPrimary)
                     }
-                    item(key = p.provider.flattenToString()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onPick(p) }
-                                .padding(vertical = 6.dp)
-                        ) {
-                            Box(Modifier.size(96.dp, 60.dp).clip(RoundedCornerShape(8.dp)).background(SearchBg), contentAlignment = Alignment.Center) {
-                                if (preview != null) Image(preview, null, Modifier.fillMaxWidth())
+                    Text("Add widget", color = TextPrimary, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search apps or widgets") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                val all = groups
+                if (all == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+                } else {
+                    val q = query.trim().lowercase()
+                    val shown = if (q.isEmpty()) all else all.mapNotNull { (app, icon, list) ->
+                        if (app.lowercase().contains(q)) Triple(app, icon, list)
+                        else list.filter { it.loadLabel(ctx.packageManager).lowercase().contains(q) }
+                            .takeIf { it.isNotEmpty() }?.let { Triple(app, icon, it) }
+                    }
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        shown.forEach { (app, icon, list) ->
+                            val open = q.isNotEmpty() || app in expanded
+                            item(key = "app:$app") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { expanded = if (app in expanded) expanded - app else expanded + app }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                                ) {
+                                    if (icon != null) Image(icon, null, Modifier.size(36.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(app, color = TextPrimary, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                                    Text("${list.size}", color = TextSecondary, fontSize = 13.sp)
+                                    androidx.compose.material3.Icon(
+                                        if (open) androidx.compose.material.icons.Icons.Rounded.ExpandLess else androidx.compose.material.icons.Icons.Rounded.ExpandMore,
+                                        null, tint = TextSecondary
+                                    )
+                                }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(p.loadLabel(ctx.packageManager), color = TextPrimary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("${p.targetCellWidthOr()}×${p.targetCellHeightOr()}", color = TextSecondary, fontSize = 11.sp)
-                            }
+                            if (open) items(list, key = { it.provider.flattenToString() }) { p -> WidgetChoice(p) { onPick(p) } }
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Accent) } }
-    )
+        }
+    }
+}
+
+/** One widget: its preview at its real proportions, name and size. Preview loads when it scrolls into view. */
+@Composable
+private fun WidgetChoice(p: AppWidgetProviderInfo, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    var preview by remember(p.provider) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(p.provider) {
+        preview = withContext(Dispatchers.IO) {
+            runCatching {
+                val d = p.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) ?: p.loadIcon(ctx, ctx.resources.displayMetrics.densityDpi)
+                val w = d.intrinsicWidth.takeIf { it > 0 } ?: 300
+                val h = d.intrinsicHeight.takeIf { it > 0 } ?: 300
+                val scale = minOf(1f, 600f / maxOf(w, h))
+                d.toBitmap((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1)).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 4.dp, bottom = 10.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SearchBg)
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 60.dp, max = 170.dp), contentAlignment = Alignment.Center) {
+            preview?.let {
+                Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.heightIn(max = 170.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p.loadLabel(ctx.packageManager), color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${p.targetCellWidthOr()}×${p.targetCellHeightOr()}", color = TextSecondary, fontSize = 12.sp)
+        }
+    }
 }
 
 private fun AppWidgetProviderInfo.targetCellWidthOr(): Int =
