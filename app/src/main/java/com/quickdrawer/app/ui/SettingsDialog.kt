@@ -163,22 +163,17 @@ fun SettingsDialog(
 @Composable
 private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Group tabs") {
-        Label("Position")
-        ChipRow(TabPosition.entries, c.tabPosition, { prettyEnum(it) }) { set(c.copy(tabPosition = it)) }
-        Label("Rows")
-        ChipRow(listOf(0, 1, 2), c.tabRows, { if (it == 0) "Auto" else "$it" }) { set(c.copy(tabRows = it)) }
+        MenuSelect("Position", TabPosition.entries, c.tabPosition, { prettyEnum(it) }) { set(c.copy(tabPosition = it)) }
+        MenuSelect("Rows", listOf(0, 1, 2), c.tabRows, { if (it == 0) "Auto" else "$it" }) { set(c.copy(tabRows = it)) }
         ToggleRow("Group names", null, c.showGroupNames) { set(c.copy(showGroupNames = it)) }
         Hint("Touch and slide across tabs to switch. Long-press a tab for its menu, or long-press and drag to reorder.")
     }
     Card("App list") {
         ToggleRow("Group title", null, c.showGroupTitle) { set(c.copy(showGroupTitle = it)) }
-        Label("Search bar")
-        ChipRow(SearchMode.entries, c.searchMode, { if (it == SearchMode.ALWAYS) "Always" else "Swipe up to show" }) { set(c.copy(searchMode = it)) }
+        MenuSelect("Search bar", SearchMode.entries, c.searchMode, { if (it == SearchMode.ALWAYS) "Always" else "Swipe up to show" }) { set(c.copy(searchMode = it)) }
         ToggleRow("Swipe to switch groups", null, c.swipeGroups) { set(c.copy(swipeGroups = it)) }
-        Label("Columns · portrait")
-        ChipRow(listOf(0, 3, 4, 5, 6, 7), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
-        Label("Columns · landscape")
-        ChipRow(listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
+        MenuSelect("Columns · portrait", listOf(0, 3, 4, 5, 6, 7), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
+        MenuSelect("Columns · landscape", listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
         LabeledSlider("Row spacing", "${c.rowSpacing} dp", c.rowSpacing.toFloat(), 0f..40f) { set(c.copy(rowSpacing = it.roundToInt())) }
     }
     Card("Widgets & favourites") {
@@ -191,19 +186,16 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
                 com.quickdrawer.app.data.DashStyle.LINE -> "Line"; com.quickdrawer.app.data.DashStyle.NONE -> "None"
             }
         }) { set(c.copy(dashStyle = it, dashTinted = true)) }
-        Label("Rows")
-        ChipRow(listOf(1, 2, 3, 4), c.dashRows, { "$it" }) { set(c.copy(dashRows = it)) }
+        MenuSelect("Rows", listOf(1, 2, 3, 4), c.dashRows, { "$it" }) { set(c.copy(dashRows = it)) }
         Hint("Add widgets from a group tab's long-press menu; drag apps from the list into the area. Long-press an item to move it, resize widgets with the corner handle, ✕ to remove.")
     }
     Card("Open folders") {
         ToggleRow("Open over the folder", "Off: open in the middle of the screen", c.folderAnchored) { set(c.copy(folderAnchored = it)) }
-        Label("Columns")
-        ChipRow(listOf(0, 3, 4, 5), c.folderColumns, { if (it == 0) "Auto" else "$it" }) { set(c.copy(folderColumns = it)) }
+        MenuSelect("Columns", listOf(0, 3, 4, 5), c.folderColumns, { if (it == 0) "Auto" else "$it" }) { set(c.copy(folderColumns = it)) }
     }
     Card("Grouping & order") {
         ToggleRow("Auto-group new apps", "By their type; off keeps them in Ungrouped", c.autoGroup) { set(c.copy(autoGroup = it)) }
-        Label("Sort")
-        ChipRow(SortMode.entries, c.sortMode, { if (it == SortMode.NAME) "A–Z" else "Manual (drag)" }) { set(c.copy(sortMode = it)) }
+        MenuSelect("Sort", SortMode.entries, c.sortMode, { if (it == SortMode.NAME) "A–Z" else "Manual (drag)" }) { set(c.copy(sortMode = it)) }
     }
 }
 
@@ -224,10 +216,8 @@ private fun ThemeTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         )
     }
     Card("App icon · symbol") {
-        Label("Style")
-        ChipRow(IconContent.entries, c.iconContent, { if (it == IconContent.FULL) "App icon" else "Glyph" }) { set(c.copy(iconContent = it)) }
-        Label("Colour")
-        ChipRow(IconColour.entries, c.iconColour, {
+        MenuSelect("Style", IconContent.entries, c.iconContent, { if (it == IconContent.FULL) "App icon" else "Glyph" }) { set(c.copy(iconContent = it)) }
+        MenuSelect("Colour", IconColour.entries, c.iconColour, {
             when (it) {
                 IconColour.ORIGINAL -> "Original"; IconColour.MUTED -> "Muted"; IconColour.GRAYSCALE -> "Grey"
                 IconColour.WHITE -> "White"; IconColour.APP -> "App pastel"; IconColour.ACCENT -> "Accent"; IconColour.CUSTOM -> "Custom"
@@ -237,8 +227,7 @@ private fun ThemeTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         LabeledSlider("Size inside the shape", "${(c.iconScale * 100).roundToInt()}%", c.iconScale, 0.4f..1.2f) { set(c.copy(iconScale = it)) }
     }
     Card("Folder icon") {
-        Label("Contents")
-        ChipRow(FolderStyle.entries, c.folderStyle, {
+        MenuSelect("Contents", FolderStyle.entries, c.folderStyle, {
             when (it) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" }
         }) { set(c.copy(folderStyle = it)) }
         ToggleRow("App count badge", null, c.folderShowCount) { set(c.copy(folderShowCount = it)) }
@@ -267,12 +256,10 @@ private fun PlateControls(
     onType: (PlateType) -> Unit, onShape: (IconShape) -> Unit, onFill: (Long) -> Unit,
     onOutline: (Float) -> Unit, onOutlineColour: (Long) -> Unit
 ) {
-    Label("Type")
-    ChipRow(PlateType.entries, type, {
+    MenuSelect("Type", PlateType.entries, type, {
         when (it) { PlateType.NONE -> "None"; PlateType.FILL -> "Filled"; PlateType.OUTLINE -> "Outline"; PlateType.FILL_OUTLINE -> "Both" }
     }, onSelect = onType)
-    Label("Shape")
-    ChipRow(IconShape.entries, shape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }, onSelect = onShape)
+    MenuSelect("Shape", IconShape.entries, shape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }, onSelect = onShape)
     if (type == PlateType.FILL || type == PlateType.FILL_OUTLINE) {
         Label("Fill")
         SwatchRow(PlateSwatches, fill, onFill)
@@ -324,8 +311,7 @@ private fun SystemTab(
 ) {
     Card("Split screen") {
         Hint("How \"Open in split screen\" works. Try them; phones differ.")
-        Label("Method")
-        ChipRow(com.quickdrawer.app.data.SplitMethod.entries, c.splitMethod, {
+        MenuSelect("Method", com.quickdrawer.app.data.SplitMethod.entries, c.splitMethod, {
             when (it) {
                 com.quickdrawer.app.data.SplitMethod.ACCESSIBILITY -> "System split"
                 com.quickdrawer.app.data.SplitMethod.REOPEN_PREVIOUS -> "Reopen previous"
@@ -609,5 +595,45 @@ private fun PermissionRow(granted: Boolean, name: String, settingsAction: String
         if (!granted) TextButton(onClick = {
             runCatching { ctx.startActivity(android.content.Intent(settingsAction).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }) { Text("Open settings", color = Accent) }
+    }
+}
+
+/** Setting with many options: one row with the current value; tap to pick from a menu. */
+@Composable
+private fun <T> MenuSelect(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    enabled: (T) -> Boolean = { true },
+    onSelect: (T) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { open = true }
+                .padding(vertical = 10.dp, horizontal = 2.dp)
+        ) {
+            Text(title, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(label(selected), color = Accent, fontSize = 14.sp)
+            Text("  ▾", color = TextSecondary, fontSize = 12.sp)
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.background(DialogBg)
+        ) {
+            options.forEach { o ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label(o), color = if (o == selected) Accent else TextPrimary) },
+                    enabled = enabled(o),
+                    onClick = { open = false; onSelect(o) }
+                )
+            }
+        }
     }
 }
