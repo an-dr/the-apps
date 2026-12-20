@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -74,7 +75,7 @@ fun Dashboard(
     items: List<DashItem>,
     rows: Int,
     cellH: Dp,
-    tinted: Boolean,
+    style: com.quickdrawer.app.data.DashStyle,
     apps: Map<String, AppEntry>,
     iconFor: (AppEntry) -> ImageBitmap,
     iconSize: Dp,
@@ -90,14 +91,28 @@ fun Dashboard(
     val allRows = maxOf(rows, items.maxOfOrNull { it.y + it.h } ?: 0)
     val currentItems by rememberUpdatedState(items)
 
+    val toEdges = style == com.quickdrawer.app.data.DashStyle.BAND || style == com.quickdrawer.app.data.DashStyle.LINE
+    val lineColour = TextSecondary.copy(alpha = 0.25f)
     BoxWithConstraints(
         Modifier
+            .then(if (toEdges) Modifier.bleed() else Modifier)
             .fillMaxWidth()
             .padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .then(if (tinted) Modifier.background(Color.Black.copy(alpha = 0.22f)) else Modifier)
+            .then(
+                when (style) {
+                    com.quickdrawer.app.data.DashStyle.CARD -> Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.22f))
+                    com.quickdrawer.app.data.DashStyle.BAND -> Modifier.background(Color.Black.copy(alpha = 0.22f))
+                    com.quickdrawer.app.data.DashStyle.LINE -> Modifier.drawBehind {
+                        drawLine(lineColour, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), strokeWidth = 1.dp.toPx())
+                    }
+                    com.quickdrawer.app.data.DashStyle.NONE -> Modifier
+                }
+            )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { selected = null }
-            .padding(4.dp)
+            .padding(
+                horizontal = if (toEdges) PaneBleed + 4.dp else 4.dp,
+                vertical = if (style == com.quickdrawer.app.data.DashStyle.BAND) 8.dp else 4.dp
+            )
     ) {
         val cellW = maxWidth / DashGrid.COLS
         val selItem = items.firstOrNull { it.id == selected && !it.isApp }

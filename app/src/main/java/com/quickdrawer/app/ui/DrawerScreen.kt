@@ -766,7 +766,7 @@ fun DrawerScreen(
                                     items = groupDash,
                                     rows = config.dashRows,
                                     cellH = rowH,
-                                    tinted = config.dashTinted,
+                                    style = if (!config.dashTinted) com.quickdrawer.app.data.DashStyle.NONE else config.dashStyle,
                                     apps = appsByKey,
                                     iconFor = iconFor,
                                     iconSize = config.iconSize.dp,

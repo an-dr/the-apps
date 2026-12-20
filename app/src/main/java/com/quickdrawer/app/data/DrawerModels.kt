@@ -110,8 +110,12 @@ data class DrawerConfig(
     val widgetsPinned: Boolean = false, // true: stay above the apps; false: scroll with them
     val dash: List<DashItem> = emptyList(),
     val dashRows: Int = 2,
-    val dashTinted: Boolean = true
+    val dashTinted: Boolean = true,      // legacy on/off, superseded by dashStyle
+    val dashStyle: DashStyle = DashStyle.CARD
 )
+
+@Serializable
+enum class DashStyle { CARD, BAND, LINE, NONE }
 
 /**
  * Item in a group's top area (4 columns). Either a widget (widgetId) or an app shortcut (appKey, 1×1, no label).

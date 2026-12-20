@@ -183,7 +183,14 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     }
     Card("Widgets & favourites") {
         ToggleRow("Pin above the apps", "Off: the area scrolls with the apps", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
-        ToggleRow("Darker background", null, c.dashTinted) { set(c.copy(dashTinted = it)) }
+        Label("Style")
+        val effective = if (!c.dashTinted) com.quickdrawer.app.data.DashStyle.NONE else c.dashStyle
+        ChipRow(com.quickdrawer.app.data.DashStyle.entries, effective, {
+            when (it) {
+                com.quickdrawer.app.data.DashStyle.CARD -> "Card"; com.quickdrawer.app.data.DashStyle.BAND -> "Band"
+                com.quickdrawer.app.data.DashStyle.LINE -> "Line"; com.quickdrawer.app.data.DashStyle.NONE -> "None"
+            }
+        }) { set(c.copy(dashStyle = it, dashTinted = true)) }
         Label("Rows")
         ChipRow(listOf(1, 2, 3, 4), c.dashRows, { "$it" }) { set(c.copy(dashRows = it)) }
         Hint("Add widgets from a group tab's long-press menu; drag apps from the list into the area. Long-press an item to move it, resize widgets with the corner handle, ✕ to remove.")

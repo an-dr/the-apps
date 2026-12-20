@@ -47,6 +47,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -249,10 +250,10 @@ fun AppGrid(
 
     LazyVerticalGrid(
         columns = if (columns > 0) GridCells.Fixed(columns) else GridCells.Adaptive(iconSize + 30.dp),
-        contentPadding = PaddingValues(vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = PaneBleed, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(rowSpacing),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().bleed()
     ) {
         if (header != null) item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
         items(items = order, key = { it.key }) { item ->
@@ -445,4 +446,14 @@ fun AppGrid(
             }
         }
     }
+}
+
+/** Horizontal padding of the app area; [bleed] lets something reach past it to the panel edges. */
+val PaneBleed = 12.dp
+
+fun Modifier.bleed(): Modifier = this.layout { m, c ->
+    val extra = (PaneBleed * 2).roundToPx()
+    val maxW = if (c.hasBoundedWidth) c.maxWidth + extra else c.maxWidth
+    val p = m.measure(c.copy(minWidth = (c.minWidth + extra).coerceAtMost(maxW), maxWidth = maxW))
+    layout((p.width - extra).coerceAtLeast(0), p.height) { p.place(-extra / 2, 0) }
 }
