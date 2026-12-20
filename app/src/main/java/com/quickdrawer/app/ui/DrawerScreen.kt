@@ -66,6 +66,8 @@ import com.quickdrawer.app.data.CategoryDef
 import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.material.icons.rounded.VerticalSplit
@@ -759,7 +761,7 @@ fun DrawerScreen(
                         } else {
                             val groupDash = if (searching) emptyList() else config.dash.filter { it.groupId == catId }
                             // Area shows when it has items, or while an app is being dragged (to drop into it)
-                            val showDash = !searching && (groupDash.isNotEmpty() || drag.item is AppItem)
+                            val showDash = !searching && (groupDash.isNotEmpty() || selectMode)
                             val rowH = (config.iconSize + config.rowSpacing + (if (config.showAppNames) (config.labelSize * 1.4f + 17).toInt() else 12)).dp
                             val dashBlock: @Composable () -> Unit = {
                                 Dashboard(
@@ -771,6 +773,7 @@ fun DrawerScreen(
                                     iconFor = iconFor,
                                     iconSize = config.iconSize.dp,
                                     drag = drag,
+                                    editable = selectMode,
                                     gestureBounds = widgetBounds,
                                     onLaunch = onLaunchApp,
                                     onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
@@ -868,6 +871,7 @@ fun DrawerScreen(
                         ) {
                             SelectionBar(
                                 count = selected.size,
+                                onAddWidget = { widgetPickerFor = selectedCategoryId },
                                 onMove = { showMovePicker = true },
                                 onFolder = { folderFromSelection(selectedCategoryId) },
                                 onHide = {
@@ -1037,6 +1041,9 @@ fun DrawerScreen(
                     MenuRow(Icons.Rounded.Edit, "Edit group") { groupMenuFor = null; categoryToManage = cat }
                     MenuRow(Icons.Rounded.Add, "New group") { groupMenuFor = null; showAddCategory = true }
                     MenuRow(Icons.Rounded.Widgets, "Add widget") { groupMenuFor = null; widgetPickerFor = cat.id }
+                    MenuRow(Icons.Rounded.Checklist, "Edit layout") {
+                        groupMenuFor = null; selectedCategoryId = cat.id; selected = emptySet(); selectMode = true
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { groupMenuFor = null }) { Text("Close", color = Accent) } }
@@ -1219,6 +1226,7 @@ private fun SelectionBar(
     onFolder: () -> Unit,
     onHide: () -> Unit,
     onUninstall: () -> Unit,
+    onAddWidget: () -> Unit,
     onDone: () -> Unit
 ) {
     Row(
@@ -1230,8 +1238,9 @@ private fun SelectionBar(
             .background(SearchBg)
             .padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
-        IconButton(onClick = onDone) { Icon(Icons.Rounded.Close, "Done", tint = TextSecondary) }
-        Text("$count selected", color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        IconButton(onClick = onDone) { Icon(Icons.Rounded.Check, "Done", tint = Accent) }
+        Text(if (count == 0) "Edit" else "$count selected", color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        IconButton(onClick = onAddWidget) { Icon(Icons.Rounded.Widgets, "Add widget", tint = TextPrimary) }
         val enabled = count > 0
         IconButton(onClick = onMove, enabled = enabled) { Icon(Icons.Rounded.DriveFileMove, "Move to group", tint = if (enabled) TextPrimary else TextSecondary) }
         IconButton(onClick = onFolder, enabled = count >= 2) { Icon(Icons.Rounded.CreateNewFolder, "Make folder", tint = if (count >= 2) TextPrimary else TextSecondary) }

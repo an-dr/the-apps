@@ -146,7 +146,7 @@ fun AppMenu(
             MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
             MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
             MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
-            MenuItem(Icons.Rounded.Checklist, "Select") { run(onSelect) }
+            MenuItem(Icons.Rounded.Checklist, "Edit") { run(onSelect) }
             MenuItem(
                 Icons.Rounded.DriveFileMove, "Move to group",
                 trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore

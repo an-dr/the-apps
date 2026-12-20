@@ -80,6 +80,7 @@ fun Dashboard(
     iconFor: (AppEntry) -> ImageBitmap,
     iconSize: Dp,
     drag: DragState,
+    editable: Boolean,
     gestureBounds: MutableMap<Int, Rect>,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onUpdate: (DashItem) -> Unit,
@@ -126,7 +127,7 @@ fun Dashboard(
                 .onGloballyPositioned {
                     val b = it.boundsInRoot()
                     gestureBounds[-1] = b
-                    drag.dashTarget = DashTarget(b, cellWpx, cellHpx, allRows)
+                    drag.dashTarget = if (editable) DashTarget(b, cellWpx, cellHpx, allRows) else null
                 }
         ) {
             // Drop hint for an app being dragged from the list
@@ -141,9 +142,10 @@ fun Dashboard(
                         .border(1.5.dp, Accent, RoundedCornerShape(16.dp))
                 )
             }
+            if (!editable && selected != null) selected = null
             if (items.isEmpty()) {
                 Text(
-                    "Drag apps here or add widgets from the group menu",
+                    "Drag apps here, or tap the widget button below",
                     color = TextSecondary, fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.Center).padding(16.dp)
                 )
@@ -182,8 +184,8 @@ fun Dashboard(
                                         }
                                         false
                                     } ?: true
-                                    if (!long) {
-                                        if (!moved && item.isApp) apps[item.appKey]?.let { onLaunch(it, iconBounds) }
+                                    if (!long || !editable) {
+                                        if (!long && !moved && item.isApp) apps[item.appKey]?.let { onLaunch(it, iconBounds) }
                                         return@awaitEachGesture
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
