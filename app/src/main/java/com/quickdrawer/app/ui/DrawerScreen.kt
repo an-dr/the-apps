@@ -325,7 +325,7 @@ fun DrawerScreen(
         }
     }
 
-    val drag = dragState
+    val drag = remember { DragState() }
     val appsByKey = remember(apps) { apps.associateBy { it.key() } }
 
     // Search bar can be hidden and pulled down
@@ -374,7 +374,6 @@ fun DrawerScreen(
     }
     val releaseState = rememberUpdatedState(releasePull)
     val releaseDismissState = rememberUpdatedState(releaseDismiss)
-    val dragState = remember { DragState() }
     val pullConn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -391,7 +390,7 @@ fun DrawerScreen(
                 return Offset.Zero
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || dragState.item != null) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || drag.item != null) return Offset.Zero
                 if (available.y > 0f) {
                     dismissPx += available.y * 0.6f
                     return Offset(0f, available.y)
