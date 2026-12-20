@@ -347,7 +347,7 @@ fun DrawerScreen(
     val density = LocalDensity.current
     val pullThreshold = with(density) { 72.dp.toPx() }
     val dismissThreshold = with(density) { 110.dp.toPx() }
-    val pullEnabled = config.searchMode == SearchMode.PULL_DOWN && !searchRevealed && searchQuery.isBlank()
+    val pullEnabled = config.searchMode == SearchMode.PULL_DOWN && !searchRevealed && searchQuery.isBlank() && !selectMode
     val pullEnabledState = rememberUpdatedState(pullEnabled)
     val dismissRef = remember { arrayOfNulls<() -> Unit>(1) }
     val releasePull: () -> Unit = {
@@ -381,7 +381,8 @@ fun DrawerScreen(
     LaunchedEffect(drag.item != null) {
         if (drag.item != null) { pullPx = 0f; dismissPx = 0f } else lastDragEnd = android.os.SystemClock.uptimeMillis()
     }
-    val pullsBlocked: () -> Boolean = { drag.item != null || android.os.SystemClock.uptimeMillis() - lastDragEnd < 400 }
+    // no pull-to-search / pull-to-close at all in edit mode
+    val pullsBlocked: () -> Boolean = { selectMode || drag.item != null || android.os.SystemClock.uptimeMillis() - lastDragEnd < 400 }
     val pullConn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -710,7 +711,7 @@ fun DrawerScreen(
                                 }
                             }
                             Spacer(Modifier.width(4.dp))
-                            if (!searchVisible) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
+                            if (!searchVisible && !selectMode) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
                             barIcon(Icons.Rounded.Shop, "Play Store", openPlayStore)
                             Box {
                                 var barMenu by remember { mutableStateOf(false) }

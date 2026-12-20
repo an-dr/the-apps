@@ -260,7 +260,11 @@ fun AppGrid(
             val b = gridBounds
             if (b != null) {
                 val y = drag.pointer.y
+                // only scroll while the finger is inside the list itself, never over the widget area / drop zones
+                val overDash = drag.dashTarget?.bounds?.contains(drag.pointer) == true
+                val overSplit = drag.splitZone?.contains(drag.pointer) == true
                 val speed = when {
+                    overDash || overSplit || y < b.top || y > b.bottom -> 0f
                     y < b.top + edgePx -> -((b.top + edgePx - y) / edgePx).coerceIn(0f, 1.5f)
                     y > b.bottom - edgePx -> ((y - (b.bottom - edgePx)) / edgePx).coerceIn(0f, 1.5f)
                     else -> 0f
