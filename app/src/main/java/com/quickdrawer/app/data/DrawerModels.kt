@@ -111,7 +111,8 @@ data class DrawerConfig(
     val dash: List<DashItem> = emptyList(),
     val dashRows: Int = 2,
     val dashTinted: Boolean = true,      // legacy on/off, superseded by dashStyle
-    val dashStyle: DashStyle = DashStyle.CARD
+    val dashStyle: DashStyle = DashStyle.CARD,
+    val dashAtBottom: Boolean = false
 )
 
 @Serializable

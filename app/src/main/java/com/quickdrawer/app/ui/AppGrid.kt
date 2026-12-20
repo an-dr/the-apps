@@ -232,7 +232,8 @@ fun AppGrid(
     onMerge: (AppItem, GridItem) -> Unit,
     onDropSplit: (AppItem) -> Unit = {},
     onDropToDash: (AppItem, Int, Int) -> Unit = { _, _, _ -> },
-    header: (@Composable () -> Unit)? = null
+    header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null
 ) {
     var order by remember(items) { mutableStateOf(items) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
@@ -467,6 +468,9 @@ fun AppGrid(
                     )
                 }
             }
+        }
+        if (footer != null) item(key = "footer", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            Box(Modifier.padding(top = 10.dp)) { footer() }
         }
     }
 }

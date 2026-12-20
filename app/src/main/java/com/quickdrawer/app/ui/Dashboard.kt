@@ -171,7 +171,7 @@ fun Dashboard(
                             }
                             .size(cellW * shownW, cellH * shownH)
                             .padding(4.dp)
-                            .pointerInput(item.id) {
+                            .pointerInput(item, editable) {
                                 // Runs before the widget: tap on apps launches, long-press selects + drags to move
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -239,7 +239,7 @@ fun Dashboard(
                         // The widget snaps cell by cell while dragging, so release always lands on the grid.
                         if (!item.isApp) {
                             val resize: Modifier.(Boolean, Boolean) -> Modifier = { horiz, vert ->
-                                pointerInput(item.id, horiz, vert) {
+                                pointerInput(item, horiz, vert) {
                                     detectDragGestures(
                                         onDrag = { ch, amount ->
                                             ch.consume()

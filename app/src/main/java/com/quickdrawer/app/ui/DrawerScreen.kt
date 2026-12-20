@@ -374,6 +374,13 @@ fun DrawerScreen(
     }
     val releaseState = rememberUpdatedState(releasePull)
     val releaseDismissState = rememberUpdatedState(releaseDismiss)
+    val deadZone = with(density) { 24.dp.toPx() }
+    // icon drags never turn into pulls; also ignore pulls right after a drag ends
+    var lastDragEnd by remember { mutableStateOf(0L) }
+    LaunchedEffect(drag.item != null) {
+        if (drag.item != null) { pullPx = 0f; dismissPx = 0f } else lastDragEnd = android.os.SystemClock.uptimeMillis()
+    }
+    val pullsBlocked: () -> Boolean = { drag.item != null || android.os.SystemClock.uptimeMillis() - lastDragEnd < 400 }
     val pullConn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -389,19 +396,25 @@ fun DrawerScreen(
                 }
                 return Offset.Zero
             }
+            // raw over-scroll before the dead zone is passed
+            var rawDown = 0f
+            var rawUp = 0f
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || drag.item != null) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || pullsBlocked()) return Offset.Zero
                 if (available.y > 0f) {
-                    dismissPx += available.y * 0.6f
+                    rawDown += available.y
+                    if (rawDown > deadZone) dismissPx = (rawDown - deadZone) * 0.6f
                     return Offset(0f, available.y)
                 }
                 if (available.y < 0f && pullEnabledState.value) {
-                    pullPx += -available.y * 0.45f
+                    rawUp += -available.y
+                    if (rawUp > deadZone) pullPx = (rawUp - deadZone) * 0.45f
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
             override suspend fun onPreFling(available: Velocity): Velocity {
+                rawDown = 0f; rawUp = 0f
                 if (dismissPx > 0f) { releaseDismissState.value(); return available }
                 if (pullPx > 0f) { releaseState.value(); return available }
                 return Velocity.Zero
@@ -631,8 +644,9 @@ fun DrawerScreen(
                                                 // an icon drag (or the grid) owns this touch: no pull gestures
                                                 if (!othersConsumed) { othersConsumed = true; pullPx = 0f; dismissPx = 0f }
                                             }
-                                            else if (total.y > 0f) { dismissPx = total.y * 0.6f; pullPx = 0f }
-                                            else if (pullEnabled && total.y < 0f) { pullPx = -total.y * 0.45f; dismissPx = 0f }
+                                            else if (pullsBlocked()) Unit
+                                            else if (total.y > deadZone) { dismissPx = (total.y - deadZone) * 0.6f; pullPx = 0f }
+                                            else if (pullEnabled && -total.y > deadZone) { pullPx = (-total.y - deadZone) * 0.45f; dismissPx = 0f }
                                         }
                                     }
                                     val threshold = 56.dp.toPx()
@@ -788,10 +802,12 @@ fun DrawerScreen(
                             }
                             if (!showDash) { widgetBounds.remove(-1); drag.dashTarget = null }
                             Column(Modifier.fillMaxSize()) {
-                            if (config.widgetsPinned && showDash) dashBlock()
+                            val dashBottom = config.dashAtBottom
+                            if (config.widgetsPinned && showDash && !dashBottom) dashBlock()
                             Box(Modifier.weight(1f)) {
                             AppGrid(
-                                header = if (!config.widgetsPinned && showDash) dashBlock else null,
+                                header = if (!config.widgetsPinned && showDash && !dashBottom) dashBlock else null,
+                                footer = if (!config.widgetsPinned && showDash && dashBottom) dashBlock else null,
                                 onDropToDash = { a, x, y ->
                                     val inGroup = config.dash.filter { it.groupId == catId }
                                     val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRows, (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
@@ -840,6 +856,7 @@ fun DrawerScreen(
                                 }
                             )
                             }
+                            if (config.widgetsPinned && showDash && dashBottom) dashBlock()
                             }
                         }
                         }
