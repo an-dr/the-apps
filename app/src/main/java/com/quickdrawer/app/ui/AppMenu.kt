@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -87,6 +88,7 @@ fun AppMenu(
     onHide: () -> Unit,
     onSelect: () -> Unit,
     onSplit: () -> Unit,
+    onAddWidget: (android.appwidget.AppWidgetProviderInfo) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -94,6 +96,13 @@ fun AppMenu(
     val topInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
     var showGroups by remember { mutableStateOf(false) }
+    var showWidgets by remember { mutableStateOf(false) }
+    val appWidgets = remember(app.packageName) {
+        runCatching {
+            android.appwidget.AppWidgetManager.getInstance(context)
+                .getInstalledProvidersForPackage(app.packageName, null)
+        }.getOrNull().orEmpty()
+    }
     var above by remember { mutableStateOf(true) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 700f)) }
@@ -142,6 +151,17 @@ fun AppMenu(
             }
             HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
             MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
+            if (appWidgets.isNotEmpty()) {
+                MenuItem(
+                    Icons.Rounded.Widgets, "Widgets (${appWidgets.size})",
+                    trailing = if (showWidgets) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
+                ) { showWidgets = !showWidgets; if (showWidgets) showGroups = false }
+                if (showWidgets) {
+                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        appWidgets.forEach { w -> AppWidgetEntry(w) { run { onAddWidget(w) } } }
+                    }
+                }
+            }
             MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
             MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
             MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
@@ -149,7 +169,7 @@ fun AppMenu(
             MenuItem(
                 Icons.Rounded.DriveFileMove, "Move to group",
                 trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
-            ) { showGroups = !showGroups }
+            ) { showGroups = !showGroups; if (showGroups) showWidgets = false }
             if (showGroups) {
                 Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                     categories.forEach { cat ->

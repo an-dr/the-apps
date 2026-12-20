@@ -226,6 +226,56 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
     }
 }
 
+/** Compact entry for the app long-press menu: preview, name, size, and where to add it. */
+@Composable
+fun AppWidgetEntry(p: AppWidgetProviderInfo, onAddToGroup: () -> Unit) {
+    val ctx = LocalContext.current
+    var preview by remember(p.provider) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(p.provider) {
+        preview = withContext(Dispatchers.IO) {
+            runCatching {
+                val d = p.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) ?: p.loadIcon(ctx, ctx.resources.displayMetrics.densityDpi)
+                val w = d.intrinsicWidth.takeIf { it > 0 } ?: 300
+                val h = d.intrinsicHeight.takeIf { it > 0 } ?: 300
+                val scale = minOf(1f, 500f / maxOf(w, h))
+                d.toBitmap((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1)).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
+    val canPin = runCatching { mgr.isRequestPinAppWidgetSupported }.getOrDefault(false)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SearchBg)
+            .padding(10.dp)
+    ) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 110.dp), contentAlignment = Alignment.Center) {
+            preview?.let { Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.heightIn(max = 110.dp)) }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p.loadLabel(ctx.packageManager), color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${p.targetCellWidthOr()}×${p.targetCellHeightOr()}", color = TextSecondary, fontSize = 11.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+            androidx.compose.material3.FilledTonalButton(
+                onClick = onAddToGroup,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).height(34.dp)
+            ) { Text("To group", fontSize = 12.sp, maxLines = 1) }
+            if (canPin) androidx.compose.material3.FilledTonalButton(
+                // asks the default launcher (e.g. Smart Launcher) to place it on its home screen
+                onClick = { runCatching { mgr.requestPinAppWidget(p.provider, null, null) } },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).height(34.dp)
+            ) { Text("To home screen", fontSize = 12.sp, maxLines = 1) }
+        }
+    }
+}
+
 /** One widget: its preview at its real proportions, name and size. Preview loads when it scrolls into view. */
 @Composable
 private fun WidgetChoice(p: AppWidgetProviderInfo, onClick: () -> Unit) {

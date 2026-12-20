@@ -1047,6 +1047,8 @@ fun DrawerScreen(
             onHide = { onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + app.packageName)) },
             onSelect = { selectMode = true; selected = setOf(app.key()) },
             onSplit = { onLaunchSplit(app) },
+            // widgets go into the widget area of the group being shown
+            onAddWidget = { info -> onAddWidget(selectedCategoryId, info) },
             onDismiss = { appForMenu = null }
         )
     }
