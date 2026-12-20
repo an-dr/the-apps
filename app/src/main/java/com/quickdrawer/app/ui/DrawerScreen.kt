@@ -791,6 +791,8 @@ fun DrawerScreen(
                                     iconSize = config.iconSize.dp,
                                     drag = drag,
                                     editable = selectMode,
+                                    atBottom = config.dashAtBottom,
+                                    joinRail = config.widgetsPinned && config.dashAtBottom && config.tabPosition == TabPosition.BOTTOM,
                                     gestureBounds = widgetBounds,
                                     onLaunch = onLaunchApp,
                                     onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
@@ -855,34 +857,36 @@ fun DrawerScreen(
                                     }
                                 }
                             )
+                                // pull-up-to-search pill lives inside the scrolling list
+                                        if (pullPx > 0.5f) {
+                                    val prog = (pullPx / pullThreshold).coerceIn(0f, 1f)
+                                    Box(
+                                        contentAlignment = Alignment.TopCenter,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(with(density) { pullPx.toDp() })
+                                            .clipToBounds()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .padding(top = 8.dp)
+                                                .graphicsLayer { alpha = prog; scaleX = 0.8f + 0.2f * prog; scaleY = scaleX }
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .background(if (prog >= 1f) Accent.copy(alpha = 0.25f) else SearchBg)
+                                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Search, null, tint = if (prog >= 1f) Accent else TextSecondary, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(if (prog >= 1f) "Release to search" else "Pull up to search", color = TextPrimary, fontSize = 13.sp)
+                                        }
+                                    }
+                                }
                             }
                             if (config.widgetsPinned && showDash && dashBottom) dashBlock()
                             }
                         }
-                        }
-                        if (pullPx > 0.5f) {
-                            val prog = (pullPx / pullThreshold).coerceIn(0f, 1f)
-                            Box(
-                                contentAlignment = Alignment.TopCenter,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(with(density) { pullPx.toDp() })
-                                    .clipToBounds()
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .padding(top = 8.dp)
-                                        .graphicsLayer { alpha = prog; scaleX = 0.8f + 0.2f * prog; scaleY = scaleX }
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(if (prog >= 1f) Accent.copy(alpha = 0.25f) else SearchBg)
-                                        .padding(horizontal = 16.dp, vertical = 9.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Search, null, tint = if (prog >= 1f) Accent else TextSecondary, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (prog >= 1f) "Release to search" else "Pull up to search", color = TextPrimary, fontSize = 13.sp)
-                                }
-                            }
                         }
                         AnimatedVisibility(
                             visible = selectMode,

@@ -81,6 +81,8 @@ fun Dashboard(
     iconSize: Dp,
     drag: DragState,
     editable: Boolean,
+    atBottom: Boolean = false,
+    joinRail: Boolean = false,
     gestureBounds: MutableMap<Int, Rect>,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onUpdate: (DashItem) -> Unit,
@@ -97,14 +99,20 @@ fun Dashboard(
     BoxWithConstraints(
         Modifier
             .then(if (toEdges) Modifier.bleed() else Modifier)
+            // a band at the bottom next to bottom tabs reaches down to the rail and takes its colour
             .fillMaxWidth()
-            .padding(bottom = 10.dp)
+            .padding(bottom = if (atBottom) 0.dp else 10.dp, top = if (atBottom) 10.dp else 0.dp)
             .then(
                 when (style) {
                     com.quickdrawer.app.data.DashStyle.CARD -> Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.22f))
-                    com.quickdrawer.app.data.DashStyle.BAND -> Modifier.background(Color.Black.copy(alpha = 0.22f))
+                    com.quickdrawer.app.data.DashStyle.BAND -> if (joinRail) Modifier.drawBehind {
+                        // paint over the pane's bottom padding so the band runs into the tab rail
+                        drawRect(RailBg, size = androidx.compose.ui.geometry.Size(size.width, size.height + PaneBleed.toPx() + 2f))
+                    } else Modifier.background(Color.Black.copy(alpha = 0.22f))
+                    // the line sits on the edge that faces the apps
                     com.quickdrawer.app.data.DashStyle.LINE -> Modifier.drawBehind {
-                        drawLine(lineColour, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), strokeWidth = 1.dp.toPx())
+                        val y = if (atBottom) 1f else size.height - 1f
+                        drawLine(lineColour, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
                     }
                     com.quickdrawer.app.data.DashStyle.NONE -> Modifier
                 }
@@ -343,3 +351,4 @@ private fun SizeStepper(label: String, value: Int, minus: () -> Unit, plus: () -
         androidx.compose.material3.IconButton(onClick = plus, modifier = Modifier.size(36.dp)) { Text("+", color = TextPrimary, fontSize = 18.sp) }
     }
 }
+
