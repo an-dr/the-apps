@@ -107,8 +107,53 @@ data class DrawerConfig(
     val splitMethod: SplitMethod = SplitMethod.REOPEN_PREVIOUS,
     val splitDropZone: Boolean = true,  // drag an app to the top strip to open it in split screen
     val widgets: List<WidgetDef> = emptyList(),
-    val widgetsPinned: Boolean = false  // true: stay above the apps; false: scroll with them
+    val widgetsPinned: Boolean = false, // true: stay above the apps; false: scroll with them
+    val dash: List<DashItem> = emptyList(),
+    val dashRows: Int = 2,
+    val dashTinted: Boolean = true
 )
+
+/**
+ * Item in a group's top area (4 columns). Either a widget (widgetId) or an app shortcut (appKey, 1×1, no label).
+ * x, y, w, h are in cells.
+ */
+@Serializable
+data class DashItem(
+    val id: String,
+    val groupId: String,
+    val widgetId: Int = 0,
+    val appKey: String = "",
+    val x: Int = 0,
+    val y: Int = 0,
+    val w: Int = 1,
+    val h: Int = 1
+) {
+    val isApp: Boolean get() = appKey.isNotEmpty()
+}
+
+object DashGrid {
+    const val COLS = 4
+
+    fun overlaps(a: DashItem, x: Int, y: Int, w: Int, h: Int) =
+        x < a.x + a.w && a.x < x + w && y < a.y + a.h && a.y < y + h
+
+    fun fits(items: List<DashItem>, self: String?, x: Int, y: Int, w: Int, h: Int, rows: Int) =
+        x >= 0 && y >= 0 && x + w <= COLS && y + h <= rows &&
+            items.none { it.id != self && overlaps(it, x, y, w, h) }
+
+    /** First free spot for a w×h item, scanning row by row; grows the area downwards if needed. */
+    fun place(items: List<DashItem>, w: Int, h: Int, rows: Int): Pair<Int, Int> {
+        val ww = w.coerceIn(1, COLS)
+        var r = rows
+        while (r < rows + 8) {
+            for (y in 0..(r - h).coerceAtLeast(0)) for (x in 0..(COLS - ww)) {
+                if (fits(items, null, x, y, ww, h, r)) return x to y
+            }
+            r++
+        }
+        return 0 to (items.maxOfOrNull { it.y + it.h } ?: 0)
+    }
+}
 
 /** An Android widget hosted at the top of a group. span = quarters of the width (1..4), rows = icon rows. */
 @Serializable

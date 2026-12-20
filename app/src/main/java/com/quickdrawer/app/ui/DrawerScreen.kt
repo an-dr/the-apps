@@ -227,7 +227,8 @@ fun DrawerScreen(
         }
         val groupApps = if (catId == CategoryIds.ALL) visible.filter { groupOf(it) == null }
                         else visible.filter { groupOf(it) == catId }
-        val all: List<GridItem> = folderItems + groupApps.filter { it.key() !in inFolders }.map(::AppItem)
+        val onDash = config.dash.filter { it.groupId == catId && it.isApp }.map { it.appKey }.toSet()
+        val all: List<GridItem> = folderItems + groupApps.filter { it.key() !in inFolders && it.key() !in onDash }.map(::AppItem)
         val folderRank: (GridItem) -> Int = { if (it is FolderItem) 0 else 1 }
         if (config.sortMode != SortMode.MANUAL) return all.sortedWith(compareBy(folderRank, { it.label.lowercase() }))
         val order = config.appOrder[catId].orEmpty().withIndex().associate { it.value to it.index }
@@ -323,6 +324,7 @@ fun DrawerScreen(
     }
 
     val drag = remember { DragState() }
+    val appsByKey = remember(apps) { apps.associateBy { it.key() } }
 
     // Search bar can be hidden and pulled down
     var searchRevealed by remember { mutableStateOf(false) }
@@ -755,14 +757,42 @@ fun DrawerScreen(
                                 )
                             }
                         } else {
-                            val groupWidgets = if (searching) emptyList() else config.widgets.filter { it.groupId == catId }
+                            val groupDash = if (searching) emptyList() else config.dash.filter { it.groupId == catId }
+                            // Area shows when it has items, or while an app is being dragged (to drop into it)
+                            val showDash = !searching && (groupDash.isNotEmpty() || drag.item is AppItem)
                             val rowH = (config.iconSize + config.rowSpacing + (if (config.showAppNames) (config.labelSize * 1.4f + 17).toInt() else 12)).dp
-                            val widgetBlock: @Composable () -> Unit = {
-                                WidgetArea(groupWidgets, rowH, widgetBounds) { widgetMenuFor = it }
+                            val dashBlock: @Composable () -> Unit = {
+                                Dashboard(
+                                    items = groupDash,
+                                    rows = config.dashRows,
+                                    cellH = rowH,
+                                    tinted = config.dashTinted,
+                                    apps = appsByKey,
+                                    iconFor = iconFor,
+                                    iconSize = config.iconSize.dp,
+                                    drag = drag,
+                                    gestureBounds = widgetBounds,
+                                    onLaunch = onLaunchApp,
+                                    onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
+                                    onRemove = { r ->
+                                        if (!r.isApp) com.quickdrawer.app.Widgets.delete(context, r.widgetId)
+                                        onConfigChange(config.copy(dash = config.dash.filterNot { it.id == r.id }))
+                                    }
+                                )
                             }
-                            if (config.widgetsPinned && groupWidgets.isNotEmpty()) widgetBlock()
+                            if (!showDash) { widgetBounds.remove(-1); drag.dashTarget = null }
+                            if (config.widgetsPinned && showDash) dashBlock()
                             AppGrid(
-                                header = if (!config.widgetsPinned && groupWidgets.isNotEmpty()) widgetBlock else null,
+                                header = if (!config.widgetsPinned && showDash) dashBlock else null,
+                                onDropToDash = { a, x, y ->
+                                    val inGroup = config.dash.filter { it.groupId == catId }
+                                    val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRows, (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
+                                        x to y else com.quickdrawer.app.data.DashGrid.place(inGroup, 1, 1, config.dashRows)
+                                    onConfigChange(config.copy(
+                                        dash = config.dash + com.quickdrawer.app.data.DashItem("a${UUID.randomUUID().toString().take(6)}", catId, appKey = a.key, x = px, y = py),
+                                        folders = foldersWithout(setOf(a.key))
+                                    ))
+                                },
                                 items = list,
                                 showNames = config.showAppNames,
                                 anim = anim,

@@ -20,7 +20,7 @@ class CategoryStore(context: Context) {
                 raw.copy(tabPosition = TabPosition.RIGHT, railOnRight = false)
             } else raw
             // Ensure built-in "All" tab always exists
-            val loaded = migrateIcons(legacy)
+            val loaded = migrateWidgets(migrateIcons(legacy))
             val renamed = loaded.copy(categories = loaded.categories.map {
                 if (it.id == CategoryIds.ALL && it.name == "All") it.copy(name = "Ungrouped", iconKey = "inbox") else it
             })
@@ -84,5 +84,17 @@ class CategoryStore(context: Context) {
             themedGlyphColor = if (c.iconFilter == IconFilter.TINTED) c.iconTint else c.themedGlyphColor,
             iconScale = 1f
         )
+    }
+
+    /** Widgets from the first version become items in the new per-group grid. */
+    private fun migrateWidgets(c: DrawerConfig): DrawerConfig {
+        if (c.widgets.isEmpty() || c.dash.isNotEmpty()) return c
+        var dash = emptyList<DashItem>()
+        c.widgets.forEach { w ->
+            val inGroup = dash.filter { it.groupId == w.groupId }
+            val (x, y) = DashGrid.place(inGroup, w.span, w.rows, c.dashRows)
+            dash = dash + DashItem("w${w.id}", w.groupId, widgetId = w.id, x = x, y = y, w = w.span, h = w.rows)
+        }
+        return c.copy(dash = dash, widgets = emptyList())
     }
 }

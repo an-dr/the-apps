@@ -43,7 +43,11 @@ class MainActivity : ComponentActivity() {
                 var isLoading by remember { mutableStateOf(true) }
                 var config by remember { mutableStateOf(store.load()) }
                 onWidgetReady = { w ->
-                    config = config.copy(widgets = config.widgets + w)
+                    val inGroup = config.dash.filter { it.groupId == w.groupId }
+                    val (x, y) = com.quickdrawer.app.data.DashGrid.place(inGroup, w.span, w.rows, config.dashRows)
+                    config = config.copy(dash = config.dash + com.quickdrawer.app.data.DashItem(
+                        "w${w.id}", w.groupId, widgetId = w.id, x = x, y = y, w = w.span, h = w.rows
+                    ))
                     store.save(config)
                 }
 

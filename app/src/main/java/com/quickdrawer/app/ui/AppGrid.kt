@@ -91,6 +91,8 @@ class DragState {
     var mergeKey by mutableStateOf<String?>(null)
     var splitZone by mutableStateOf<Rect?>(null)
     var overSplit by mutableStateOf(false)
+    var dashTarget by mutableStateOf<DashTarget?>(null)
+    var dashHover by mutableStateOf<Pair<Int, Int>?>(null)
     val tabBounds = mutableStateMapOf<String, Rect>()
 
     fun reset() {
@@ -98,6 +100,7 @@ class DragState {
         hoverTabId = null
         mergeKey = null
         overSplit = false
+        dashHover = null
     }
 }
 
@@ -226,6 +229,7 @@ fun AppGrid(
     onDropOnTab: (GridItem, String) -> Unit,
     onMerge: (AppItem, GridItem) -> Unit,
     onDropSplit: (AppItem) -> Unit = {},
+    onDropToDash: (AppItem, Int, Int) -> Unit = { _, _, _ -> },
     header: (@Composable () -> Unit)? = null
 ) {
     var order by remember(items) { mutableStateOf(items) }
@@ -240,6 +244,7 @@ fun AppGrid(
     val selectModeState by rememberUpdatedState(selectMode)
     val currentOnMerge by rememberUpdatedState(onMerge)
     val currentOnSplit by rememberUpdatedState(onDropSplit)
+    val currentOnDash by rememberUpdatedState(onDropToDash)
     val currentItems by rememberUpdatedState(items)
 
     LazyVerticalGrid(
@@ -314,6 +319,16 @@ fun AppGrid(
                                     if (split) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                                 if (split) { drag.mergeKey = null; drag.hoverTabId = null; return@detectDragGesturesAfterLongPress }
+                                // over the group's top area: show the target cell
+                                val dt = drag.dashTarget
+                                if (item is AppItem && dt != null && dt.bounds.contains(p)) {
+                                    val cx = ((p.x - dt.bounds.left) / dt.cellW).toInt().coerceIn(0, com.quickdrawer.app.data.DashGrid.COLS - 1)
+                                    val cy = ((p.y - dt.bounds.top) / dt.cellH).toInt().coerceIn(0, dt.rows - 1)
+                                    if (drag.dashHover != (cx to cy)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    drag.dashHover = cx to cy
+                                    drag.mergeKey = null; drag.hoverTabId = null
+                                    return@detectDragGesturesAfterLongPress
+                                } else drag.dashHover = null
                                 val tab = drag.tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
                                 if (tab != drag.hoverTabId) {
                                     drag.hoverTabId = tab
@@ -354,6 +369,7 @@ fun AppGrid(
                                 when {
                                     !moved -> if (item is FolderItem) currentOnMenu(item, iconBounds)
                                     drag.overSplit && item is AppItem -> currentOnSplit(item)
+                                    drag.dashHover != null && item is AppItem -> drag.dashHover?.let { (x, y) -> currentOnDash(item, x, y) }
                                     tab != null -> currentOnDrop(item, tab)
                                     mergeTarget != null && item is AppItem -> currentOnMerge(item, mergeTarget)
                                     reorder -> currentOnReorder(order.map { it.key })
