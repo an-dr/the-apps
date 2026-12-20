@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     onLaunchApp = { entry, bounds ->
                         launchApp(entry, if (config.inAppAnimations) bounds else null)
                     },
+                    onLaunchSplit = { entry -> launchApp(entry, null, split = true) },
                     onOpenAppInfo = { entry ->
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.fromParts("package", entry.packageName, null)
@@ -188,7 +189,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun launchApp(entry: AppEntry, from: androidx.compose.ui.geometry.Rect?) {
+    private fun launchApp(entry: AppEntry, from: androidx.compose.ui.geometry.Rect?, split: Boolean = false) {
         // Native "grow from the icon" launch animation
         val options = from?.let {
             android.app.ActivityOptions.makeScaleUpAnimation(
@@ -200,8 +201,10 @@ class MainActivity : ComponentActivity() {
                 addCategory(Intent.CATEGORY_LAUNCHER)
                 component = ComponentName(entry.packageName, entry.activityName)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                // Experimental: ask the system to open it next to the current app (split screen)
+                if (split) addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             }
-            startActivity(intent, options)
+            startActivity(intent, if (split) null else options)
         } catch (_: Exception) {
             packageManager.getLaunchIntentForPackage(entry.packageName)?.let {
                 it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

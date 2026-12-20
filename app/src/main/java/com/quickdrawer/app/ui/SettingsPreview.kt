@@ -78,7 +78,7 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
         }
     )
     val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
-    val sheet = config.drawerStyle == DrawerStyle.SHEET
+    val sheet = false
     val corner = config.cornerRadius.dp * 0.7f
     val panelShape = if (sheet) RoundedCornerShape(topStart = corner, topEnd = corner, bottomStart = 18.dp, bottomEnd = 18.dp) else RoundedCornerShape(corner)
     val folderApps = apps.take(4)

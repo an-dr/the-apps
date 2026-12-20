@@ -159,6 +159,7 @@ fun DrawerScreen(
     config: DrawerConfig,
     onConfigChange: (DrawerConfig) -> Unit,
     onLaunchApp: (AppEntry, Rect?) -> Unit,
+    onLaunchSplit: (AppEntry) -> Unit = {},
     onOpenAppInfo: (AppEntry) -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
@@ -476,7 +477,7 @@ fun DrawerScreen(
         ) {
         val bars = WindowInsets.systemBars.asPaddingValues()
         val dir = LocalLayoutDirection.current
-        val sheet = config.drawerStyle == DrawerStyle.SHEET
+        val sheet = false // bottom sheet style removed
         // Bottom sheet follows the physical screen corners so its outline doesn't cut across them
         val view = androidx.compose.ui.platform.LocalView.current
         val screenCorner = remember(view) {
@@ -899,6 +900,7 @@ fun DrawerScreen(
             onEdit = { appToRename = app },
             onHide = { onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + app.packageName)) },
             onSelect = { selectMode = true; selected = setOf(app.key()) },
+            onSplit = { onLaunchSplit(app) },
             onDismiss = { appForMenu = null }
         )
     }

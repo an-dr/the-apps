@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -85,6 +86,7 @@ fun AppMenu(
     onEdit: () -> Unit,
     onHide: () -> Unit,
     onSelect: () -> Unit,
+    onSplit: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -139,6 +141,7 @@ fun AppMenu(
                 Text(app.label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
+            MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
             MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
             MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
             MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }

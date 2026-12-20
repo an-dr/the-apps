@@ -279,8 +279,7 @@ private fun LookTab(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported:
         LabeledSlider("Panel opacity", "${(c.panelOpacity * 100).roundToInt()}%", c.panelOpacity, 0.3f..1f) { set(c.copy(panelOpacity = it)) }
     }
     Card("Drawer") {
-        ChipRow(DrawerStyle.entries, c.drawerStyle, { if (it == DrawerStyle.CARD) "Floating card" else "Bottom sheet" }) { set(c.copy(drawerStyle = it)) }
-        val sheet = c.drawerStyle == DrawerStyle.SHEET
+        val sheet = false
         val bottom = if (c.marginBottom < 0) c.marginV else c.marginBottom
         if (!sheet) LabeledSlider("Side margin", "${c.marginH} dp", c.marginH.toFloat(), 0f..48f) { set(c.copy(marginH = it.roundToInt())) }
         LabeledSlider("Top margin", "${c.marginV} dp", c.marginV.toFloat(), 0f..400f) { set(c.copy(marginV = it.roundToInt(), marginBottom = bottom)) }
