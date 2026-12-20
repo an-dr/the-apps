@@ -797,6 +797,12 @@ fun DrawerScreen(
                                     gestureBounds = widgetBounds,
                                     onLaunch = onLaunchApp,
                                     onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
+                                    onUpdateAll = { l ->
+                                        val byId = l.associateBy { it.id }
+                                        onConfigChange(config.copy(dash = config.dash.map { byId[it.id] ?: it }))
+                                    },
+                                    onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
+                                    onMenuDismiss = { appForMenu = null },
                                     onRemove = { r ->
                                         if (!r.isApp) com.quickdrawer.app.Widgets.delete(context, r.widgetId)
                                         onConfigChange(config.copy(dash = config.dash.filterNot { it.id == r.id }))

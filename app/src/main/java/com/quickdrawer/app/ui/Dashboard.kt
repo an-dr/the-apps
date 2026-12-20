@@ -86,6 +86,9 @@ fun Dashboard(
     gestureBounds: MutableMap<Int, Rect>,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onUpdate: (DashItem) -> Unit,
+    onUpdateAll: (List<DashItem>) -> Unit = { l -> l.forEach(onUpdate) },
+    onMenu: (AppEntry, Rect?) -> Unit = { _, _ -> },
+    onMenuDismiss: () -> Unit = {},
     onRemove: (DashItem) -> Unit
 ) {
     val density = LocalDensity.current
@@ -93,6 +96,9 @@ fun Dashboard(
     var selected by remember { mutableStateOf<String?>(null) }
     val allRows = maxOf(rows, items.maxOfOrNull { it.y + it.h } ?: 0)
     val currentItems by rememberUpdatedState(items)
+    // live layout while an item is dragged: other items shift out of the way
+    var preview by remember { mutableStateOf<List<DashItem>?>(null) }
+    val previewPos = preview?.associate { it.id to (it.x to it.y) }
 
     val toEdges = style == com.quickdrawer.app.data.DashStyle.BAND || style == com.quickdrawer.app.data.DashStyle.LINE
     val lineColour = TextSecondary.copy(alpha = 0.25f)
@@ -170,9 +176,12 @@ fun Dashboard(
                     val lift by animateFloatAsState(if (isSel) 1.04f else 1f, label = "lift")
                     val shownW = sizePreview.first.toFloat()
                     val shownH = sizePreview.second.toFloat()
+                    val pos = previewPos?.get(item.id) ?: (item.x to item.y)
+                    val ax by androidx.compose.animation.core.animateDpAsState(if (move != Offset.Zero) cellW * item.x else cellW * pos.first, label = "dx")
+                    val ay by androidx.compose.animation.core.animateDpAsState(if (move != Offset.Zero) cellH * item.y else cellH * pos.second, label = "dy")
                     Box(
                         Modifier
-                            .offset(cellW * item.x, cellH * item.y)
+                            .offset(ax, ay)
                             .graphicsLayer {
                                 translationX = move.x; translationY = move.y
                                 scaleX = lift; scaleY = lift
@@ -199,21 +208,39 @@ fun Dashboard(
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     selected = item.id
+                                    // apps get the normal app menu; it closes once the finger starts moving
+                                    var menuOpen = false
+                                    if (item.isApp) apps[item.appKey]?.let { onMenu(it, iconBounds); menuOpen = true }
+                                    val menuSlop = 12.dp.toPx()
+                                    var total = Offset.Zero
+                                    var dragging = false
+                                    var lastCell = item.x to item.y
                                     while (true) {
                                         val ev = awaitPointerEvent(PointerEventPass.Initial)
                                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                         ev.changes.forEach { it.consume() }
                                         if (!ch.pressed) break
-                                        move += ch.position - ch.previousPosition
+                                        val d = ch.position - ch.previousPosition
+                                        total += d
+                                        if (!dragging && total.getDistance() > menuSlop) {
+                                            dragging = true
+                                            if (menuOpen) { onMenuDismiss(); menuOpen = false }
+                                        }
+                                        if (!dragging) continue
+                                        move += d
+                                        val cell = (item.x + move.x / cellWpx).roundToInt().coerceIn(0, DashGrid.COLS - item.w) to
+                                            (item.y + move.y / cellHpx).roundToInt().coerceIn(0, allRows - 1)
+                                        if (cell != lastCell) {
+                                            lastCell = cell
+                                            preview = if (cell == (item.x to item.y)) null
+                                                else DashGrid.reflow(currentItems, item.id, cell.first, cell.second, allRows)
+                                        }
                                     }
-                                    if (move != Offset.Zero) {
-                                        val nx = (item.x + move.x / cellWpx).roundToInt()
-                                        val ny = (item.y + move.y / cellHpx).roundToInt()
-                                        if ((nx != item.x || ny != item.y) &&
-                                            DashGrid.fits(currentItems, item.id, nx, ny, item.w, item.h, allRows + 1)
-                                        ) onUpdate(item.copy(x = nx, y = ny))
-                                        move = Offset.Zero
-                                    }
+                                    val result = preview
+                                    preview = null
+                                    move = Offset.Zero
+                                    if (dragging && result != null) onUpdateAll(result)
+                                    if (!dragging && !editable) selected = null
                                 }
                             }
                             .then(if (isSel) Modifier.border(2.dp, Accent, RoundedCornerShape(18.dp)) else Modifier)

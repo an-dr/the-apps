@@ -146,6 +146,26 @@ object DashGrid {
         x >= 0 && y >= 0 && x + w <= COLS && y + h <= rows &&
             items.none { it.id != self && overlaps(it, x, y, w, h) }
 
+    /**
+     * Puts [id] at (x, y) and pushes whatever it covers to the next free cells (reading order),
+     * like a home-screen launcher. Returns the new layout, or null if the target is off-grid.
+     */
+    fun reflow(items: List<DashItem>, id: String, x: Int, y: Int, rows: Int): List<DashItem>? {
+        val me = items.firstOrNull { it.id == id } ?: return null
+        val nx = x.coerceIn(0, COLS - me.w); val ny = y.coerceAtLeast(0)
+        val moved = me.copy(x = nx, y = ny)
+        val placed = mutableListOf(moved)
+        val pushed = mutableListOf<DashItem>()
+        for (o in items.filter { it.id != id }.sortedWith(compareBy({ it.y }, { it.x }))) {
+            if (placed.any { overlaps(it, o.x, o.y, o.w, o.h) }) pushed += o else placed += o
+        }
+        for (o in pushed) {
+            val (px, py) = place(placed, o.w, o.h, maxOf(rows, ny + me.h))
+            placed += o.copy(x = px, y = py)
+        }
+        return items.map { i -> placed.first { it.id == i.id } }
+    }
+
     /** First free spot for a w×h item, scanning row by row; grows the area downwards if needed. */
     fun place(items: List<DashItem>, w: Int, h: Int, rows: Int): Pair<Int, Int> {
         val ww = w.coerceIn(1, COLS)
