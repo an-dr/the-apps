@@ -486,9 +486,9 @@ fun DrawerScreen(
         onClosing() // background clears first, then the drawer leaves
         if (config.animation == OpenAnimation.NONE) animScope.launch { delay(160); onDismiss() } else {
             animScope.launch {
-                delay(160)
+                delay(60)
                 shown = false
-                delay(config.animationMs.toLong())
+                delay(maxOf(config.animationMs, 220).toLong() + 20)
                 onDismiss()
             }
         }

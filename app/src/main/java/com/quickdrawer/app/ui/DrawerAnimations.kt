@@ -57,7 +57,9 @@ fun drawerExit(animIn: OpenAnimation, ms: Int, pos: TabPosition): ExitTransition
     val fade = fadeOut(tween(t, easing = FastOutLinearInEasing))
     return when (anim) {
         OpenAnimation.NONE -> ExitTransition.None
-        OpenAnimation.FADE -> fade
+        // leave by sliding down off the screen, mirroring the system's slide-in on open
+        OpenAnimation.FADE -> slideOutVertically(tween(maxOf(ms, 220), easing = FastOutLinearInEasing)) { it } +
+            fadeOut(tween(maxOf(ms, 220), delayMillis = maxOf(ms, 220) / 2))
         OpenAnimation.SCALE, OpenAnimation.POP -> fade + scaleOut(tween(t, easing = FastOutLinearInEasing), targetScale = 0.92f)
         OpenAnimation.RISE -> fade + slideOutVertically(tween(t, easing = FastOutLinearInEasing)) { it }
         OpenAnimation.DROP -> fade + slideOutVertically(tween(t, easing = FastOutLinearInEasing)) { -it }
