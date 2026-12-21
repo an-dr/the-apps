@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDismiss = { finish() },
+                    closeSignal = closeSignal,
                     onClosing = { animateBackground(config, blurSupported, 0f, 160L) },
                     onDismissProgress = { f ->
                         // only while the user drags; leaves the opening fade-in alone otherwise
@@ -158,8 +159,12 @@ class MainActivity : ComponentActivity() {
     private var onWidgetReady: ((com.quickdrawer.app.data.WidgetDef) -> Unit)? = null
     private var pendingWidget: Triple<Int, String, android.appwidget.AppWidgetProviderInfo>? = null
 
-    override fun onStart() { super.onStart(); runCatching { Widgets.host(this).startListening() } }
-    override fun onStop() { super.onStop(); runCatching { Widgets.host(this).stopListening() } }
+    override fun onStart() { super.onStart(); visible = true; instance = java.lang.ref.WeakReference(this); runCatching { Widgets.host(this).startListening() } }
+    override fun onStop() { super.onStop(); visible = false; runCatching { Widgets.host(this).stopListening() } }
+
+    /** Bumped to ask the drawer to close with its normal exit animation (used by the toggle shortcut). */
+    private var closeSignal by androidx.compose.runtime.mutableIntStateOf(0)
+    fun requestClose() { closeSignal++ }
 
     private fun startAddWidget(groupId: String, info: android.appwidget.AppWidgetProviderInfo) {
         val host = Widgets.host(this)
@@ -205,6 +210,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** True while the drawer is on screen; read by [ToggleActivity]. */
+        @Volatile var visible = false
+        var instance: java.lang.ref.WeakReference<MainActivity>? = null
         private const val REQ_BIND = 7101
         private const val REQ_CONFIG = 7102
     }

@@ -182,7 +182,8 @@ fun DrawerScreen(
     onExport: () -> String = { "" },
     onImport: (String) -> Boolean = { false },
     onClosing: () -> Unit = {},
-    onDismissProgress: (Float) -> Unit = {}
+    onDismissProgress: (Float) -> Unit = {},
+    closeSignal: Int = 0
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
@@ -493,6 +494,8 @@ fun DrawerScreen(
         }
     }
     SideEffect { dismissRef[0] = animatedDismiss }
+    // close requested from outside (toggle shortcut / intent)
+    LaunchedEffect(closeSignal) { if (closeSignal > 0) animatedDismiss() }
 
 
     // Full-screen scrim: tap outside card to dismiss

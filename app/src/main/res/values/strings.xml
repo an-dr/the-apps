@@ -2,4 +2,5 @@
     <string name="app_name">The Apps</string>
     <string name="split_service_description">Used only to put apps into split screen when you choose "Open in split screen" in The Apps. It does not read or collect anything on your screen.</string>
     <string name="split_service_label">The Apps · split screen</string>
+    <string name="shortcut_toggle">Show / hide drawer</string>
 </resources>

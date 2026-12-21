@@ -22,6 +22,28 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.QuickDrawer.Translucent">
 
+        <!-- Show / hide the drawer from a button, gesture, shortcut or automation app -->
+        <activity
+            android:name=".ToggleActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="Toggle drawer"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.quickdrawer.app.action.TOGGLE" />
+                <action android:name="com.quickdrawer.app.action.OPEN" />
+                <action android:name="com.quickdrawer.app.action.CLOSE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- appears in launchers' "Shortcuts" / "Activities" pickers -->
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".MainActivity"
             android:excludeFromRecents="true"
@@ -36,6 +58,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
             <!-- Digital Assistant trigger (long-press power/home or corner swipe) -->
             <intent-filter>
