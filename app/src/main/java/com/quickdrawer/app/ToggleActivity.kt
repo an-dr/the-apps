@@ -20,7 +20,12 @@ class ToggleActivity : Activity() {
                 .setShortLabel(getString(R.string.shortcut_toggle))
                 .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
                 .setIntent(target).build()
-            setResult(RESULT_OK, sm.createShortcutResultIntent(info))
+            // modern result for launchers, plus the legacy extras that button-mapping apps read
+            val result = (runCatching { sm.createShortcutResultIntent(info) }.getOrNull() ?: Intent())
+                .putExtra(Intent.EXTRA_SHORTCUT_INTENT, target)
+                .putExtra(Intent.EXTRA_SHORTCUT_NAME, getString(R.string.shortcut_toggle))
+                .putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(this, R.mipmap.ic_launcher))
+            setResult(RESULT_OK, result)
             finish()
             return
         }

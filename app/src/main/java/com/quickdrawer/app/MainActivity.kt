@@ -217,6 +217,12 @@ class MainActivity : ComponentActivity() {
         private const val REQ_CONFIG = 7102
     }
 
+    /** Opening the app while the drawer is already showing closes it, so the app itself works as a toggle. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (visible && !isFinishing) requestClose()
+    }
+
     override fun onResume() {
         super.onResume()
         resumeTick++
