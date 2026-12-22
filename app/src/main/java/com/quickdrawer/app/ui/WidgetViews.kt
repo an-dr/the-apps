@@ -242,8 +242,6 @@ fun AppWidgetEntry(p: AppWidgetProviderInfo, onAddToGroup: () -> Unit) {
             }.getOrNull()
         }
     }
-    val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
-    val canPin = runCatching { mgr.isRequestPinAppWidgetSupported }.getOrDefault(false)
     Column(
         Modifier
             .fillMaxWidth()
@@ -265,13 +263,7 @@ fun AppWidgetEntry(p: AppWidgetProviderInfo, onAddToGroup: () -> Unit) {
                 onClick = onAddToGroup,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
                 modifier = Modifier.weight(1f).height(34.dp)
-            ) { Text("To group", fontSize = 12.sp, maxLines = 1) }
-            if (canPin) androidx.compose.material3.FilledTonalButton(
-                // asks the default launcher (e.g. Smart Launcher) to place it on its home screen
-                onClick = { runCatching { mgr.requestPinAppWidget(p.provider, null, null) } },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
-                modifier = Modifier.weight(1f).height(34.dp)
-            ) { Text("To home screen", fontSize = 12.sp, maxLines = 1) }
+            ) { Text("Add to this group", fontSize = 12.sp, maxLines = 1) }
         }
     }
 }
