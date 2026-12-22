@@ -159,10 +159,11 @@ class MainActivity : ComponentActivity() {
     private var onWidgetReady: ((com.quickdrawer.app.data.WidgetDef) -> Unit)? = null
     private var pendingWidget: Triple<Int, String, android.appwidget.AppWidgetProviderInfo>? = null
 
-    override fun onStart() { super.onStart(); visible = true; instance = java.lang.ref.WeakReference(this); runCatching { Widgets.host(this).startListening() } }
+    override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); runCatching { Widgets.host(this).startListening() } }
     override fun onStop() { super.onStop(); visible = false; runCatching { Widgets.host(this).stopListening() } }
 
     /** Bumped to ask the drawer to close with its normal exit animation (used by the toggle shortcut). */
+    private var startedAt = 0L
     private var closeSignal by androidx.compose.runtime.mutableIntStateOf(0)
     fun requestClose() { closeSignal++ }
 
@@ -220,7 +221,10 @@ class MainActivity : ComponentActivity() {
     /** Opening the app while the drawer is already showing closes it, so the app itself works as a toggle. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (visible && !isFinishing) requestClose()
+        // only a toggle when the drawer was already on screen; coming back from Home also
+        // restarts the activity (onStart runs just before onNewIntent), and that must open it
+        val justStarted = android.os.SystemClock.uptimeMillis() - startedAt < 700
+        if (visible && !justStarted && !isFinishing) requestClose()
     }
 
     override fun onResume() {
