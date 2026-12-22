@@ -65,6 +65,8 @@ data class DrawerConfig(
     val searchMode: SearchMode = SearchMode.ALWAYS,
     /** When the bar is hidden: swipe up past the end of the list to reveal it (the search button always works). */
     val pullToSearch: Boolean = true,
+    /** Put the scrolling app list in its own rounded card, like the widget area. */
+    val appsCard: Boolean = false,
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
     val folderAnchored: Boolean = true,  // open folder over its icon (native) vs screen centre
     val customLabels: Map<String, String> = emptyMap(), // app key -> name

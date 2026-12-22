@@ -170,6 +170,7 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     }
     Card("App list") {
         ToggleRow("Group title", null, c.showGroupTitle) { set(c.copy(showGroupTitle = it)) }
+        ToggleRow("Apps in a card", "The scrolling app list gets its own rounded card", c.appsCard) { set(c.copy(appsCard = it)) }
         ToggleRow("Always show search bar", "Off: hidden until you tap the search button", c.searchMode == SearchMode.ALWAYS) {
             set(c.copy(searchMode = if (it) SearchMode.ALWAYS else SearchMode.PULL_DOWN))
         }

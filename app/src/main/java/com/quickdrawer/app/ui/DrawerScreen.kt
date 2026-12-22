@@ -853,7 +853,17 @@ fun DrawerScreen(
                             Column(Modifier.fillMaxSize()) {
                             val dashBottom = config.dashAtBottomFor(catId)
                             if (config.widgetsPinned && showDash && !dashBottom) dashBlock()
-                            Box(Modifier.weight(1f)) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .then(
+                                        if (config.appsCard) Modifier
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(Color.Black.copy(alpha = 0.22f))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        else Modifier
+                                    )
+                            ) {
                             AppGrid(
                                 header = if (!config.widgetsPinned && showDash && !dashBottom) dashBlock else null,
                                 footer = if (!config.widgetsPinned && showDash && dashBottom) dashBlock else null,
