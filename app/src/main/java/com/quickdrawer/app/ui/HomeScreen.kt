@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +92,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.drawToBitmap
+import com.quickdrawer.app.HomeDrag
 import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.DrawerConfig
@@ -191,29 +193,41 @@ fun HomeScreen(
         }
     }
 
+    // The gesture handler and drag loop outlive recompositions, and references to the functions below can be kept
+    // from an earlier one. So they never use the parameters directly, only these always-current values.
+    val geoNow by rememberUpdatedState(geo)
+    val layoutNow by rememberUpdatedState(layout)
+    val onLayoutNow by rememberUpdatedState(onLayout)
+    val onLaunchNow by rememberUpdatedState(onLaunch)
+    val appOfNow by rememberUpdatedState(appOf)
+    val openDrawerNow by rememberUpdatedState(onOpenDrawer)
+
+    /** The layout including the dragged item, which isn't part of it yet when it comes from the drawer. */
+    fun carrying(d: Drag): HomeLayout = layoutNow.let { if (it[d.item.id] != null) it else it.copy(items = it.items + d.item) }
+
     fun commit(l: HomeLayout?) {
-        if (l == null) Toast.makeText(ctx, "No room there", Toast.LENGTH_SHORT).show() else onLayout(l.compact())
+        if (l == null) Toast.makeText(ctx, "No room there", Toast.LENGTH_SHORT).show() else onLayoutNow(l.compact())
     }
     fun remove(item: HomeItem) {
         if (item.isWidget) Widgets.delete(ctx, item.widgetId)
-        commit(layout.remove(item.id))
+        commit(layoutNow.remove(item.id))
     }
     fun open(item: HomeItem) {
         if (item.isFolder) openFolder = item.id
-        else if (item.isApp) appOf(item.appKey)?.let { onLaunch(it, iconBounds[item.id]) }
+        else if (item.isApp) appOfNow(item.appKey)?.let { onLaunchNow(it, iconBounds[item.id]) }
     }
 
     fun targetFor(d: Drag): DropTarget? {
         if (d.at.y < statusTop + removeH) return DropTarget.Remove
         val c = d.center
-        val onDock = c.y >= geo.dock.top && d.item.w == 1 && d.item.h == 1 && !d.item.isWidget
+        val onDock = c.y >= geoNow.dock.top && d.item.w == 1 && d.item.h == 1 && !d.item.isWidget
         val page = if (onDock) DOCK else pager.currentPage
-        val x = if (onDock) ((c.x - geo.dock.left) / geo.slotW).toInt().coerceIn(0, layout.dockSlots - 1)
-            else ((c.x - d.size.width / 2 - geo.grid.left) / geo.cellW).roundToInt().coerceIn(0, layout.cols - d.item.w)
-        val y = if (onDock) 0 else ((c.y - d.size.height / 2 - geo.grid.top) / geo.cellH).roundToInt().coerceIn(0, layout.rows - d.item.h)
-        if (d.item.isApp) layout.itemAt(page, x, y)?.takeIf { it.id != d.item.id && !it.isWidget }?.let { other ->
+        val x = if (onDock) ((c.x - geoNow.dock.left) / geoNow.slotW).toInt().coerceIn(0, layoutNow.dockSlots - 1)
+            else ((c.x - d.size.width / 2 - geoNow.grid.left) / geoNow.cellW).roundToInt().coerceIn(0, layoutNow.cols - d.item.w)
+        val y = if (onDock) 0 else ((c.y - d.size.height / 2 - geoNow.grid.top) / geoNow.cellH).roundToInt().coerceIn(0, layoutNow.rows - d.item.h)
+        if (d.item.isApp) layoutNow.itemAt(page, x, y)?.takeIf { it.id != d.item.id && !it.isWidget }?.let { other ->
             // over the icon itself = folder; beside it = push it aside
-            if ((geo.rect(other).center - c).getDistance() < with(density) { config.iconSize.dp.toPx() } * 0.5f) return DropTarget.Merge(other.id)
+            if ((geoNow.rect(other).center - c).getDistance() < with(density) { config.iconSize.dp.toPx() } * 0.5f) return DropTarget.Merge(other.id)
         }
         return DropTarget.Cell(page, x, y)
     }
@@ -221,8 +235,8 @@ fun HomeScreen(
     fun drop(d: Drag) {
         when (val t = targetFor(d)) {
             DropTarget.Remove -> remove(d.item)
-            is DropTarget.Merge -> commit(layout.merge(d.item.id, t.id))
-            is DropTarget.Cell -> commit(layout.move(d.item.id, t.page, t.x, t.y))
+            is DropTarget.Merge -> commit(carrying(d).merge(d.item.id, t.id))
+            is DropTarget.Cell -> commit(carrying(d).move(d.item.id, t.page, t.x, t.y))
             null -> Unit
         }
         drag = null; preview = null; target = null
@@ -252,7 +266,23 @@ fun HomeScreen(
                 if (preview != null) preview = null
                 if (t is DropTarget.Merge || t == DropTarget.Remove) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             } else if (t is DropTarget.Cell && preview == null && now - since > 220) {
-                preview = layout.move(d.item.id, t.page, t.x, t.y)
+                preview = carrying(d).move(d.item.id, t.page, t.x, t.y)
+            }
+        }
+    }
+
+    // An app dragged out of the drawer arrives here
+    LaunchedEffect(Unit) {
+        snapshotFlow { HomeDrag.state }.collect { s ->
+            if (s == null) return@collect
+            val size = Size(geoNow.cellW, geoNow.cellH)
+            val d = drag?.copy(at = s.at) ?: Drag(
+                HomeItem(UUID.randomUUID().toString(), page = FROM_DRAWER, appKey = s.appKey), size, Offset(size.width / 2, size.height / 2), s.at, null
+            )
+            when (s.phase) {
+                HomeDrag.Phase.MOVING -> drag = d
+                HomeDrag.Phase.DROPPED -> { drop(d); HomeDrag.state = null }
+                HomeDrag.Phase.CANCELLED -> { drag = null; preview = null; target = null; HomeDrag.state = null }
             }
         }
     }
@@ -267,13 +297,7 @@ fun HomeScreen(
     // Back never leaves the home screen
     BackHandler { if (resizing != null) resizing = null else scope.launch { pager.animateScrollToPage(0) } }
 
-    // ---- gestures. The handler outlives recompositions, so everything it reads goes through these
-    val geoNow by rememberUpdatedState(geo)
-    val layoutNow by rememberUpdatedState(layout)
-    val onLayoutNow by rememberUpdatedState(onLayout)
-    val openNow by rememberUpdatedState<(HomeItem) -> Unit>(::open)
-    val dropNow by rememberUpdatedState<(Drag) -> Unit>(::drop)
-    val openDrawerNow by rememberUpdatedState(onOpenDrawer)
+    // ---- gestures
     val gestures = Modifier.pointerInput(Unit) {
         val handle = 26.dp.toPx()
         awaitEachGesture {
@@ -333,7 +357,7 @@ fun HomeScreen(
 
             val m = moved
             when {
-                lifted -> if (hit != null && !hit.isWidget) openNow(hit)
+                lifted -> if (hit != null && !hit.isWidget) open(hit)
 
                 m != null && abs(m.y) > abs(m.x) -> {
                     // a list inside a widget keeps its own scrolling
@@ -383,7 +407,7 @@ fun HomeScreen(
                         }
                     }
                     val d = drag
-                    if (d != null) dropNow(d)
+                    if (d != null) drop(d)
                     else if (!locked && hit.isWidget) resizing = hit.id
                     else if (hit.isFolder) folderMenu = hit
                 }
@@ -457,7 +481,7 @@ fun HomeScreen(
                     if (d != null && t is DropTarget.Cell && t.page == page) Landing(geo.rect(d.item.copy(page = page, x = t.x, y = t.y)))
                     shown.items.filter { it.page == page }.forEach { key(it.id) { placed(it) } }
                     if (page == 0 && layout.items.none { it.page >= 0 } && drag == null) Text(
-                        "Swipe up for your apps\nHold anywhere to add widgets",
+                        "Swipe up for your apps, then hold and drag one here\nHold an empty spot to add widgets",
                         style = label.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -487,7 +511,7 @@ fun HomeScreen(
             ) {
                 Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Remove", color = Color.White, fontSize = 14.sp)
+                Text(if (drag?.item?.page == FROM_DRAWER) "Cancel" else "Remove", color = Color.White, fontSize = 14.sp)
             }
 
             drag?.let { d ->
@@ -560,6 +584,9 @@ fun HomeScreen(
         }
     }
 }
+
+/** Page of an app that is still in the air from the drawer; never shown or saved. */
+private const val FROM_DRAWER = -2
 
 private val RemoveRed = Color(0xFFD9485F)
 

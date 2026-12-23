@@ -407,7 +407,7 @@ private fun HomeCard() {
             }) { Text(if (default) "Change" else "Use as home", color = Accent) }
         }
         HomeLayoutControls(HomeStore.layout) { HomeStore.set(ctx, it) }
-        Hint("Add apps from this drawer: long-press one and choose Add to home screen. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
+        Hint("To add an app, open this drawer from the home screen, then hold the app and drag it out. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
     }
 }
 

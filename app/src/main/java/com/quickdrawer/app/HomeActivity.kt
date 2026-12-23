@@ -145,6 +145,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        visible = true
         Widgets.startListening(this)
     }
 
@@ -155,6 +156,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        visible = false
         Widgets.stopListening(this)
         // leaving normally counts as a healthy run
         main.removeCallbacks(markHealthy)
@@ -172,6 +174,12 @@ class HomeActivity : ComponentActivity() {
         if (!intent.hasCategory(Intent.CATEGORY_HOME)) return
         MainActivity.instance?.get()?.takeIf { !it.isFinishing }?.finish()
         homePresses++
+    }
+
+    companion object {
+        /** On screen, possibly with the drawer over it. */
+        @Volatile var visible = false
+            private set
     }
 
     @Deprecated("Widget bind/configure use the classic result API")

@@ -232,6 +232,9 @@ fun AppGrid(
     onMerge: (AppItem, GridItem) -> Unit,
     onDropSplit: (AppItem) -> Unit = {},
     onDropToDash: (AppItem, Int, Int) -> Unit = { _, _, _ -> },
+    /** Outside edit mode: an app is being dragged out to the home screen (null = not possible). */
+    onDragHome: ((AppItem) -> Unit)? = null,
+    onDragHomeEnd: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null
 ) {
@@ -249,6 +252,8 @@ fun AppGrid(
     val currentOnSplit by rememberUpdatedState(onDropSplit)
     val currentOnDash by rememberUpdatedState(onDropToDash)
     val currentItems by rememberUpdatedState(items)
+    val currentOnDragHome by rememberUpdatedState(onDragHome)
+    val currentOnDragHomeEnd by rememberUpdatedState(onDragHomeEnd)
 
     // Auto-scroll while dragging near the top/bottom edge; faster the closer the finger is to the edge
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -319,13 +324,18 @@ fun AppGrid(
                     .pointerInput(k) {
                         var moved = false
                         var start = Offset.Zero
+                        var travelled = Offset.Zero
                         var lastSwap: String? = null
                         var movable = false // icons can only be moved in edit mode
+                        var toHome = false
+                        val home = com.quickdrawer.app.HomeDrag
                         detectDragGesturesAfterLongPress(
                             onDragStart = { off ->
                                 moved = false
                                 movable = selectModeState
+                                toHome = false
                                 lastSwap = null
+                                travelled = Offset.Zero
                                 start = coords?.localToRoot(off) ?: Offset.Zero
                                 if (movable) { drag.pointer = start; drag.item = item }
                                 suppressClick = true // the release after a long-press must not launch
@@ -336,7 +346,20 @@ fun AppGrid(
                             },
                             onDrag = { change, amount ->
                                 change.consume()
-                                if (!movable) return@detectDragGesturesAfterLongPress
+                                if (!movable) {
+                                    // nothing moves inside the drawer, but a clear drag takes the app out to the home screen
+                                    if (item !is AppItem || (!toHome && (currentOnDragHome == null || !home.possible))) return@detectDragGesturesAfterLongPress
+                                    travelled += amount
+                                    if (toHome) home.move(start + travelled)
+                                    else if (travelled.getDistance() > 28.dp.toPx()) {
+                                        toHome = true
+                                        currentOnMenuDismiss()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        home.state = com.quickdrawer.app.HomeDrag.State(item.key, start + travelled)
+                                        currentOnDragHome?.invoke(item)
+                                    }
+                                    return@detectDragGesturesAfterLongPress
+                                }
                                 drag.pointer += amount
                                 val p = drag.pointer
                                 if (!moved && (p - start).getDistance() > 12.dp.toPx()) {
@@ -396,6 +419,12 @@ fun AppGrid(
                                 }
                             },
                             onDragEnd = {
+                                if (toHome) {
+                                    toHome = false
+                                    home.end(com.quickdrawer.app.HomeDrag.Phase.DROPPED)
+                                    currentOnDragHomeEnd()
+                                    return@detectDragGesturesAfterLongPress
+                                }
                                 if (!movable) {
                                     if (item is FolderItem) currentOnMenu(item, iconBounds)
                                     scope.launch { delay(80); suppressClick = false }
@@ -416,6 +445,11 @@ fun AppGrid(
                                 scope.launch { delay(80); suppressClick = false }
                             },
                             onDragCancel = {
+                                if (toHome) {
+                                    toHome = false
+                                    home.end(com.quickdrawer.app.HomeDrag.Phase.CANCELLED)
+                                    currentOnDragHomeEnd()
+                                }
                                 scope.launch { delay(80); suppressClick = false }
                                 order = currentItems
                                 drag.reset()

@@ -327,6 +327,8 @@ fun DrawerScreen(
     }
 
     val drag = remember { DragState() }
+    // an app is on its way to the home screen: the drawer is invisible but still holds the finger
+    var draggingHome by remember { mutableStateOf(false) }
     val appsByKey = remember(apps) { apps.associateBy { it.key() } }
 
     var searchOpen by remember { mutableStateOf(false) }
@@ -528,7 +530,7 @@ fun DrawerScreen(
                 .fillMaxSize()
                 .padding(start = padStart, end = padEnd, top = padTop, bottom = padBottom)
                 .then(revealMod)
-                .graphicsLayer { translationY = dismissPx - pullPx }
+                .graphicsLayer { translationY = dismissPx - pullPx; alpha = if (draggingHome) 0f else 1f }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -829,6 +831,8 @@ fun DrawerScreen(
                                 onToggleSelect = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key },
                                 onLaunch = launchIfNormal,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
+                                onDragHome = { draggingHome = true; onDismissProgress(1f) },
+                                onDragHomeEnd = onDismiss,
                                 onMenuDismiss = { appForMenu = null },
                                 onMenu = { it, r -> when (it) { is AppItem -> { appMenuAnchor = r; appForMenu = it.app }; is FolderItem -> { folderOrigin = r; openFolderId = it.folder.id } } },
                                 onDropSplit = { onLaunchSplit(it.app) },
