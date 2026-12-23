@@ -61,7 +61,6 @@ import com.quickdrawer.app.data.IconContent
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.OpenAnimation
 import com.quickdrawer.app.data.PlateType
-import com.quickdrawer.app.data.SearchMode
 import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
@@ -171,15 +170,14 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("App list") {
         ToggleRow("Group title", null, c.showGroupTitle) { set(c.copy(showGroupTitle = it)) }
         ToggleRow("Apps in a card", "The scrolling app list gets its own rounded card", c.appsCard) { set(c.copy(appsCard = it)) }
-        ToggleRow("Always show search bar", "Off: hidden until you tap the search button", c.searchMode == SearchMode.ALWAYS) {
-            set(c.copy(searchMode = if (it) SearchMode.ALWAYS else SearchMode.PULL_DOWN))
-        }
-        if (c.searchMode != SearchMode.ALWAYS)
-            ToggleRow("Swipe up to search", "Pull past the end of the list to show the bar", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
         ToggleRow("Swipe to switch groups", null, c.swipeGroups) { set(c.copy(swipeGroups = it)) }
         MenuSelect("Columns · portrait", listOf(0, 3, 4, 5, 6, 7), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
         MenuSelect("Columns · landscape", listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
         LabeledSlider("Row spacing", "${c.rowSpacing} dp", c.rowSpacing.toFloat(), 0f..40f) { set(c.copy(rowSpacing = it.roundToInt())) }
+    }
+    Card("Search") {
+        ToggleRow("Drawer keyboard", "Off: search opens with the system keyboard", c.inAppKeyboard) { set(c.copy(inAppKeyboard = it)) }
+        ToggleRow("Swipe up to search", "Pull past the end of the list; the search button always works", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
     }
     Card("Widgets & favourites") {
         MenuSelect("Default position", listOf(false, true), c.dashAtBottom, { if (it) "Below the apps" else "Above the apps" }) { set(c.copy(dashAtBottom = it)) }

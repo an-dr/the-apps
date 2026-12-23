@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -55,8 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,7 +89,7 @@ import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.foundation.shape.CircleShape
 import com.quickdrawer.app.data.DrawerStyle
-import com.quickdrawer.app.data.SearchMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.expandVertically
@@ -101,8 +98,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -111,10 +106,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.core.animate
-import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.Velocity
 import com.quickdrawer.app.data.BorderStyle
@@ -194,7 +187,6 @@ fun DrawerScreen(
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var folderOrigin by remember { mutableStateOf<Rect?>(null) }
     var selectedCategoryId by remember { mutableStateOf(config.categories.firstOrNull()?.id ?: CategoryIds.ALL) }
-    var searchQuery by remember { mutableStateOf("") }
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
     var appMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var appToRename by remember { mutableStateOf<AppEntry?>(null) }
@@ -220,12 +212,8 @@ fun DrawerScreen(
         return app.defaultCategoryId.takeIf { it in validCategoryIds && it != CategoryIds.ALL }
     }
 
-    fun itemsFor(catId: String, query: String): List<GridItem> {
+    fun itemsFor(catId: String): List<GridItem> {
         val visible = apps.filterNot { it.packageName in config.hiddenPackages }
-        if (query.isNotBlank()) {
-            val q = query.trim().lowercase()
-            return apps.filter { it.label.lowercase().contains(q) }.map(::AppItem) // hidden apps stay searchable
-        }
         val byKey = visible.associateBy { it.key() }
         val folders = config.folders.filter { it.groupId == catId }
         val inFolders = folders.flatMap { it.apps }.toSet()
@@ -331,19 +319,20 @@ fun DrawerScreen(
         }
     }
 
+    /** Search the store for [query]; blank just opens the store. */
+    val openPlayStore: (String) -> Unit = { query ->
+        val intent = (if (query.isBlank()) context.packageManager.getLaunchIntentForPackage("com.android.vending") else null)
+            ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=${android.net.Uri.encode(query)}&c=apps"))
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isSuccess) onDismiss()
+    }
+
     val drag = remember { DragState() }
     val appsByKey = remember(apps) { apps.associateBy { it.key() } }
 
-    // Search bar can be hidden and pulled down
-    var searchRevealed by remember { mutableStateOf(false) }
-    val searchFocus = remember { FocusRequester() }
+    var searchOpen by remember { mutableStateOf(false) }
     val searchScope = rememberCoroutineScope()
-    val revealSearch: () -> Unit = {
-        if (config.searchMode == SearchMode.PULL_DOWN && !searchRevealed) {
-            searchRevealed = true
-            searchScope.launch { delay(120); runCatching { searchFocus.requestFocus() } }
-        }
-    }
+    val revealSearch: () -> Unit = { searchOpen = true }
     // Over-scroll gestures on the app list:
     //  - pull DOWN at the top: the drawer follows the finger and closes on release (past the threshold)
     //  - push UP past the end: "Pull up to search" pill grows; release past the threshold shows search
@@ -352,7 +341,7 @@ fun DrawerScreen(
     val density = LocalDensity.current
     val pullThreshold = with(density) { 72.dp.toPx() }
     val dismissThreshold = with(density) { 110.dp.toPx() }
-    val pullEnabled = config.searchMode == SearchMode.PULL_DOWN && !searchRevealed && searchQuery.isBlank() && !selectMode && config.pullToSearch
+    val pullEnabled = !searchOpen && !selectMode && config.pullToSearch
     val pullEnabledState = rememberUpdatedState(pullEnabled)
     val dismissRef = remember { arrayOfNulls<() -> Unit>(1) }
     val releasePull: () -> Unit = {
@@ -429,21 +418,6 @@ fun DrawerScreen(
         }
     }
 
-    // Hide the pulled-down search again once the keyboard closes with nothing typed
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    var imeWasVisible by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(imeVisible) {
-        if (imeVisible) imeWasVisible = true
-        else if (imeWasVisible) {
-            imeWasVisible = false
-            if (config.searchMode == SearchMode.PULL_DOWN && searchQuery.isBlank()) {
-                searchRevealed = false
-                focusManager.clearFocus()
-            }
-        }
-    }
-
     // Swipe left/right in the app area switches groups
     val swipeFlag = remember { booleanArrayOf(false) }
     val switchGroupBy: (Int) -> Unit = { step ->
@@ -451,7 +425,6 @@ fun DrawerScreen(
         val next = config.categories.getOrNull(idx + step)
         if (next != null) {
             swipeFlag[0] = true
-            searchQuery = ""
             selectedCategoryId = next.id
         }
     }
@@ -598,9 +571,8 @@ fun DrawerScreen(
                         vertical = vertical,
                         slideToSelect = true,
                         categories = config.categories,
-                        selectedId = if (searchQuery.isNotBlank()) "" else selectedCategoryId,
+                        selectedId = selectedCategoryId,
                         onSelect = {
-                            searchQuery = ""
                             swipeFlag[0] = false
                             selectedCategoryId = it.id
                         },
@@ -623,7 +595,7 @@ fun DrawerScreen(
                         modifier = paneModifier
                             .onGloballyPositioned { paneOrigin = it.positionInRoot() }
                             .nestedScroll(pullConn)
-                            .pointerInput(config.swipeGroups, config.searchMode) {
+                            .pointerInput(config.swipeGroups) {
                                 // Runs in the Initial pass (before the scrolling grid) so a horizontal swipe is
                                 // claimed even over scrollable content. Long-press drags are left alone.
                                 val slop = viewConfiguration.touchSlop
@@ -668,31 +640,19 @@ fun DrawerScreen(
                             }
                             .padding(12.dp)
                     ) {
-                        val searchVisible = config.searchMode == SearchMode.ALWAYS || searchRevealed || searchQuery.isNotBlank()
-                        val pullMode = config.searchMode == SearchMode.PULL_DOWN
                         val groupName = config.categories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
-                        val openPlayStore: () -> Unit = {
-                            val q = searchQuery.trim()
-                            // With a query: search the store for it; otherwise just open the store
-                            val intent = if (q.isNotEmpty())
-                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=${android.net.Uri.encode(q)}&c=apps"))
-                            else context.packageManager.getLaunchIntentForPackage("com.android.vending")
-                                ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=&c=apps"))
-                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            if (runCatching { context.startActivity(intent) }.isSuccess) onDismiss()
-                        }
                         val barIcon: @Composable (androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit) -> Unit = { icon, desc, action ->
                             IconButton(onClick = action, modifier = Modifier.size(40.dp)) {
                                 Icon(icon, contentDescription = desc, tint = TextSecondary, modifier = Modifier.size(21.dp))
                             }
                         }
-                        // Top bar: in "swipe up to show" mode the group title lives here and the search field replaces it
+                        // Top bar: group title and buttons
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().height(52.dp)
                         ) {
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                val slot = if (searchVisible) "\u0000search" else if (config.showGroupTitle) groupName else ""
+                                val slot = if (config.showGroupTitle) groupName else ""
                                 AnimatedContent(
                                     targetState = slot,
                                     transitionSpec = {
@@ -701,12 +661,7 @@ fun DrawerScreen(
                                     },
                                     label = "topBarSlot"
                                 ) { t ->
-                                    if (t == "\u0000search") SearchField(
-                                        value = searchQuery,
-                                        onValueChange = { searchQuery = it },
-                                        focusRequester = searchFocus,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) else Text(
+                                    Text(
                                         t,
                                         color = TextPrimary,
                                         fontSize = 22.sp,
@@ -718,8 +673,8 @@ fun DrawerScreen(
                                 }
                             }
                             Spacer(Modifier.width(4.dp))
-                            if (!searchVisible && !selectMode) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
-                            barIcon(Icons.Rounded.Shop, "Play Store", openPlayStore)
+                            if (!selectMode) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
+                            barIcon(Icons.Rounded.Shop, "Play Store") { openPlayStore("") }
                             Box {
                                 var barMenu by remember { mutableStateOf(false) }
                                 barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true }
@@ -753,31 +708,9 @@ fun DrawerScreen(
                         }
                         Spacer(Modifier.height(10.dp))
 
-                        // Always-visible search: the title keeps its own line under the bar
-                        if (!pullMode && config.showGroupTitle) {
-                            val title = if (searchQuery.isNotBlank()) "Search" else groupName
-                            AnimatedContent(
-                                targetState = title,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                                label = "groupTitle"
-                            ) { t ->
-                                if (t.isNotBlank()) {
-                                    Text(
-                                        t,
-                                        color = TextPrimary,
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(start = 6.dp, bottom = 10.dp)
-                                    )
-                                }
-                            }
-                        }
-
                         val anim = config.inAppAnimations
                         AnimatedContent(
-                            targetState = Triple(isLoading, selectedCategoryId, searchQuery.isNotBlank()),
+                            targetState = isLoading to selectedCategoryId,
                             transitionSpec = {
                                 // no clipping: bled content (band joined to the tab rail) keeps its edges while animating
                                 (if (!anim) {
@@ -798,9 +731,9 @@ fun DrawerScreen(
                             },
                             label = "groupChange",
                             modifier = Modifier.weight(1f).fillMaxWidth()
-                        ) { (loading, catId, searching) ->
-                        val list = remember(apps, catId, searching, searchQuery, config) {
-                            itemsFor(catId, if (searching) searchQuery else "")
+                        ) { (loading, catId) ->
+                        val list = remember(apps, catId, config) {
+                            itemsFor(catId)
                         }
                         if (loading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -809,15 +742,15 @@ fun DrawerScreen(
                         } else if (list.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = if (searching) "No matching apps" else if (catId == CategoryIds.ALL) "Every app is in a group" else "No apps in this group",
+                                    text = if (catId == CategoryIds.ALL) "Every app is in a group" else "No apps in this group",
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
                             }
                         } else {
-                            val groupDash = if (searching) emptyList() else config.dash.filter { it.groupId == catId }
+                            val groupDash = config.dash.filter { it.groupId == catId }
                             // Area shows when it has items, or while an app is being dragged (to drop into it)
-                            val showDash = !searching && (groupDash.isNotEmpty() || selectMode)
+                            val showDash = groupDash.isNotEmpty() || selectMode
                             val rowH = (config.iconSize + config.rowSpacing + (if (config.showAppNames) (config.labelSize * 1.4f + 17).toInt() else 12)).dp
                             val dashBlock: @Composable () -> Unit = {
                                 Dashboard(
@@ -879,7 +812,7 @@ fun DrawerScreen(
                                 items = list,
                                 showNames = config.showAppNames,
                                 anim = anim,
-                                reorderEnabled = config.sortMode == SortMode.MANUAL && !searching,
+                                reorderEnabled = config.sortMode == SortMode.MANUAL,
                                 drag = drag,
                                 iconFor = iconFor,
                                 iconFilter = iconFilter,
@@ -976,11 +909,40 @@ fun DrawerScreen(
                     }
                 }
 
+                // The drawer stays composed behind search (faded out), so it returns exactly as it was
+                val drawerAlpha by animateFloatAsState(if (searchOpen) 0f else 1f, tween(if (config.inAppAnimations) 160 else 0), label = "drawerAlpha")
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = drawerAlpha }
+                        .then(if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier)
+                ) {
                 when (config.tabPosition) {
                     TabPosition.LEFT -> Row(Modifier.fillMaxSize()) { rail(); gridPane(Modifier.weight(1f).fillMaxHeight()) }
                     TabPosition.RIGHT -> Row(Modifier.fillMaxSize()) { gridPane(Modifier.weight(1f).fillMaxHeight()); rail() }
                     TabPosition.TOP -> Column(Modifier.fillMaxSize()) { rail(); gridPane(Modifier.weight(1f).fillMaxWidth()) }
                     TabPosition.BOTTOM -> Column(Modifier.fillMaxSize()) { gridPane(Modifier.weight(1f).fillMaxWidth()); rail() }
+                }
+                }
+                AnimatedVisibility(
+                    visible = searchOpen,
+                    enter = if (config.inAppAnimations) fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 12 } else EnterTransition.None,
+                    exit = if (config.inAppAnimations) fadeOut(tween(120)) else ExitTransition.None
+                ) {
+                    SearchScreen(
+                        apps = apps,
+                        config = config,
+                        iconFor = iconFor,
+                        panelBottomGap = padBottom,
+                        onLaunch = { app, r ->
+                            val key = app.key()
+                            onConfigChange(config.copy(recentSearches = (listOf(key) + (config.recentSearches - key)).take(8)))
+                            onLaunchApp(app, r)
+                        },
+                        onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
+                        onPlayStore = openPlayStore,
+                        onClose = { searchOpen = false }
+                    )
                 }
             }
         }
@@ -1018,6 +980,7 @@ fun DrawerScreen(
 
     BackHandler(onBack = animatedDismiss)
     BackHandler(enabled = selectMode, onBack = exitSelect)
+    BackHandler(enabled = searchOpen) { searchOpen = false }
 
     if (showMovePicker) {
         AlertDialog(
@@ -1156,7 +1119,7 @@ fun DrawerScreen(
 
     // Open folder
     openFolderId?.let { fid ->
-        val f = itemsFor(selectedCategoryId, "").filterIsInstance<FolderItem>().firstOrNull { it.folder.id == fid }
+        val f = itemsFor(selectedCategoryId).filterIsInstance<FolderItem>().firstOrNull { it.folder.id == fid }
             ?: config.folders.firstOrNull { it.id == fid }?.let { def ->
                 FolderItem(def, def.apps.mapNotNull { k -> apps.firstOrNull { it.key() == k } })
             }
@@ -1233,56 +1196,6 @@ fun DrawerScreen(
     }
 }
 
-
-@Composable
-private fun SearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(SearchBg)
-            .padding(horizontal = 12.dp)
-    ) {
-        Icon(
-            Icons.Rounded.Search,
-            contentDescription = null,
-            tint = TextSecondary,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
-                Text("Search apps...", color = TextSecondary, fontSize = 14.sp)
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
-                cursorBrush = SolidColor(Accent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            )
-        }
-        if (value.isNotEmpty()) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = "Clear",
-                tint = TextSecondary,
-                modifier = Modifier
-                    .size(18.dp)
-                    .clickable { onValueChange("") }
-            )
-        }
-    }
-}
 
 @Composable
 private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {

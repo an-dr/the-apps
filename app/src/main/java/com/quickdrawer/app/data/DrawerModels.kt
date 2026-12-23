@@ -62,9 +62,12 @@ data class DrawerConfig(
     val borderStyle: BorderStyle = BorderStyle.SUBTLE,
     val tabRows: Int = 0,                 // 0 = auto, 1 or 2
     val swipeGroups: Boolean = true,
-    val searchMode: SearchMode = SearchMode.ALWAYS,
-    /** When the bar is hidden: swipe up past the end of the list to reveal it (the search button always works). */
+    /** Swipe up past the end of the list to open search (the search button always works). */
     val pullToSearch: Boolean = true,
+    /** Search types with the drawer's own keyboard; off = the system keyboard. */
+    val inAppKeyboard: Boolean = true,
+    /** Keys of apps last opened from search, newest first. */
+    val recentSearches: List<String> = emptyList(),
     /** Put the scrolling app list in its own rounded card, like the widget area. */
     val appsCard: Boolean = false,
     val drawerStyle: DrawerStyle = DrawerStyle.CARD,
@@ -210,8 +213,6 @@ enum class IconStyle { ORIGINAL, THEMED }
 @Serializable
 enum class GlyphColour { WHITE, APP, ACCENT, CUSTOM }
 
-@Serializable
-enum class SearchMode { ALWAYS, PULL_DOWN }
 
 @Serializable
 enum class DrawerStyle { CARD, SHEET }

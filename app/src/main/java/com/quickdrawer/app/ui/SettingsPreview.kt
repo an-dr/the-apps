@@ -51,7 +51,6 @@ import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.DrawerStyle
 import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.IconShape
-import com.quickdrawer.app.data.SearchMode
 import com.quickdrawer.app.data.TabPosition
 import kotlinx.coroutines.delay
 
@@ -120,22 +119,6 @@ fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, mod
             ) {
                 val content: @Composable (Modifier) -> Unit = { m ->
                     Column(m.padding(8.dp)) {
-                        if (config.searchMode == SearchMode.ALWAYS) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(26.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(SearchBg)
-                                    .padding(horizontal = 8.dp)
-                            ) {
-                                Icon(Icons.Rounded.Search, null, tint = TextSecondary, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Search apps...", color = TextSecondary, fontSize = 10.sp)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                        }
                         if (config.showGroupTitle) {
                             Text(
                                 config.categories.firstOrNull()?.name.orEmpty(),
