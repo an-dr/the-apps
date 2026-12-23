@@ -6,6 +6,7 @@ import android.os.Build
 import android.service.quicksettings.TileService
 
 class DrawerTileService : TileService() {
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated") // only used below Android 14, which has no replacement
     override fun onClick() {
         super.onClick()
         val intent = Intent(this, MainActivity::class.java).apply {
