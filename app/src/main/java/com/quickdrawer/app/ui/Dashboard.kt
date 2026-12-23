@@ -100,11 +100,14 @@ fun Dashboard(
     onUpdateAll: (List<DashItem>) -> Unit = { l -> l.forEach(onUpdate) },
     onMenu: (AppEntry, Rect?) -> Unit = { _, _ -> },
     onMenuDismiss: () -> Unit = {},
+    menuBorder: androidx.compose.foundation.BorderStroke? = null,
     onRemove: (DashItem) -> Unit
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     var selected by remember { mutableStateOf<String?>(null) }
+    /** Widget whose menu is open, and where it is in the window. */
+    var widgetMenu by remember { mutableStateOf<Pair<String, Rect?>?>(null) }
     val allRows = maxOf(rows, items.maxOfOrNull { it.y + it.h } ?: 0)
     val currentItems by rememberUpdatedState(items)
     // Gesture handlers live longer than one composition. Calling an old callback would save an old config
@@ -177,12 +180,22 @@ fun Dashboard(
                         .border(1.5.dp, Accent, RoundedCornerShape(16.dp))
                 )
             }
-            if (!editable && selected != null) selected = null
+            if (!editable && selected != null) { selected = null; widgetMenu = null }
             if (items.isEmpty()) {
                 Text(
                     "Drag apps here, or tap the widget button below",
                     color = TextSecondary, fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.Center).padding(16.dp)
+                )
+            }
+
+            widgetMenu?.let { (id, at) ->
+                val item = items.firstOrNull { it.id == id }
+                if (item != null) WidgetMenu(
+                    item.widgetId, at, menuBorder,
+                    onResize = {}, // the handles are already showing; closing the menu uncovers them
+                    onRemove = { selected = null; onRemove(item) },
+                    onDismiss = { widgetMenu = null }
                 )
             }
 
@@ -193,6 +206,7 @@ fun Dashboard(
                     // snapped size shown while resizing; committed on release
                     var sizePreview by remember(item.w, item.h) { mutableStateOf(item.w to item.h) }
                     var iconBounds by remember { mutableStateOf<Rect?>(null) }
+                    var itemBounds by remember { mutableStateOf<Rect?>(null) }
                     val isSel = selected == item.id
                     val lift by animateFloatAsState(if (isSel) 1.04f else 1f, label = "lift")
                     val shownW = sizePreview.first.toFloat()
@@ -208,6 +222,7 @@ fun Dashboard(
                                 scaleX = lift; scaleY = lift
                             }
                             .size(cellW * shownW, cellH * shownH)
+                            .onGloballyPositioned { itemBounds = it.boundsInWindow() }
                             .padding(4.dp)
                             .pointerInput(item, editable, cellWpx, cellHpx, allRows) {
                                 // Runs before the widget: tap on apps launches, long-press selects + drags to move
@@ -219,22 +234,27 @@ fun Dashboard(
                                     val long = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                                         while (true) {
                                             val ev0 = awaitPointerEvent(PointerEventPass.Initial)
+                                            val ch = ev0.changes.firstOrNull { it.id == down.id }
+                                            val cancelled = ch == null || ch.isConsumed // taken by the system or by another gesture
                                             if (editable) ev0.changes.forEach { it.consume() }
-                                            val ch = ev0.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!ch.pressed) { moved = moved || (ch.isConsumed && !editable); break } // consumed = cancelled by the system
+                                            if (ch == null) { moved = true; break }
+                                            if (!ch.pressed) { moved = moved || cancelled; break }
                                             if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) { moved = true; break }
                                         }
                                         false
                                     } ?: true
                                     if (!long) {
                                         if (!moved && item.isApp && !editable) appsNow[item.appKey]?.let { onLaunchNow(it, iconBounds) }
+                                        // edit mode: a tap on a widget is enough to get its menu
+                                        if (!moved && !item.isApp && editable) { selected = item.id; widgetMenu = item.id to itemBounds }
                                         return@awaitEachGesture
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     selected = item.id
                                     // apps get the normal app menu; it closes once the finger starts moving
                                     var menuOpen = false
-                                    if (item.isApp) appsNow[item.appKey]?.let { onMenuNow(it, iconBounds); menuOpen = true }
+                                    if (item.isApp) { appsNow[item.appKey]?.let { onMenuNow(it, iconBounds); menuOpen = true } }
+                                    else if (editable) { widgetMenu = item.id to itemBounds; menuOpen = true }
                                     if (!editable) {
                                         // outside edit mode: menu only, nothing moves
                                         selected = null
@@ -259,7 +279,7 @@ fun Dashboard(
                                         total += d
                                         if (!dragging && total.getDistance() > menuSlop) {
                                             dragging = true
-                                            if (menuOpen) { onMenuDismissNow(); menuOpen = false }
+                                            if (menuOpen) { if (item.isApp) onMenuDismissNow() else widgetMenu = null; menuOpen = false }
                                         }
                                         if (!dragging) continue
                                         move += d

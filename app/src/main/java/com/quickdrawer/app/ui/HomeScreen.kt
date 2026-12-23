@@ -177,6 +177,7 @@ fun HomeScreen(
     var pressed by remember { mutableStateOf<String?>(null) }
     var resizing by remember { mutableStateOf<String?>(null) }
     var appMenu by remember { mutableStateOf<HomeItem?>(null) }
+    var widgetMenu by remember { mutableStateOf<HomeItem?>(null) }
     var folderMenu by remember { mutableStateOf<HomeItem?>(null) }
     var screenMenu by remember { mutableStateOf<Offset?>(null) }
     var openFolder by remember { mutableStateOf<String?>(null) }
@@ -337,7 +338,7 @@ fun HomeScreen(
 
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
-        openFolder = null; resizing = null; appMenu = null; folderMenu = null; screenMenu = null; picking = false; settings = false
+        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false; settings = false
         pager.animateScrollToPage(0)
     }
     // a folder that dissolved (one app left) must not count as open any more
@@ -457,12 +458,13 @@ fun HomeScreen(
                         return@awaitEachGesture
                     }
                     if (hit.isApp) appMenu = hit
+                    if (hit.isWidget) widgetMenu = hit
                     val locked = layoutNow.locked
                     val finished = follow { p, _, _ ->
                         val d = drag
                         if (d != null) drag = d.copy(at = p)
                         else if (!locked && (p - start).getDistance() > 12.dp.toPx()) {
-                            appMenu = null
+                            appMenu = null; widgetMenu = null
                             val r = geoNow.rect(hit)
                             // widgets are carried as a picture; some can't be drawn that way and travel as a plain block
                             val picture = widgetViews[hit.widgetId]?.let { v -> runCatching { v.drawToBitmap().asImageBitmap() }.getOrNull() }
@@ -644,6 +646,15 @@ fun HomeScreen(
                 border = drawerBorderFor(config), onMoveTo = null, onEdit = {}, onHide = {}, onSelect = {}, onSplit = null,
                 onRemoveFromHome = if (layout.locked) null else { { remove(item) } },
                 onDismiss = { appMenu = null }
+            )
+        }
+        widgetMenu?.let { item ->
+            WidgetMenu(
+                item.widgetId, geo.rect(item), drawerBorderFor(config),
+                // letting go after the long press already showed the frame; closing the menu uncovers it
+                onResize = if (layout.locked) null else { { resizing = item.id } },
+                onRemove = if (layout.locked) null else { { resizing = null; remove(item) } },
+                onDismiss = { widgetMenu = null }
             )
         }
         folderMenu?.let { item ->

@@ -801,6 +801,7 @@ fun DrawerScreen(
                                     },
                                     onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
                                     onMenuDismiss = { appForMenu = null },
+                                    menuBorder = drawerBorder,
                                     onRemove = { r ->
                                         if (!r.isApp) com.quickdrawer.app.Widgets.delete(context, r.widgetId)
                                         onConfigChange(config.copy(dash = config.dash.filterNot { it.id == r.id }))

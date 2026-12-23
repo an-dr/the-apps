@@ -1,9 +1,16 @@
 package com.quickdrawer.app
 
+import android.app.Activity
+import android.app.ActivityOptions
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 
 /** One AppWidgetHost for the whole app; widget views are recreated each time the drawer opens. */
 object Widgets {
@@ -46,6 +53,24 @@ object Widgets {
         }.getOrDefault(info.provider.packageName)
         return if (isWork(info)) "$name (work)" else name
     }
+
+    fun appIcon(ctx: Context, info: AppWidgetProviderInfo): ImageBitmap? = runCatching {
+        val app = ctx.getSystemService(android.content.pm.LauncherApps::class.java).getApplicationInfo(info.provider.packageName, 0, info.profile)
+        ctx.packageManager.run { getUserBadgedIcon(app.loadIcon(this), info.profile) }.toBitmap(96, 96).asImageBitmap()
+    }.getOrNull()
+
+    /** Opens the widget's own settings screen. False if there is none or it refused. */
+    fun configure(ctx: Context, id: Int, requestCode: Int = REQ_RECONFIGURE): Boolean {
+        val activity = generateSequence(ctx) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull() ?: return false
+        // from Android 14 the system only opens it if we say that we want it on screen
+        @Suppress("DEPRECATION")
+        val options = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
+        return runCatching { host(ctx).startAppWidgetConfigureActivityForResult(activity, id, 0, requestCode, options) }.isSuccess
+    }
+
+    /** Changing an existing widget: nothing to do afterwards, whatever the result. */
+    private const val REQ_RECONFIGURE = 7103
 
     fun delete(ctx: Context, id: Int) = runCatching { host(ctx).deleteAppWidgetId(id) }
 }

@@ -76,11 +76,7 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
     LaunchedEffect(Unit) {
         groups = withContext(Dispatchers.IO) {
             Widgets.providers(ctx).groupBy { it.provider.packageName to it.profile }.map { (from, list) ->
-                val (pkg, profile) = from
-                val icon = runCatching { ctx.packageManager.run {
-                    val info = ctx.getSystemService(android.content.pm.LauncherApps::class.java).getApplicationInfo(pkg, 0, profile)
-                    getUserBadgedIcon(info.loadIcon(this), profile)
-                }.toBitmap(96, 96).asImageBitmap() }.getOrNull()
+                val icon = Widgets.appIcon(ctx, list.first())
                 Triple(Widgets.appLabel(ctx, list.first()), icon, list)
             }.sortedBy { it.first.lowercase() }
         }

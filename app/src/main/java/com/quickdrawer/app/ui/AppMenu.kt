@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material.icons.rounded.Widgets
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.CategoryDef
 import kotlin.math.roundToInt
@@ -98,9 +101,6 @@ fun AppMenu(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    val topInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
-    val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
     var showGroups by remember { mutableStateOf(false) }
     var showWidgets by remember { mutableStateOf(false) }
     val appWidgets = remember(app.owner) {
@@ -109,11 +109,71 @@ fun AppMenu(
                 .getInstalledProvidersForPackage(app.packageName, app.work)
         }.getOrNull().orEmpty()
     }
+    val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
+
+    MenuPopup(app.label, icon, anchor, border, onDismiss) {
+        // Android has no way to open a work app next to another one
+        if (onSplit != null && app.work == null) MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
+        if (onAddToHome != null) MenuItem(Icons.Rounded.Home, "Add to home screen") { run(onAddToHome) }
+        if (onRemoveFromHome != null) MenuItem(Icons.Rounded.Close, "Remove from home screen") { run(onRemoveFromHome) }
+        if (editMode && appWidgets.isNotEmpty()) {
+            MenuItem(
+                Icons.Rounded.Widgets, "Widgets (${appWidgets.size})",
+                trailing = if (showWidgets) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
+            ) { showWidgets = !showWidgets; if (showWidgets) showGroups = false }
+            if (showWidgets) {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    appWidgets.forEach { w -> AppWidgetEntry(w) { run { onAddWidget(w) } } }
+                }
+            }
+        }
+        if (app.work != null && remember { com.quickdrawer.app.WorkProfile.canPause(context) }) {
+            val paused = remember { com.quickdrawer.app.WorkProfile.isPaused(context, app.work) }
+            MenuItem(Icons.Rounded.Work, if (paused) "Turn on work apps" else "Pause work apps") {
+                run { com.quickdrawer.app.WorkProfile.setPaused(context, app.work, !paused) }
+            }
+        }
+        MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
+        MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
+        if (editMode) {
+            MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
+            MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
+        }
+        if (onMoveTo != null) MenuItem(
+            Icons.Rounded.DriveFileMove, "Move to group",
+            trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
+        ) { showGroups = !showGroups; if (showGroups) showWidgets = false }
+        if (showGroups && onMoveTo != null) {
+            Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                categories.forEach { cat ->
+                    val sel = cat.id == currentGroupId
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { run { onMoveTo(cat.id) } }
+                            .background(if (sel) Accent.copy(alpha = 0.15f) else Color.Transparent)
+                            .padding(start = 48.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
+                    ) {
+                        Icon(iconForKey(cat.iconKey), null, tint = if (sel) Accent else TextSecondary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(cat.name.ifBlank { "(unnamed)" }, color = if (sel) TextPrimary else TextSecondary, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The frame of a menu: a popup next to [anchor], above it if there is room, with a title. */
+@Composable
+private fun MenuPopup(title: String, icon: ImageBitmap?, anchor: Rect?, border: BorderStroke?, onDismiss: () -> Unit, items: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val topInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
     var above by remember { mutableStateOf(true) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 700f)) }
-
-    val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
 
     val margin = with(density) { 12.dp.roundToPx() }
     val gap = with(density) { 8.dp.roundToPx() }
@@ -151,62 +211,41 @@ fun AppMenu(
                 .padding(vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
-                Spacer(Modifier.width(12.dp))
-                Text(app.label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                if (icon != null) Spacer(Modifier.width(12.dp))
+                Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
-            // Android has no way to open a work app next to another one
-            if (onSplit != null && app.work == null) MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
-            if (onAddToHome != null) MenuItem(Icons.Rounded.Home, "Add to home screen") { run(onAddToHome) }
-            if (onRemoveFromHome != null) MenuItem(Icons.Rounded.Close, "Remove from home screen") { run(onRemoveFromHome) }
-            if (editMode && appWidgets.isNotEmpty()) {
-                MenuItem(
-                    Icons.Rounded.Widgets, "Widgets (${appWidgets.size})",
-                    trailing = if (showWidgets) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
-                ) { showWidgets = !showWidgets; if (showWidgets) showGroups = false }
-                if (showWidgets) {
-                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                        appWidgets.forEach { w -> AppWidgetEntry(w) { run { onAddWidget(w) } } }
-                    }
-                }
-            }
-            if (app.work != null && remember { com.quickdrawer.app.WorkProfile.canPause(context) }) {
-                val paused = remember { com.quickdrawer.app.WorkProfile.isPaused(context, app.work) }
-                MenuItem(Icons.Rounded.Work, if (paused) "Turn on work apps" else "Pause work apps") {
-                    run { com.quickdrawer.app.WorkProfile.setPaused(context, app.work, !paused) }
-                }
-            }
-            MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
-            MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
-            if (editMode) {
-                MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
-                MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
-            }
-            if (onMoveTo != null) MenuItem(
-                Icons.Rounded.DriveFileMove, "Move to group",
-                trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
-            ) { showGroups = !showGroups; if (showGroups) showWidgets = false }
-            if (showGroups && onMoveTo != null) {
-                Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                    categories.forEach { cat ->
-                        val sel = cat.id == currentGroupId
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { run { onMoveTo(cat.id) } }
-                                .background(if (sel) Accent.copy(alpha = 0.15f) else Color.Transparent)
-                                .padding(start = 48.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
-                        ) {
-                            Icon(iconForKey(cat.iconKey), null, tint = if (sel) Accent else TextSecondary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(cat.name.ifBlank { "(unnamed)" }, color = if (sel) TextPrimary else TextSecondary, fontSize = 14.sp)
-                        }
-                    }
+            items()
+        }
+    }
+}
+
+/** Menu of a widget: its own settings, size, app and removal. [onResize] and [onRemove] are null where the layout is locked. */
+@Composable
+fun WidgetMenu(widgetId: Int, anchor: Rect?, border: BorderStroke?, onResize: (() -> Unit)?, onRemove: (() -> Unit)?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val info = remember(widgetId) { Widgets.info(context, widgetId) }
+    val title = remember(info) { info?.let { "${Widgets.appLabel(context, it)}: ${it.loadLabel(context.packageManager)}" } ?: "Widget unavailable" }
+    val icon = remember(info) { info?.let { Widgets.appIcon(context, it) } }
+    MenuPopup(title, icon, anchor, border, onDismiss) {
+        val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
+        if (info?.configure != null) MenuItem(Icons.Rounded.Tune, "Widget settings") {
+            run { if (!Widgets.configure(context, widgetId)) Toast.makeText(context, "This widget's settings can't be opened", Toast.LENGTH_LONG).show() }
+        } else if (info != null) Text(
+            "This widget has no settings of its own", color = TextSecondary, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+        if (onResize != null) MenuItem(Icons.Rounded.OpenInFull, "Resize") { run(onResize) }
+        if (info != null) MenuItem(Icons.Rounded.Info, "App info") {
+            run {
+                runCatching {
+                    context.getSystemService(android.content.pm.LauncherApps::class.java)
+                        .startAppDetailsActivity(info.provider, info.profile, null, null)
                 }
             }
         }
+        if (onRemove != null) MenuItem(Icons.Rounded.Delete, "Remove widget") { run(onRemove) }
     }
 }
 

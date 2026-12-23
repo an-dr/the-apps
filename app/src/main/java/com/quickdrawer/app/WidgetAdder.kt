@@ -28,8 +28,7 @@ class WidgetAdder(private val activity: Activity) {
     private fun configureOrFinish() {
         val p = pending ?: return
         if (p.info.configure == null) return finish()
-        runCatching { Widgets.host(activity).startAppWidgetConfigureActivityForResult(activity, p.id, 0, REQ_CONFIG, null) }
-            .onFailure { finish() }
+        if (!Widgets.configure(activity, p.id, REQ_CONFIG)) finish()
     }
 
     private fun finish() {
