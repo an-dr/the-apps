@@ -1,0 +1,165 @@
+package com.quickdrawer.app
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.quickdrawer.app.data.BackgroundMode
+import com.quickdrawer.app.data.CategoryStore
+import com.quickdrawer.app.data.DrawerConfig
+import com.quickdrawer.app.data.HomeItem
+import com.quickdrawer.app.data.HomeLayout
+import com.quickdrawer.app.data.HomeStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+
+/** The real drawer and home screen windows, with apps installed on the simulated phone. */
+@RunWith(AndroidJUnit4::class)
+class ActivitiesTest {
+    private val ui = createEmptyComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
+        override fun before() { Phone.reset(); Phone.installSome(); Phone.pass(2000) }
+    }).around(ui)
+    private val running = mutableListOf<ActivityController<*>>()
+    @After fun stop() = running.reversed().forEach { runCatching { it.pause().stop().destroy() } }
+
+    private fun go(ms: Long = 1000) { var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); t += 50 } }
+    private fun has(desc: String) = ui.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
+    private fun icon(desc: String) = ui.onAllNodesWithContentDescription(desc).onFirst()
+    private fun until(what: String, ok: () -> Boolean) { repeat(300) { if (ok()) return; go(50); Thread.sleep(10) }; throw AssertionError("Never happened: $what") }
+
+    private fun drawer(c: DrawerConfig = DrawerConfig(keepAlive = false, marginV = 0)): ActivityController<MainActivity> {
+        CategoryStore(Phone.ctx).save(c)
+        return Robolectric.buildActivity(MainActivity::class.java).setup().also { running += it; until("apps shown") { has("Maps") }; go() }
+    }
+    private fun home(layout: HomeLayout? = null, c: DrawerConfig = DrawerConfig(keepAlive = false, marginV = 0)): ActivityController<HomeActivity> {
+        CategoryStore(Phone.ctx).save(c); HomeRole.setEnabled(Phone.ctx, true)
+        layout?.let { HomeStore.set(Phone.ctx, it) }
+        ui.mainClock.autoAdvance = false
+        return Robolectric.buildActivity(HomeActivity::class.java).setup().also { running += it; go(1500) }
+    }
+
+    @Test fun drawerLaunchesAnAppAndCloses() {
+        val a = drawer().get()
+        icon("Maps").performClick(); go(300)
+        assertEquals("com.maps.Main", shadowOf(a).nextStartedActivity.component?.className); assertTrue(a.isFinishing)
+    }
+
+    @Test fun drawerActsAsAToggle() {
+        val c = drawer(); val a = c.get()
+        assertTrue(MainActivity.visible)
+        val t = Robolectric.buildActivity(ToggleActivity::class.java, Intent(ToggleActivity.ACTION_CLOSE)).create().get()
+        assertTrue(t.isFinishing); go(1200); assertTrue(a.isFinishing)
+    }
+
+    @Test fun openingItAgainClosesItButNotRightAfterComingBack() {
+        val c = drawer(); c.pause().stop(); assertFalse(MainActivity.visible)
+        c.start().resume(); c.newIntent(Intent()); go(1200); assertFalse(c.get().isFinishing)
+        c.newIntent(Intent()); go(1200); assertTrue(c.get().isFinishing)
+    }
+
+    @Test fun drawerPulledDownCloses() {
+        val a = drawer(DrawerConfig(keepAlive = false, marginV = 0, background = BackgroundMode.BLUR)).get()
+        icon("Maps").performTouchInput { down(center); for (i in 1..20) moveTo(center + Offset(0f, 45f * i), 16); up() }; go(1200)
+        assertTrue(a.isFinishing)
+    }
+
+    @Test @Config(sdk = [30]) fun drawerWithoutBackground() { drawer(DrawerConfig(keepAlive = false, background = BackgroundMode.NONE)) }
+
+    @Test fun splitScreenFromTheDrawer() {
+        drawer(); icon("Maps").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
+        ui.onAllNodesWithText("Open in split screen").onLast().performClick(); go()
+        assertNotNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun widgetsAddedInTheDrawerAreSaved() {
+        shadowOf(Widgets.manager(Phone.ctx)).setAllowedToBindAppWidgets(true)
+        Phone.offerWidget(Phone.widget("com.maps", "Traffic", 250, 40)); val c = drawer()
+        icon("Social").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
+        ui.onAllNodesWithText("Add widget").onLast().performClick()
+        until("listed") { ui.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodesWithText("Maps").onLast().performClick(); go(); ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
+        assertEquals("social", CategoryStore(Phone.ctx).load().dash.single().groupId)
+    }
+
+    // ---- home screen
+
+    @Test fun homeFillsTheDockOnceWithThePhonesOwnApps() {
+        val phone = ActivityInfo().apply { packageName = "com.chat"; name = "com.chat.Dial"; applicationInfo = ApplicationInfo().apply { packageName = "com.chat" }; exported = true }
+        Phone.handles(Intent(Intent.ACTION_DIAL), phone)
+        home(); until("dock filled") { HomeStore.layout.seeded }
+        assertEquals(listOf("com.chat/com.chat.Main"), HomeStore.layout.items.map { it.appKey }); go(); assertTrue(has("Chat"))
+    }
+
+    @Test fun drawerSlidesUpOverTheHomeScreenAndLaunches() {
+        val c = home(HomeLayout(seeded = true)); val a = c.get()
+        assertTrue(HomeActivity.current === a && HomeActivity.visible)
+        a.showDrawer(); go(1500); assertTrue(a.drawerOpen); until("apps shown") { has("Maps") }
+        icon("Maps").performClick(); go(200); assertEquals("com.maps.Main", shadowOf(a).nextStartedActivity.component?.className)
+        c.pause().stop(); assertFalse(a.drawerOpen); assertFalse(HomeActivity.visible)
+        c.start().resume(); go(1500)
+        a.showDrawer(); go(1500); icon("Clock").performClick(); go(2500); assertFalse(a.drawerOpen) // the app never opened
+    }
+
+    @Test fun toggleAndAppIconUseTheHomeScreensDrawer() {
+        val a = home(HomeLayout(seeded = true)).get()
+        fun toggle(action: String) { Robolectric.buildActivity(ToggleActivity::class.java, Intent(action)).create(); go(1200) }
+        toggle(ToggleActivity.ACTION_TOGGLE); assertTrue(a.drawerOpen); toggle(ToggleActivity.ACTION_TOGGLE); assertFalse(a.drawerOpen)
+        toggle(ToggleActivity.ACTION_OPEN); assertTrue(a.drawerOpen); toggle(ToggleActivity.ACTION_CLOSE); assertFalse(a.drawerOpen)
+        assertTrue(Robolectric.buildActivity(MainActivity::class.java).create().get().isFinishing); go(1200); assertTrue(a.drawerOpen)
+    }
+
+    @Test fun homeButton() {
+        val c = home(HomeLayout(seeded = true)); val a = c.get(); val press = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        c.newIntent(Intent()); c.newIntent(press); go()
+        a.showDrawer(); go(1500); c.newIntent(press); go(1500); assertFalse(a.drawerOpen)
+        a.showDrawer(); go(1500); c.pause().stop().start().resume(); c.newIntent(press); assertFalse(a.drawerOpen)
+    }
+
+    @Test fun appsAreDraggedOutOfTheDrawer() {
+        val a = home(HomeLayout(seeded = true)).get(); a.showDrawer(); go(1500); until("apps shown") { has("Maps") }
+        icon("Maps").performTouchInput { down(center); advanceEventTime(700); move() }; go(100)
+        icon("Maps").performTouchInput { for (i in 1..12) moveTo(center + Offset(8f * i, 40f * i), 16) }; go(600)
+        icon("Maps").performTouchInput { up() }; go(1500)
+        assertEquals(listOf("com.maps/com.maps.Main"), HomeStore.layout.items.map { it.appKey }); assertFalse(a.drawerOpen)
+    }
+
+    @Test fun launchesFromTheHomeScreenWithBlur() {
+        val a = home(HomeLayout(seeded = true, items = listOf(HomeItem("m", appKey = "com.maps/com.maps.Main"))), DrawerConfig(keepAlive = false, background = BackgroundMode.BLUR, customLabels = mapOf("com.maps/com.maps.Main" to "Atlas"))).get()
+        until("icon shown") { has("Atlas") }
+        val at = icon("Atlas").fetchSemanticsNode().boundsInRoot.center
+        ui.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; go(300)
+        assertEquals("com.maps.Main", shadowOf(a).nextStartedActivity.component?.className)
+        a.showDrawer(); go(1500); a.hideDrawer(); go(1500)
+    }
+
+    @Test fun homeScreenTurnsItselfOffAfterRepeatedCrashes() {
+        repeat(3) { HomeRole.guardStart(Phone.ctx) }
+        val a = Robolectric.buildActivity(HomeActivity::class.java).create().get()
+        assertTrue(a.isFinishing); assertFalse(HomeRole.isEnabled(Phone.ctx))
+    }
+
+    @Test @Config(sdk = [28]) fun homeScreenOnOlderAndroid() { home(HomeLayout(seeded = true)); assertTrue(HomeActivity.visible) }
+}

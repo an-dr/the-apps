@@ -3,6 +3,7 @@ package com.quickdrawer.app.ui
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import com.quickdrawer.app.Phone
 import org.junit.Assert.assertEquals
