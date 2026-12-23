@@ -1,40 +1,135 @@
 package com.quickdrawer.app
 
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageInfo
+import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Looper
+import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.test.core.app.ApplicationProvider
+import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.AppRepository
+import com.quickdrawer.app.data.CategoryStore
+import com.quickdrawer.app.data.HomeLayout
+import com.quickdrawer.app.data.HomeStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.mockito.Mockito
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
+import java.io.File
 
-/** Sets up what is installed on the simulated phone. */
+/** The simulated phone: what is installed on it, and a clean start for every test. */
 object Phone {
     val ctx: Context get() = ApplicationProvider.getApplicationContext()
+    val workUser: UserHandle = UserHandle.getUserHandleForUid(10 * 100_000)
 
-    fun install(pkg: String, label: String, category: Int = ApplicationInfo.CATEGORY_UNDEFINED) {
-        val app = ApplicationInfo().apply {
-            packageName = pkg; name = label; nonLocalizedLabel = label; this.category = category
-            flags = ApplicationInfo.FLAG_INSTALLED; enabled = true
-        }
+    /** The app keeps its state in singletons for the life of the process; each test must start with a new one. */
+    fun reset() {
+        ReflectionHelpers.setStaticField(CategoryStore::class.java, "current", null)
+        HomeStore.set(ctx, HomeLayout())
+        ReflectionHelpers.setStaticField(HomeStore::class.java, "loaded", false)
+        ctx.filesDir.listFiles()?.forEach { it.delete() }
+        ReflectionHelpers.setStaticField(AppRepository::class.java, "cachedApps", null)
+        ReflectionHelpers.getStaticField<MutableStateFlow<List<AppEntry>?>>(AppRepository::class.java, "_apps").value = null
+        ReflectionHelpers.setStaticField(AppWatcher::class.java, "started", false)
+        ReflectionHelpers.setStaticField(Widgets::class.java, "hostRef", null)
+        ReflectionHelpers.getStaticField<MutableSet<Any>>(Widgets::class.java, "listeners").clear()
+        ReflectionHelpers.setStaticField(HomeActivity::class.java, "shown", null)
+        HomeDrag.state = null
+        SplitService.instance = null
+        MainActivity.instance = null
+        MainActivity.visible = false
+    }
+
+    private fun info(pkg: String, label: String, category: Int = ApplicationInfo.CATEGORY_UNDEFINED) = ApplicationInfo().apply {
+        packageName = pkg; name = label; nonLocalizedLabel = label; this.category = category
+        flags = ApplicationInfo.FLAG_INSTALLED; enabled = true
+    }
+
+    fun install(pkg: String, label: String, category: Int = ApplicationInfo.CATEGORY_UNDEFINED, activity: String = "$pkg.Main") {
+        val app = info(pkg, label, category)
         val main = ActivityInfo().apply {
-            packageName = pkg; name = "$pkg.Main"; nonLocalizedLabel = label; applicationInfo = app; exported = true; enabled = true
+            packageName = pkg; name = activity; nonLocalizedLabel = label; applicationInfo = app; exported = true; enabled = true
         }
         val pm = shadowOf(ctx.packageManager)
         pm.installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = app; activities = arrayOf(main) })
-        pm.addIntentFilterForActivity(ComponentName(pkg, "$pkg.Main"), IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        handles(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), main)
+        shadowOf(ctx.getSystemService(LauncherApps::class.java)).addApplicationInfo(Process.myUserHandle(), pkg, app)
     }
+
+    fun handles(intent: Intent, activity: ActivityInfo) =
+        @Suppress("DEPRECATION") shadowOf(ctx.packageManager).addResolveInfoForIntent(intent, ResolveInfo().apply { activityInfo = activity; nonLocalizedLabel = activity.nonLocalizedLabel })
 
     /** A handful of apps across several groups. */
     fun installSome() {
         install("com.maps", "Maps", ApplicationInfo.CATEGORY_MAPS)
         install("com.chat", "Chat", ApplicationInfo.CATEGORY_SOCIAL)
-        install("com.mail", "Mail", ApplicationInfo.CATEGORY_PRODUCTIVITY)
         install("com.music", "Music", ApplicationInfo.CATEGORY_AUDIO)
         install("com.chess", "Chess", ApplicationInfo.CATEGORY_GAME)
         install("com.notes", "Notes")
         install("com.clock", "Clock")
     }
+
+    fun addWorkProfile() {
+        shadowOf(ctx.getSystemService(UserManager::class.java)).addProfile(0, 10, "Work", 0x20)
+    }
+
+    fun installWork(pkg: String, label: String) {
+        val a = Mockito.mock(LauncherActivityInfo::class.java)
+        Mockito.`when`(a.componentName).thenReturn(ComponentName(pkg, "$pkg.Main"))
+        Mockito.`when`(a.applicationInfo).thenReturn(info(pkg, label))
+        Mockito.`when`(a.label).thenReturn(label)
+        Mockito.`when`(a.user).thenReturn(workUser)
+        Mockito.`when`(a.getIcon(Mockito.anyInt())).thenReturn(ColorDrawable(Color.RED))
+        shadowOf(ctx.getSystemService(LauncherApps::class.java)).run {
+            addActivity(workUser, a)
+            addApplicationInfo(workUser, pkg, info(pkg, label))
+        }
+    }
+
+    fun widget(pkg: String, name: String, w: Int = 110, h: Int = 40, setup: Boolean = false, cells: Pair<Int, Int>? = null) = AppWidgetProviderInfo().apply {
+        provider = ComponentName(pkg, "$pkg.$name")
+        label = name
+        minWidth = w; minHeight = h
+        widgetCategory = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+        if (setup) configure = ComponentName(pkg, "$pkg.Setup")
+        cells?.let { targetCellWidth = it.first; targetCellHeight = it.second }
+        ReflectionHelpers.setField(this, "providerInfo", ActivityInfo().also {
+            it.packageName = pkg; it.name = "$pkg.$name"; it.nonLocalizedLabel = name; it.applicationInfo = info(pkg, pkg).also { a -> a.uid = Process.myUid() }
+        })
+    }
+
+    fun offerWidget(info: AppWidgetProviderInfo) =
+        shadowOf(Widgets.manager(ctx)).addInstalledProvidersForProfile(Process.myUserHandle(), info)
+
+    fun placeWidget(id: Int, info: AppWidgetProviderInfo) = shadowOf(Widgets.manager(ctx)).addBoundWidget(id, info)
+
+    fun entry(label: String, group: String = "other", pkg: String = "com.${label.lowercase()}", work: Boolean = false, paused: Boolean = false): AppEntry {
+        val icon = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }.asImageBitmap()
+        return AppEntry(pkg, "$pkg.Main", label, group, icon, icon, icon, Color.BLUE, if (work) workUser else null, paused)
+    }
+
+    /** Lets real time pass: delayed messages run and the system clock moves on. */
+    fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+    /** Waits for work on another thread. */
+    fun until(what: String, ok: () -> Boolean) {
+        repeat(400) { if (ok()) return; shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        throw AssertionError("Never happened: $what")
+    }
+
+    fun nextActivity(): Intent? = shadowOf(ctx as android.app.Application).nextStartedActivity
+    fun file(name: String) = File(ctx.filesDir, name)
 }

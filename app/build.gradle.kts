@@ -86,6 +86,7 @@ dependencies {
     testImplementation(platform("androidx.compose:compose-bom:2025.05.00"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("org.mockito:mockito-core:5.17.0")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.test.ext:junit-ktx:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
