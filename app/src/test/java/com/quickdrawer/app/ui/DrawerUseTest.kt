@@ -1,0 +1,225 @@
+package com.quickdrawer.app.ui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
+import com.quickdrawer.app.HomeRole
+import com.quickdrawer.app.Phone
+import com.quickdrawer.app.data.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** The drawer in normal mode. */
+class DrawerUseTest : DrawerTest() {
+    private fun back() { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle() }
+
+    @Test fun showsTheFirstGroupAndLaunches() {
+        open()
+        assertShows("Maps"); assertGone("Chat")
+        tapIcon("Maps")
+        assertEquals(listOf("Maps"), launched)
+    }
+
+    @Test fun showsProgressWhileLoading() { loading = true; open(); assertGone("Maps"); loading = false; settle(); assertShows("Maps") }
+
+    @Test fun tabsSwitchGroups() {
+        open()
+        tapIcon("Social"); assertShows("Chat"); assertGone("Maps")
+        tapIcon("Media"); assertShows("Music")
+        tapIcon("Ungrouped"); assertShows("Maps")
+    }
+
+    @Test fun slidingAlongTheTabsSwitchesThem() {
+        open()
+        swipe(icon("Ungrouped"), centre(icon("Games")) - centre(icon("Ungrouped")))
+        assertShows("Chess")
+    }
+
+    @Test fun swipingTheListSwitchesGroups() {
+        open()
+        swipe(icon("Maps"), Offset(-300f, 0f)); assertShows("Chat")
+        swipe(icon("Chat"), Offset(300f, 0f)); assertShows("Maps")
+        swipe(icon("Maps"), Offset(300f, 0f)); assertShows("Maps") // nothing before the first
+        config = config.copy(swipeGroups = false); settle()
+        swipe(icon("Maps"), Offset(-300f, 0f)); assertShows("Maps")
+    }
+
+    @Test fun everyTabPositionWorks() {
+        open()
+        for (p in TabPosition.entries) for (rows in 0..2) {
+            config = config.copy(tabPosition = p, tabRows = rows, inAppAnimations = rows != 1, showGroupNames = rows != 2); settle()
+            tapIcon("Social"); assertShows("Chat")
+            tapIcon("Ungrouped"); assertShows("Maps")
+        }
+    }
+
+    @Test fun emptyGroupsSaySo() {
+        apps = listOf(Phone.entry("Chat", "social")); open()
+        assertShows("Every app is in a group")
+        tapIcon("Media"); assertShows("No apps in this group")
+    }
+
+    @Test fun removedGroupFallsBackToTheFirst() {
+        open(); tapIcon("Social")
+        config = config.copy(categories = config.categories.filterNot { it.id == "social" }); settle()
+        assertShows("Maps"); assertShows("Chat")
+    }
+
+    @Test fun groupingFollowsTheSettings() {
+        apps = apps + Phone.entry("Desk", "social", work = true) + Phone.entry("Tickets", work = true, paused = true)
+        config = config.copy(autoGroup = false, appOverrides = mapOf("com.maps" to "media", "com.notes" to "gone")); open()
+        assertShows("Chat"); assertGone("Maps"); assertShows("Notes")
+        config = config.copy(workGroup = "games"); settle()
+        tapIcon("Games"); assertShows("Desk"); assertShows("Tickets")
+        config = config.copy(workGroup = "all"); settle()
+        tapIcon("Ungrouped"); assertShows("Desk")
+    }
+
+    @Test fun manualOrder() {
+        config = config.copy(sortMode = SortMode.MANUAL, appOrder = mapOf("all" to listOf(key("Radio"), key("Bank")))); open()
+        assertTrue(centre(icon("Radio")).let { it.y < centre(icon("Notes")).y || it.x < centre(icon("Notes")).x })
+    }
+
+    @Test fun longPressOpensTheAppMenu() {
+        open()
+        press(icon("Maps"))
+        assertShows("App info"); assertShows("Uninstall"); assertGone("Hide"); assertGone("Edit name")
+        tap("App info")
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Phone.nextActivity()?.action)
+        press(icon("Maps")); tap("Uninstall")
+        assertEquals(android.content.Intent.ACTION_DELETE, Phone.nextActivity()?.action)
+        press(icon("Maps")); tap("Open in split screen")
+        assertEquals(listOf("Maps"), split)
+        assertTrue(launched.isEmpty())
+    }
+
+    @Test fun menuMovesAppsBetweenGroups() {
+        open()
+        press(icon("Maps")); tap("Move to group"); tap("Media")
+        assertGone("Maps"); assertEquals("media", config.appOverrides["com.maps"])
+    }
+
+    @Test fun menuAddsToTheHomeScreenWhenThatIsOn() {
+        HomeRole.setEnabled(Phone.ctx, true); open()
+        press(icon("Maps")); tap("Add to home screen")
+        assertEquals(key("Maps"), HomeStore.layout.items.single().appKey)
+    }
+
+    @Test fun workAppMenu() {
+        apps = listOf(Phone.entry("Desk", work = true)); open()
+        press(icon("Desk")); assertShows("App info"); assertGone("Open in split screen")
+        tap("App info")
+        press(icon("Desk")); tap("Uninstall")
+        assertEquals(android.content.Intent.ACTION_DELETE, Phone.nextActivity()?.action)
+    }
+
+    @Test fun iconsDoNotMoveOutsideEditMode() {
+        open(); val before = config
+        carry(icon("Maps"), centre(icon("Social")))
+        assertEquals(before, config)
+    }
+
+    @Test fun pullingDownClosesAndPullingUpSearches() {
+        open()
+        swipe(icon("Maps"), Offset(0f, 120f)); assertEquals(0, closed) // too short: springs back
+        swipe(icon("Maps"), Offset(0f, 700f), 20); settle(800)
+        assertEquals(1, closed); assertTrue(pulled > 0.5f)
+    }
+
+    @Test fun pullingUpOpensSearch() {
+        open()
+        swipe(icon("Maps"), Offset(0f, -60f)); assertFalse(showsIcon("Close search"))
+        swipe(icon("Radio"), Offset(0f, -420f), 20)
+        assertTrue(showsIcon("Close search"))
+        back(); assertFalse(showsIcon("Close search"))
+    }
+
+    @Test fun pullCanBeSwitchedOff() {
+        config = config.copy(pullToSearch = false); open()
+        swipe(icon("Radio"), Offset(0f, -420f), 20)
+        assertFalse(showsIcon("Close search"))
+    }
+
+    @Test fun pullingBackAndForthOnAPinnedList() {
+        apps = (10..70).map { Phone.entry("App$it") }; open()
+        icon("App10").performTouchInput {
+            down(center); glide(center, center + Offset(0f, 300f)); glide(center + Offset(0f, 300f), center + Offset(0f, -40f)); up()
+        }
+        settle(); assertEquals(0, closed)
+        icon("App20").performTouchInput { down(center); glide(center, center + Offset(0f, 900f), 24); up() }
+        settle(900); assertEquals(1, closed)
+    }
+
+    @Test fun pullingUpPastTheEndOfALongList() {
+        apps = (10..60).map { Phone.entry("App$it") }; config = config.copy(widgetsPinned = true, appsCard = true); open()
+        repeat(6) { swipe(icon("Social"), Offset(0f, 0f), 1); tapIcon("Ungrouped") }
+        val grid = { ui.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0] }
+        repeat(8) { grid().performTouchInput { down(center); glide(center, center - Offset(0f, 700f), 20); up() }; settle(900) }
+        assertTrue(showsIcon("Close search"))
+    }
+
+    @Test fun swipingUpFromBottomTabsSearches() {
+        config = config.copy(tabPosition = TabPosition.BOTTOM); open()
+        swipe(icon("Social"), Offset(0f, -500f), 20)
+        assertTrue(showsIcon("Close search")); assertGone("Chat")
+    }
+
+    @Test fun closesWithBackTheToggleAndATapOutside() {
+        config = config.copy(marginV = 120, marginH = 40); open()
+        back(); settle(500); assertEquals(1, closed)
+        closeSignal++; settle(800); assertEquals(2, closed)
+    }
+
+    @Test fun closesWithoutAnimation() {
+        config = config.copy(animation = OpenAnimation.NONE, inAppAnimations = false); open()
+        tapIcon("Maps"); closeSignal++; settle(500)
+        assertEquals(1, closed)
+    }
+
+    @Test fun playStoreButton() {
+        open(); tapIcon("Play Store")
+        assertEquals("market", Phone.nextActivity()?.data?.scheme); assertEquals(1, closed)
+    }
+
+    @Test fun favouritesFollowRenamedAppsAndLeaveWithRemovedOnes() {
+        Phone.install("com.kept", "Kept")
+        config = config.copy(dash = listOf(
+            DashItem("a", "all", appKey = "com.maps/old.Name"), DashItem("b", "all", appKey = "com.gone/X", x = 1),
+            DashItem("c", "all", appKey = "com.kept/X", x = 2), DashItem("d", "all", appKey = "com.gone/X@work", x = 3)
+        ))
+        open()
+        assertEquals(listOf(key("Maps"), "com.kept/X"), config.dash.map { it.appKey })
+    }
+
+    @Test fun favouritesLaunchAndHaveTheMenu() {
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Maps"))), dashStyle = DashStyle.LINE); open()
+        tapIcon("Maps"); assertEquals(listOf("Maps"), launched)
+        press(icon("Maps")); assertShows("App info")
+    }
+
+    @Test fun widgetAreaStyles() {
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Maps")), DashItem("w", "all", widgetId = 77, x = 1, w = 2)))
+        open()
+        for (s in DashStyle.entries) for (bottom in listOf(false, true)) for (pinned in listOf(false, true)) {
+            config = config.copy(dashStyle = s, dashAtBottom = bottom, widgetsPinned = pinned, tabPosition = TabPosition.BOTTOM); settle(300)
+            assertShows("Widget unavailable")
+        }
+        press(text("Widget unavailable")); assertGone("Remove widget") // editing needs edit mode
+    }
+
+    @Test fun lookVariants() {
+        config = config.copy(folders = listOf(FolderDef("f", "Tools", "all", listOf(key("Maps"), key("Notes"), key("Clock"), key("Radio"), key("Bank")))))
+        open()
+        for (s in FolderStyle.entries) for (t in PlateType.entries) {
+            config = config.copy(
+                folderStyle = s, folderPlateType = t, folderSameAsIcons = t == PlateType.FILL, plateType = t, folderShowCount = true,
+                borderWidth = t.ordinal.toFloat(), borderStyle = BorderStyle.entries[t.ordinal % 3], showAppNames = t != PlateType.FILL, panelOpacity = if (t == PlateType.FILL) 1f else 0.9f
+            ); settle(300)
+        }
+        assertShows("Tools")
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun landscape() { config = config.copy(columnsLandscape = 6); open(); assertShows("Maps"); tapIcon("Search"); assertTrue(showsIcon("Close search")) }
+}

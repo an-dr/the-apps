@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
@@ -48,6 +49,7 @@ object Phone {
         ReflectionHelpers.getStaticField<MutableSet<Any>>(Widgets::class.java, "listeners").clear()
         ReflectionHelpers.setStaticField(HomeActivity::class.java, "shown", null)
         HomeDrag.state = null
+        Widgets.host(ctx).allocateAppWidgetId() // the simulated phone starts at 0, a real one never uses it
         SplitService.instance = null
         MainActivity.instance = null
         MainActivity.visible = false
@@ -64,8 +66,9 @@ object Phone {
             packageName = pkg; name = activity; nonLocalizedLabel = label; applicationInfo = app; exported = true; enabled = true
         }
         val pm = shadowOf(ctx.packageManager)
-        pm.installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = app; activities = arrayOf(main) })
-        handles(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), main)
+        pm.installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = app })
+        pm.addOrUpdateActivity(main)
+        pm.addIntentFilterForActivity(ComponentName(pkg, activity), IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
         shadowOf(ctx.getSystemService(LauncherApps::class.java)).addApplicationInfo(Process.myUserHandle(), pkg, app)
     }
 

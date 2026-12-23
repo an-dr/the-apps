@@ -506,50 +506,25 @@ fun DrawerScreen(
     ) {
         AnimatedVisibility(
             visible = shown,
-            enter = drawerEnter(config.animation, config.animationMs, config.tabPosition),
-            exit = drawerExit(config.animation, config.animationMs, config.tabPosition)
+            enter = drawerEnter(config.animation, config.animationMs),
+            exit = drawerExit(config.animation, config.animationMs)
         ) {
         val bars = WindowInsets.systemBars.asPaddingValues()
         val dir = LocalLayoutDirection.current
-        val sheet = false // bottom sheet style removed
-        // Bottom sheet follows the physical screen corners so its outline doesn't cut across them
-        val view = androidx.compose.ui.platform.LocalView.current
-        val screenCorner = remember(view) {
-            val px = if (android.os.Build.VERSION.SDK_INT >= 31)
-                view.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0 else 0
-            if (px > 0) with(density) { px.toDp() } else config.cornerRadius.dp
-        }
-        val mH = if (sheet) 0.dp else config.marginH.dp
+        val mH = config.marginH.dp
         val mTop = config.marginV.dp
-        val mBottom = if (sheet) 0.dp else (if (config.marginBottom < 0) config.marginV else config.marginBottom).dp
+        val mBottom = (if (config.marginBottom < 0) config.marginV else config.marginBottom).dp
         // The drawer always sits inside the status/navigation bars; margins are added on top.
         val padStart = bars.calculateStartPadding(dir) + mH
         val padEnd = bars.calculateEndPadding(dir) + mH
         val padTop = bars.calculateTopPadding() + mTop
-        val padBottom = if (sheet) 0.dp else bars.calculateBottomPadding() + mBottom
-        val panelShape = if (sheet) RoundedCornerShape(
-            topStart = config.cornerRadius.dp, topEnd = config.cornerRadius.dp,
-            bottomStart = screenCorner, bottomEnd = screenCorner
-        ) else RoundedCornerShape(config.cornerRadius.dp)
-        val innerPad = PaddingValues(bottom = if (sheet) bars.calculateBottomPadding() else 0.dp)
-        val revealP by transition.animateFloat(
-            transitionSpec = { tween(config.animationMs, easing = FastOutSlowInEasing) },
-            label = "reveal"
-        ) { if (it == EnterExitState.Visible) 1f else 0f }
-        val revealMod = if (false) Modifier.graphicsLayer {
-            clip = true
-            shape = GenericShape { size, _ ->
-                val c = Offset(size.width / 2f, if (config.tabPosition == TabPosition.TOP) 0f else size.height)
-                val r = kotlin.math.hypot(size.width, size.height) * revealP
-                addOval(Rect(c.x - r, c.y - r, c.x + r, c.y + r))
-            }
-        } else Modifier
+        val padBottom = bars.calculateBottomPadding() + mBottom
+        val panelShape = RoundedCornerShape(config.cornerRadius.dp)
         PullHint({ pullPx }, pullThreshold, Modifier.fillMaxSize().padding(start = padStart, end = padEnd, bottom = padBottom))
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = padStart, end = padEnd, top = padTop, bottom = padBottom)
-                .then(revealMod)
                 .graphicsLayer { translationY = dismissPx - pullPx; alpha = if (draggingHome) 0f else 1f }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -564,7 +539,7 @@ fun DrawerScreen(
             shadowElevation = if (config.panelOpacity < 0.99f) 0.dp else 16.dp
         ) {
             val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
-            Box(Modifier.fillMaxSize().clip(panelShape).padding(innerPad)) {
+            Box(Modifier.fillMaxSize().clip(panelShape)) {
                 // Drop zone: drag an app here to open it in split screen
                 AnimatedVisibility(
                     visible = config.splitDropZone && drag.item is AppItem && !selectMode, // drags only happen in edit mode, where split is not offered
@@ -601,7 +576,7 @@ fun DrawerScreen(
                         },
                         rows = config.tabRows,
                         // keep tabs clear of the panel's rounded corners
-                        edgeInset = (maxOf(config.cornerRadius.dp, if (sheet) screenCorner else 0.dp) * 0.35f).coerceAtLeast(8.dp),
+                        edgeInset = (config.cornerRadius.dp * 0.35f).coerceAtLeast(8.dp),
                         onReorder = { ids ->
                             onConfigChange(config.copy(categories = ids.mapNotNull { id -> config.categories.firstOrNull { it.id == id } }))
                         },

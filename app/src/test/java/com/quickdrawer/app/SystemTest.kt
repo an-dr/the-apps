@@ -146,7 +146,11 @@ class SystemTest {
     }
 
     @Test fun quickSettingsTileOpensTheDrawer() {
-        Robolectric.buildService(DrawerTileService::class.java).create().get().onClick()
+        val tile = Robolectric.buildService(DrawerTileService::class.java).create().get()
+        val system = org.mockito.Mockito.mock(Class.forName("android.service.quicksettings.IQSService"))
+        org.robolectric.util.ReflectionHelpers.setField(android.service.quicksettings.TileService::class.java, tile, "mService", system)
+        tile.onClick()
+        assertEquals("startActivity", org.mockito.Mockito.mockingDetails(system).invocations.first().method.name)
     }
 
     @Test @Config(sdk = [33]) fun quickSettingsTileOpensTheDrawerBeforeAndroid14() {
@@ -212,27 +216,27 @@ class SystemTest {
 
     @Test fun addsAWidgetAtOnceWhenAllowed() {
         shadowOf(Widgets.manager(ctx)).setAllowedToBindAppWidgets(true)
-        var added = 0
+        var added = -1
         adder().first.start(Phone.widget("com.maps", "Traffic")) { added = it }
-        assertTrue(added != 0)
+        assertTrue(added >= 0)
     }
 
     @Test fun asksBeforeAddingAndThenShowsItsSetup() {
         shadowOf(Widgets.manager(ctx)).setAllowedToBindAppWidgets(false)
         val (adder, a) = adder()
-        var added = 0
+        var added = -1
         val w = Phone.widget("com.maps", "Traffic", setup = true)
         adder.start(w) { added = it }
         val ask = shadowOf(a).nextStartedActivityForResult
         assertEquals(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND, ask.intent.action)
         adder.onResult(ask.requestCode, Activity.RESULT_OK)
         adder.onResult(7102, Activity.RESULT_OK)
-        assertTrue(added != 0)
-        added = 0
+        assertTrue(added >= 0)
+        added = -1
         adder.start(w) { added = it }
         adder.onResult(7101, Activity.RESULT_CANCELED)
         adder.onResult(7102, Activity.RESULT_CANCELED)
-        assertEquals(0, added)
+        assertEquals(-1, added)
     }
 
     @Test fun widgetSizesInCells() {

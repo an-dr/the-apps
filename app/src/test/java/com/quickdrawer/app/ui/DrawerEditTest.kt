@@ -1,0 +1,221 @@
+package com.quickdrawer.app.ui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import com.quickdrawer.app.Phone
+import com.quickdrawer.app.data.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The drawer in edit mode: selecting, moving, folders, groups, widgets. */
+class DrawerEditTest : DrawerTest() {
+    private fun type(t: String) { ui.onAllNodes(hasSetTextAction())[0].performTextReplacement(t); settle(200) }
+
+    @Test fun nothingLaunchesInEditMode() {
+        open(); editMode(); tapIcon("Maps")
+        assertTrue(launched.isEmpty()); assertShows("1 selected"); assertFalse(showsIcon("Search"))
+        tapIcon("Maps"); assertShows("Edit")
+        tapIcon("Done"); assertTrue(showsIcon("Search"))
+        editMode(); editMode(); assertTrue(showsIcon("Search"))
+    }
+
+    @Test fun moveSelectionWithTheBar() {
+        open(); editMode(); tapIcon("Maps"); tapIcon("Notes")
+        tapIcon("Move to group"); assertShows("Move 2 apps to"); tap("Cancel")
+        tapIcon("Move to group"); tap("Media")
+        assertEquals("media" to "media", config.appOverrides["com.maps"] to config.appOverrides["com.notes"])
+    }
+
+    @Test fun makeAFolderHideAndUninstallFromTheBar() {
+        open(); editMode(); tapIcon("Maps"); tapIcon("Notes"); tapIcon("Make folder")
+        assertEquals(setOf(key("Maps"), key("Notes")), config.folders.single().apps.toSet())
+        editMode(); tapIcon("Clock"); tapIcon("Hide")
+        assertEquals(setOf("com.clock"), config.hiddenPackages); assertGone("Clock")
+        editMode(); tapIcon("Radio"); tapIcon("Uninstall")
+        assertEquals("com.radio", Phone.nextActivity()?.data?.schemeSpecificPart)
+    }
+
+    @Test fun editMenuRenamesAndHides() {
+        open(); editMode(); press(icon("Maps"))
+        assertShows("Edit name"); assertShows("Hide"); tap("Edit name"); type("Atlas"); tap("Save")
+        assertEquals("Atlas", config.customLabels[key("Maps")])
+        press(icon("Maps")); tap("Edit name"); type(" "); tap("Save"); assertTrue(config.customLabels.isEmpty())
+        press(icon("Maps")); tap("Edit name"); tap("Original name")
+        press(icon("Maps")); tap("Hide"); assertEquals(setOf("com.maps"), config.hiddenPackages)
+    }
+
+    @Test fun dragOntoATabMovesTheApp() {
+        open(); editMode()
+        carry(icon("Maps"), centre(icon("Social")))
+        assertEquals("social", config.appOverrides["com.maps"])
+    }
+
+    @Test fun dragASelectionOntoATab() {
+        open(); editMode(); tapIcon("Maps"); tapIcon("Notes")
+        carry(icon("Maps"), centre(icon("Games")))
+        assertEquals("games" to "games", config.appOverrides["com.maps"] to config.appOverrides["com.notes"])
+    }
+
+    @Test fun dragOntoAnAppMakesAFolderThenJoinsIt() {
+        open(); editMode()
+        carry(icon("Maps"), centre(icon("Notes")))
+        assertEquals(listOf(key("Notes"), key("Maps")), config.folders.single().apps)
+        carry(icon("Clock"), centre(text("Folder")) - Offset(0f, 60f))
+        assertEquals(3, config.folders.single().apps.size)
+        carry(text("Folder"), centre(icon("Media")))
+        assertEquals("media", config.folders.single().groupId)
+    }
+
+    @Test fun dragASelectionOntoAnApp() {
+        config = config.copy(sortMode = SortMode.MANUAL); open(); editMode(); tapIcon("Maps"); tapIcon("Clock")
+        carry(icon("Maps"), centre(icon("Notes")))
+        assertEquals(setOf(key("Notes"), key("Maps"), key("Clock")), config.folders.single().apps.toSet())
+        editMode(); tapIcon("Radio")
+        carry(icon("Radio"), centre(text("Folder")) - Offset(0f, 60f))
+        assertEquals(4, config.folders.single().apps.size)
+    }
+
+    @Test fun manualOrderByDragging() {
+        config = config.copy(sortMode = SortMode.MANUAL); open(); editMode()
+        val notes = icon("Notes").fetchSemanticsNode().boundsInRoot
+        carry(icon("Bank"), Offset(notes.left + 4f, notes.center.y))
+        assertTrue(config.appOrder.getValue("all").indexOf(key("Bank")) > 0)
+    }
+
+    @Test fun draggingToTheEdgeScrolls() {
+        apps = (10..99).map { Phone.entry("App$it") }; open(); editMode()
+        assertTrue(showsIcon("App13")); val before = config
+        icon("App13").performTouchInput {
+            val o = center; down(o); advanceEventTime(700); move()
+            glide(o, o + Offset(0f, 1000f), 20); repeat(60) { moveBy(Offset(0f, if (it % 2 == 0) 1f else -1f), 16) }; cancel()
+        }
+        settle(); assertEquals(before, config); assertFalse(showsIcon("App13"))
+    }
+
+    // ---- folders
+
+    private fun withFolder() { config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", listOf(key("Maps"), key("Notes"), key("Clock"))))) }
+
+    @Test fun folderOpensLaunchesAndRenames() {
+        withFolder(); open(); tap("Trip"); assertShows("Maps")
+        type("Travel"); tapIcon("Notes")
+        assertEquals(listOf("Notes"), launched); assertEquals("Travel", config.folders.single().name)
+        press(icon("Maps")); assertShows("App info") // not removed outside edit mode
+        assertEquals(3, config.folders.single().apps.size)
+    }
+
+    @Test fun folderShrinksAndDissolvesInEditMode() {
+        withFolder(); open(); editMode(); press(text("Trip"))
+        press(icon("Maps")); assertEquals(2, config.folders.single().apps.size)
+        press(icon("Notes")); assertTrue(config.folders.isEmpty())
+    }
+
+    @Test fun folderVariantsOpenAndClose() {
+        withFolder(); open()
+        for (s in FolderStyle.entries) {
+            config = config.copy(folderStyle = s, folderAnchored = s != FolderStyle.STACK, folderColumns = if (s == FolderStyle.FIRST) 3 else 0); settle()
+            tap("Trip"); assertTrue(showsIcon("Maps"))
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(900)
+            assertFalse(showsIcon("Maps"))
+        }
+    }
+
+    // ---- groups
+
+    @Test fun groupMenuEditsAndCreatesGroups() {
+        open(); press(icon("Social")); tap("Edit group"); assertGone("Delete group")
+        type("People"); tapIcon("music"); tap("Save")
+        assertEquals("People", config.categories.first { it.id == "social" }.name)
+        press(icon("Media")); tap("New group"); tap("Create")
+        val made = config.categories.last()
+        press(icon(made.name.ifBlank { made.iconKey })); tap("Edit group"); tap("Cancel")
+        press(icon(made.name.ifBlank { made.iconKey })); tap("Edit group")
+        tap("Delete group"); tap("Tap again to delete (its apps become ungrouped)")
+        assertTrue(config.categories.none { it.id == made.id })
+        press(icon("Media")); tap("Close"); assertGone("New group")
+    }
+
+    @Test fun groupsReorderByDragging() {
+        open(); carry(icon("Social"), centre(icon("Games")))
+        assertTrue(config.categories.indexOfFirst { it.id == "social" } > config.categories.indexOfFirst { it.id == "media" })
+    }
+
+    // ---- widget area
+
+    private fun withDash() {
+        val w = Phone.widget("com.maps", "Traffic", setup = true)
+        Phone.install("com.maps", "Maps"); Phone.placeWidget(5, w)
+        config = config.copy(dash = listOf(DashItem("w", "all", widgetId = 5, w = 2), DashItem("a", "all", appKey = key("Notes"), x = 2)), dashRows = 3)
+    }
+
+    /** Centre of a cell of the widget area, measured from "Notes" at (2, 0). */
+    private fun cell(x: Int, y: Int): Offset = with(ui.density) {
+        // the area spans the panel minus the tabs (58 + 8 dp), the pane's padding (12 + 12) and its own (4 + 4)
+        val w = ui.activity.window.decorView.width - (58 + 8 + 24 + 8).dp.toPx()
+        centre(icon("Notes")) + Offset((x - 2) * w / 4, y * dashRowHeight(config).toPx())
+    }
+
+    @Test fun dropAnAppIntoTheArea() {
+        withDash(); open(); editMode()
+        carry(icon("Maps"), cell(2, 1))
+        assertTrue(config.dash.any { it.appKey == key("Maps") && it.y == 1 })
+    }
+
+    @Test fun moveAndRemoveFavourites() {
+        withDash(); open(); editMode()
+        carry(icon("Notes"), cell(2, 2))
+        assertEquals(2, config.dash.first { it.id == "a" }.y)
+        press(icon("Notes")); assertShows("Edit name")
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle()
+    }
+
+    @Test fun widgetMenuInEditMode() {
+        withDash(); open(); editMode()
+        val area = centre(icon("Notes"))
+        fun tapWidget() { ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { click(Offset(area.x - 200f, area.y)) }; settle() }
+        tapWidget(); assertShows("Widget settings"); assertShows("Remove widget")
+        tap("Widget settings")
+        tapWidget(); tap("Resize"); assertShows("Width 2"); assertTrue(showsIcon("Remove"))
+        ui.onAllNodes(androidx.compose.ui.test.hasText("+"))[0].let { it.performTouchInput { click() } }; settle()
+        tapWidget(); tap("App info")
+        tapWidget(); tap("Remove widget")
+        assertEquals(listOf("a"), config.dash.map { it.id })
+    }
+
+    @Test fun resizeWithStepsAndHandles() {
+        config = config.copy(dash = listOf(DashItem("w", "all", widgetId = 9, w = 2)), dashRows = 3); open(); editMode()
+        press(text("Widget unavailable")); assertGone("Widget settings"); tap("Resize")
+        ui.onAllNodes(androidx.compose.ui.test.hasText("+"))[0].performTouchInput { click() }; settle(); assertEquals(3, config.dash.single().w)
+        ui.onAllNodes(androidx.compose.ui.test.hasText("+"))[1].performTouchInput { click() }; settle(); assertEquals(2, config.dash.single().h)
+        ui.onAllNodes(androidx.compose.ui.test.hasText("−"))[1].performTouchInput { click() }; settle(); assertEquals(1, config.dash.single().h)
+        val b = text("Widget unavailable").fetchSemanticsNode().boundsInRoot
+        val mid = b.center
+        val rowH = with(ui.density) { dashRowHeight(config).toPx() }
+        ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { val s = Offset(mid.x, mid.y + rowH / 2); down(s); glide(s, s + Offset(0f, rowH)); up() }
+        settle(); assertEquals(2, config.dash.single().h)
+        tapIcon("Remove"); assertTrue(config.dash.isEmpty())
+    }
+
+    @Test fun areaHeightAndPosition() {
+        open(); editMode(); assertShows("Drag apps here", substring = true); assertShows("Height 2")
+        tap("+"); assertEquals(3, config.dashRowsByGroup["all"]); tap("−"); tap("−"); assertEquals(1, config.dashRowsByGroup["all"])
+        tap("↓  Move to bottom"); assertEquals(true, config.dashBottomByGroup["all"]); tap("↑  Move to top")
+        config = config.copy(widgetsPinned = true); settle(); assertShows("Height 1")
+    }
+
+    @Test fun widgetPickerSearchesAndPicks() {
+        Phone.install("com.maps", "Maps"); Phone.install("com.clock", "Clock")
+        Phone.offerWidget(Phone.widget("com.maps", "Traffic")); Phone.offerWidget(Phone.widget("com.clock", "Alarm", 250, 110, cells = 3 to 2))
+        open(); editMode(); tapIcon("Add widget")
+        waitFor("widgets listed") { shows("Search apps or widgets") && shows("1") }
+        type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
+        assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
+        press(icon("Media")); tap("Add widget"); waitFor("listed") { shows("1") }; tap("Maps"); tap("Maps"); tapIcon("Back")
+        press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
+    }
+}
