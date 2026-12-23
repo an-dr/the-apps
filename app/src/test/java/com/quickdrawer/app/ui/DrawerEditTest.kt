@@ -45,7 +45,7 @@ class DrawerEditTest : DrawerTest() {
         open(); editMode(); press(icon("Maps"))
         assertShows("Edit name"); assertShows("Hide"); tap("Edit name"); type("Atlas"); tap("Save")
         assertEquals("Atlas", config.customLabels[key("Maps")])
-        press(icon("Maps")); tap("Edit name"); type(" "); tap("Save"); assertTrue(config.customLabels.isEmpty())
+        press(icon("Maps")); println("DBG r1"); tap("Edit name"); println("DBG r2"); type(" "); println("DBG r3"); tap("Save"); println("DBG r4"); assertTrue(config.customLabels.isEmpty())
         press(icon("Maps")); tap("Edit name"); tap("Original name")
         press(icon("Maps")); tap("Hide"); assertEquals(setOf("com.maps"), config.hiddenPackages)
     }
@@ -91,12 +91,12 @@ class DrawerEditTest : DrawerTest() {
     @Test fun draggingToTheEdgeScrolls() {
         apps = (10..99).map { Phone.entry("App$it") }; open(); editMode()
         assertTrue(showsIcon("App13")); val before = config
-        val low = ui.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0].fetchSemanticsNode().boundsInRoot.bottom - 50f; val from = centre(icon("App13")).y
+        val low = ui.activity.window.decorView.height - 300f; val from = centre(icon("App13")).y
         icon("App13").performTouchInput {
             val o = center; down(o); advanceEventTime(700); move()
             glide(o, o + Offset(0f, low - from), 20); repeat(60) { moveBy(Offset(0f, if (it % 2 == 0) 1f else -1f), 16) }; cancel()
         }
-        settle(); println("DBG edge ${screenText()} low $low from $from"); assertEquals(before, config); assertFalse(showsIcon("App13"))
+        settle(); assertEquals(before, config); assertFalse(showsIcon("App13"))
     }
 
     // ---- folders
@@ -216,7 +216,7 @@ class DrawerEditTest : DrawerTest() {
         waitFor("widgets listed") { shows("Search apps or widgets") && shows("1") }
         type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
-        press(icon("Media")); tap("Add widget"); waitFor("listed") { shows("1") }; tap("Maps"); tap("Maps"); tapIcon("Back")
+        press(icon("Media")); tap("Add widget"); settle(); println("DBG picker ${com.quickdrawer.app.Widgets.providers(Phone.ctx).size} busy ${ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes().size} scroll ${ui.onAllNodes(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNodes().map { it.boundsInRoot to it.children.size }}"); waitFor("listed") { shows("1") }; tap("Maps"); tap("Maps"); tapIcon("Back")
         press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }

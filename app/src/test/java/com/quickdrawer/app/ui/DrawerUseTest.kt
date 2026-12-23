@@ -145,11 +145,11 @@ class DrawerUseTest : DrawerTest() {
     @Test fun pullingBackAndForthOnAPinnedList() {
         apps = (10..70).map { Phone.entry("App$it") }; open()
         icon("App10").performTouchInput {
-            down(center); glide(center, center + Offset(0f, 300f)); glide(center + Offset(0f, 300f), center + Offset(0f, -40f)); up()
+            down(center); glide(center, center + Offset(0f, 300f)); glide(center + Offset(0f, 300f), center + Offset(0f, -40f)); advanceEventTime(300); move(); advanceEventTime(300); up()
         }
         settle(); assertEquals(0, closed)
         icon("App20").performTouchInput { down(center); glide(center, center + Offset(0f, 900f), 24); up() }
-        settle(900); println("DBG pull $pulled ${screenText()}"); assertEquals(1, closed)
+        settle(900); assertEquals(1, closed)
     }
 
     @Test fun pullingUpPastTheEndOfALongList() {

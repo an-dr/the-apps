@@ -38,6 +38,7 @@ jobs:
                       lines = x.text.splitlines()
                       at = [l.split('(')[-1].rstrip(')') for l in lines if 'com.quickdrawer' in l and '.kt:' in l]
                       what = ' / '.join(l.strip() for l in lines[:14] if not l.startswith('\tat'))
+                      if 'NotIdle' in x.text: print('DBG idle', x.text[:3000].replace('\n', ' / '))
                       print('BAD', t.get('classname').split('.')[-1], t.get('name'), '|', what[:900], '|', ' '.join(dict.fromkeys(at))[:200])
               for o in ET.parse(f).getroot().iter('system-out'):
                   for l in (o.text or '').splitlines():

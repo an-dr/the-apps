@@ -59,7 +59,7 @@ class HomeScreenTest : ScreenTest() {
     private fun change(f: () -> Unit) { ui.runOnUiThread { f(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; go() }
     private fun screen() = ui.onAllNodes(isRoot())[0]
     private val size get() = screen().fetchSemanticsNode().boundsInRoot
-    private fun go(ms: Long = 700) { var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); t += 50 } }
+    private fun go(ms: Long = 700) { ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); t += 50 } }
     private fun touch(f: TouchInjectionScope.() -> Unit) { screen().performTouchInput(f); go() }
     private fun cellW() = centre(icon("Notes")).x - centre(icon("Maps")).x
     private fun carry(from: Offset, to: Offset, rest: Long = 500) {

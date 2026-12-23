@@ -475,7 +475,6 @@ fun HomeScreen(
                         }
                     }
                     val d = drag
-                    println("DBG up finished=$finished d=$d hit=$hit")
                     if (!finished) { drag = null; preview = null; target = null }
                     else if (d != null) drop(d)
                     else if (!locked && hit.isWidget) resizing = hit.id
