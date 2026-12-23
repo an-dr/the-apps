@@ -15,30 +15,30 @@ class CategoryStore(context: Context) {
     fun load(): DrawerConfig {
         if (!file.exists()) return DrawerConfig()
         return try {
-            val raw = json.decodeFromString<DrawerConfig>(file.readText())
-            val legacy = if (raw.railOnRight && raw.tabPosition == TabPosition.LEFT) {
-                raw.copy(tabPosition = TabPosition.RIGHT, railOnRight = false)
-            } else raw
-            // Ensure built-in "All" tab always exists
-            val loaded = migrateWidgets(migrateIcons(legacy))
-            val renamed = loaded.copy(categories = loaded.categories.map {
-                if (it.id == CategoryIds.ALL && it.name == "All") it.copy(name = "Ungrouped", iconKey = "inbox") else it
-            })
-            if (renamed.categories.none { it.id == CategoryIds.ALL }) {
-                renamed.copy(categories = defaultCategories() + renamed.categories.filterNot { it.isBuiltIn })
-            } else {
-                renamed
-            }
+            upgrade(json.decodeFromString(file.readText()))
         } catch (_: Exception) {
             DrawerConfig()
         }
+    }
+
+    /** Brings a config or backup written by any older version up to the current model. */
+    private fun upgrade(raw: DrawerConfig): DrawerConfig {
+        val positioned = if (raw.railOnRight && raw.tabPosition == TabPosition.LEFT)
+            raw.copy(tabPosition = TabPosition.RIGHT, railOnRight = false) else raw
+        val c = migrateWidgets(migrateIcons(positioned))
+        val renamed = c.copy(categories = c.categories.map {
+            if (it.id == CategoryIds.ALL && it.name == "All") it.copy(name = "Ungrouped", iconKey = "inbox") else it
+        })
+        // the Ungrouped tab must always exist
+        return if (renamed.categories.any { it.id == CategoryIds.ALL }) renamed
+            else renamed.copy(categories = defaultCategories() + renamed.categories.filterNot { it.isBuiltIn })
     }
 
     fun exportJson(config: DrawerConfig): String = json.encodeToString(DrawerConfig.serializer(), config)
 
     /** Returns null if the text isn't a valid backup. */
     fun importJson(text: String): DrawerConfig? = try {
-        json.decodeFromString(DrawerConfig.serializer(), text)
+        upgrade(json.decodeFromString(DrawerConfig.serializer(), text))
     } catch (_: Exception) {
         null
     }

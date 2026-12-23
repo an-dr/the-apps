@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
                             config = imported
                             applyColors(imported)
                             store.save(imported)
+                            KeepAliveService.sync(this@MainActivity)
                         }
                         imported != null
                     }

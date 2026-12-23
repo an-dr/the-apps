@@ -53,10 +53,7 @@ data class DrawerConfig(
     val marginV: Int = 96,
     val cornerRadius: Int = 24,
     val showGroupTitle: Boolean = true,
-    val foldersFirst: Boolean = true,
     val folderStyle: FolderStyle = FolderStyle.GRID4,
-    val folderBg: FolderBg = FolderBg.SUBTLE,
-    val folderMatchIconShape: Boolean = false,
     val folderShowCount: Boolean = false,
     val borderWidth: Float = 1f,
     val borderStyle: BorderStyle = BorderStyle.SUBTLE,
@@ -70,22 +67,15 @@ data class DrawerConfig(
     val recentSearches: List<String> = emptyList(),
     /** Put the scrolling app list in its own rounded card, like the widget area. */
     val appsCard: Boolean = false,
-    val drawerStyle: DrawerStyle = DrawerStyle.CARD,
     val folderAnchored: Boolean = true,  // open folder over its icon (native) vs screen centre
     val customLabels: Map<String, String> = emptyMap(), // app key -> name
     val iconSize: Int = 46,       // dp
     val labelSize: Int = 11,      // sp
     val labelLines: Int = 1,
     val rowSpacing: Int = 12,     // dp between rows
-    val columnWidth: Int = 0,     // legacy, unused
     val columnsPortrait: Int = 0, // 0 = auto
     val columnsLandscape: Int = 0,
     // Open folder
-    val folderSameAsDrawer: Boolean = true,  // reuse the drawer's icon size/labels
-    val folderIconSize: Int = 48,
-    val folderLabelSize: Int = 11,
-    val folderLabelLines: Int = 1,
-    val folderShowNames: Boolean = true,
     val folderColumns: Int = 0,              // 0 = auto (up to 4)
     val marginBottom: Int = -1,              // -1 = same as marginV (top)
     val keepAlive: Boolean = true,           // foreground service keeps the drawer loaded
@@ -215,16 +205,10 @@ enum class GlyphColour { WHITE, APP, ACCENT, CUSTOM }
 
 
 @Serializable
-enum class DrawerStyle { CARD, SHEET }
-
-@Serializable
 enum class BorderStyle { SUBTLE, ACCENT, LIGHT }
 
 @Serializable
 enum class FolderStyle { GRID4, GRID9, STACK, FIRST }
-
-@Serializable
-enum class FolderBg { SUBTLE, ACCENT, PANEL, NONE }
 
 /** A folder lives inside one group (groupId; "all" = Ungrouped) and holds app keys ("package/activity"). */
 @Serializable

@@ -62,6 +62,10 @@ import com.quickdrawer.app.data.DashGrid
 import com.quickdrawer.app.data.DashItem
 import kotlin.math.roundToInt
 
+/** Height of one widget-area row: the same as a row of apps. */
+fun dashRowHeight(c: com.quickdrawer.app.data.DrawerConfig): Dp =
+    (c.iconSize + c.rowSpacing + (if (c.showAppNames) (c.labelSize * 1.4f + 17).toInt() else 12)).dp
+
 /** Where the area sits on screen, so app drags from the grid below can drop into a cell. */
 data class DashTarget(val bounds: Rect, val cellW: Float, val cellH: Float, val rows: Int)
 
@@ -81,6 +85,8 @@ fun Dashboard(
     iconSize: Dp,
     drag: DragState,
     editable: Boolean,
+    /** false draws a plain block instead of the real widget (settings preview). */
+    liveWidgets: Boolean = true,
     atBottom: Boolean = false,
     joinRail: Boolean = false,
     gestureBounds: MutableMap<Int, Rect>,
@@ -272,7 +278,8 @@ fun Dashboard(
                                     .onGloballyPositioned { iconBounds = it.boundsInWindow() }
                             )
                         } else {
-                            WidgetView(item.widgetId, cellW * shownW, cellH * shownH)
+                            if (liveWidgets) WidgetView(item.widgetId, cellW * shownW, cellH * shownH)
+                            else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(TextSecondary.copy(alpha = 0.3f)))
                         }
                     }
                     if (isSel) {

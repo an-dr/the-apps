@@ -88,7 +88,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.foundation.shape.CircleShape
-import com.quickdrawer.app.data.DrawerStyle
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
@@ -442,14 +441,7 @@ fun DrawerScreen(
     // Icons are fully rendered (shape, colours, plate) by rememberIconProvider: no extra filter or clip
     val iconFilter: androidx.compose.ui.graphics.ColorFilter? = null
     val appIconShape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape
-    val drawerBorder: BorderStroke? = if (config.borderWidth <= 0f) null else BorderStroke(
-        config.borderWidth.dp,
-        when (config.borderStyle) {
-            BorderStyle.SUBTLE -> TextSecondary.copy(alpha = 0.25f)
-            BorderStyle.ACCENT -> Accent.copy(alpha = 0.7f)
-            BorderStyle.LIGHT -> Color.White.copy(alpha = 0.6f)
-        }
-    )
+    val drawerBorder: BorderStroke? = drawerBorderFor(config)
     val folderLook = folderLookFor(config)
 
     // Appearance animation: enter on first frame, play exit before dismissing
@@ -750,7 +742,7 @@ fun DrawerScreen(
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = Accent)
                             }
-                        } else if (list.isEmpty()) {
+                        } else if (list.isEmpty() && !selectMode && config.dash.none { it.groupId == catId }) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
                                     text = if (catId == CategoryIds.ALL) "Every app is in a group" else "No apps in this group",
@@ -762,7 +754,7 @@ fun DrawerScreen(
                             val groupDash = config.dash.filter { it.groupId == catId }
                             // Area shows when it has items, or while an app is being dragged (to drop into it)
                             val showDash = groupDash.isNotEmpty() || selectMode
-                            val rowH = (config.iconSize + config.rowSpacing + (if (config.showAppNames) (config.labelSize * 1.4f + 17).toInt() else 12)).dp
+                            val rowH = dashRowHeight(config)
                             val dashBlock: @Composable () -> Unit = {
                                 Dashboard(
                                     items = groupDash,
@@ -801,11 +793,7 @@ fun DrawerScreen(
                                 Modifier
                                     .weight(1f)
                                     .then(
-                                        if (config.appsCard) Modifier
-                                            .clip(RoundedCornerShape(22.dp))
-                                            .background(Color.Black.copy(alpha = 0.22f))
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        else Modifier
+                                        if (config.appsCard) Modifier.appsCard() else Modifier
                                     )
                             ) {
                             AppGrid(
@@ -996,7 +984,12 @@ fun DrawerScreen(
             onImport = onImport,
             onConfigChange = onConfigChange,
             onDismiss = { showSettings = false },
-            previewApps = apps.filterNot { it.packageName in config.hiddenPackages }.take(18),
+            previewGroup = remember(apps, config, selectedCategoryId) {
+                // the group on screen, unless only another one has a widget area to show
+                val withArea = config.dash.map { it.groupId }.filter { it in validCategoryIds }
+                val id = if (selectedCategoryId in withArea) selectedCategoryId else withArea.firstOrNull() ?: selectedCategoryId
+                PreviewGroup(id, itemsFor(id))
+            },
             allApps = apps
         )
     }

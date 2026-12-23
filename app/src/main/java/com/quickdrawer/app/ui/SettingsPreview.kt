@@ -1,240 +1,264 @@
 package com.quickdrawer.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.BorderStyle
+import com.quickdrawer.app.data.DashStyle
 import com.quickdrawer.app.data.DrawerConfig
-import com.quickdrawer.app.data.DrawerStyle
-import com.quickdrawer.app.data.FolderDef
-import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.TabPosition
-import kotlinx.coroutines.delay
+import com.quickdrawer.app.data.dashAtBottomFor
+import com.quickdrawer.app.data.dashRowsFor
+
+/** The group shown in the settings previews, with its real contents. */
+data class PreviewGroup(val id: String, val items: List<GridItem>)
+
+/** Outline of the drawer panel for the current settings. */
+fun drawerBorderFor(config: DrawerConfig): BorderStroke? = if (config.borderWidth <= 0f) null else BorderStroke(
+    config.borderWidth.dp,
+    when (config.borderStyle) {
+        BorderStyle.SUBTLE -> TextSecondary.copy(alpha = 0.25f)
+        BorderStyle.ACCENT -> Accent.copy(alpha = 0.7f)
+        BorderStyle.LIGHT -> Color.White.copy(alpha = 0.6f)
+    }
+)
 
 /**
- * A small live drawer that redraws with the current settings: background, panel, border, tabs, title,
- * search bar, icon size/shape/filter/labels, columns and a folder tile. [replay] re-runs the open animation.
+ * The whole screen in miniature, upright and sideways. It is built from the drawer's own components at their
+ * real sizes and scaled down through the density, so proportions match the real thing.
  */
 @Composable
-fun SettingsPreview(config: DrawerConfig, apps: List<AppEntry>, replay: Int, modifier: Modifier = Modifier, showOpenFolder: Boolean = false) {
-    var shown by remember { mutableStateOf(true) }
-    LaunchedEffect(replay) {
-        if (replay > 0) { shown = false; delay(config.animationMs + 150L); shown = true }
-    }
-    val iconFor: (AppEntry) -> androidx.compose.ui.graphics.ImageBitmap = rememberIconProvider(config)
-    val filter: androidx.compose.ui.graphics.ColorFilter? = null
-    val shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape
-    val look = folderLookFor(config)
-    val border = if (config.borderWidth <= 0f) null else BorderStroke(
-        config.borderWidth.dp,
-        when (config.borderStyle) {
-            BorderStyle.SUBTLE -> TextSecondary.copy(alpha = 0.25f)
-            BorderStyle.ACCENT -> Accent.copy(alpha = 0.7f)
-            BorderStyle.LIGHT -> Color.White.copy(alpha = 0.6f)
-        }
-    )
-    val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
-    val sheet = false
-    val corner = config.cornerRadius.dp * 0.7f
-    val panelShape = if (sheet) RoundedCornerShape(topStart = corner, topEnd = corner, bottomStart = 18.dp, bottomEnd = 18.dp) else RoundedCornerShape(corner)
-    val folderApps = apps.take(4)
-    val gridApps = apps.drop(4).take(14)
-
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(250.dp)
-            .clip(RoundedCornerShape(18.dp))
-    ) {
-        // Fake wallpaper, blurred/dimmed like the real background setting
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(if (config.background == BackgroundMode.BLUR) Modifier.blur((config.blurRadius / 6).dp) else Modifier)
-                .background(Brush.linearGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFF23253A), Color(0xFFB9BCC9))))
-        )
-        if (config.background != BackgroundMode.NONE) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = config.dimAmount)))
-        }
-        AnimatedVisibility(
-            visible = shown,
-            enter = drawerEnter(config.animation, config.animationMs, config.tabPosition),
-            exit = drawerExit(config.animation, config.animationMs, config.tabPosition)
+fun DrawerPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>, blurSupported: Boolean) {
+    val screen = LocalConfiguration.current
+    val short = minOf(screen.screenWidthDp, screen.screenHeightDp).dp
+    val long = maxOf(screen.screenWidthDp, screen.screenHeightDp).dp
+    val height = minOf(290.dp, screen.screenHeightDp.dp * 0.34f)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 12.dp
+        val uprightW = height * (short / long)
+        val sidewaysW = minOf(maxWidth - uprightW - gap, height * (long / short))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Surface(
-                shape = panelShape,
-                color = CardBg.copy(alpha = config.panelOpacity),
-                border = border,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = if (sheet) 0.dp else (config.marginH / 2).coerceAtMost(16).dp + 6.dp,
-                        end = if (sheet) 0.dp else (config.marginH / 2).coerceAtMost(16).dp + 6.dp,
-                        top = (config.marginV / 6).coerceAtMost(24).dp + 8.dp,
-                        bottom = if (sheet) 0.dp else ((if (config.marginBottom < 0) config.marginV else config.marginBottom) / 6).coerceAtMost(24).dp + 8.dp
-                    )
-            ) {
-                val content: @Composable (Modifier) -> Unit = { m ->
-                    Column(m.padding(8.dp)) {
-                        if (config.showGroupTitle) {
-                            Text(
-                                config.categories.firstOrNull()?.name.orEmpty(),
-                                color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
-                            )
-                        }
-                        LazyVerticalGrid(
-                            columns = if (config.columnsPortrait > 0) GridCells.Fixed(config.columnsPortrait)
-                                      else GridCells.Adaptive(config.iconSize.dp + 30.dp),
-                            userScrollEnabled = false,
-                            verticalArrangement = Arrangement.spacedBy(config.rowSpacing.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            if (folderApps.size >= 2) item {
-                                Cell(config, "Folder") {
-                                    FolderIcon(folderApps, config.iconSize.dp, iconFor, filter, look)
-                                }
-                            }
-                            items(gridApps) { a ->
-                                Cell(config, a.label) {
-                                    Image(iconFor(a), null, colorFilter = filter, modifier = Modifier.size(config.iconSize.dp).clip(shape))
-                                }
-                            }
-                        }
-                    }
-                }
-                val rail: @Composable () -> Unit = { MiniRail(config, vertical) }
-                when (config.tabPosition) {
-                    TabPosition.LEFT -> Row { rail(); content(Modifier.weight(1f)) }
-                    TabPosition.RIGHT -> Row { content(Modifier.weight(1f)); rail() }
-                    TabPosition.TOP -> Column { rail(); content(Modifier.weight(1f)) }
-                    TabPosition.BOTTOM -> Column { content(Modifier.weight(1f)); rail() }
-                }
-            }
-        }
-        if (showOpenFolder && folderApps.size >= 2) {
-            val size = config.iconSize
-            val lsize = config.labelSize
-            val lines = config.labelLines
-            val names = config.showAppNames
-            val all = apps.take(8)
-            val cols = if (config.folderColumns > 0) config.folderColumns else minOf(4, all.size)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(SearchBg)
-                        .padding(12.dp)
-                ) {
-                    Text("Folder", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    all.chunked(cols).take(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                            row.forEach { a ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                                    Image(iconFor(a), null, colorFilter = filter, modifier = Modifier.size(size.dp).clip(shape))
-                                    if (names) Text(a.label, color = TextPrimary, fontSize = lsize.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                                }
-                            }
-                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            }
+            MiniScreen(config, group, apps, blurSupported, short, long, uprightW)
+            MiniScreen(config, group, apps, blurSupported, long, short, sidewaysW)
         }
     }
 }
 
 @Composable
-private fun Cell(config: DrawerConfig, label: String, icon: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 2.dp)) {
-        icon()
-        if (config.showAppNames) {
-            Spacer(Modifier.height(3.dp))
-            Text(
-                label, color = TextPrimary, fontSize = config.labelSize.sp, lineHeight = (config.labelSize + 2).sp,
-                maxLines = config.labelLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+private fun MiniScreen(
+    config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>, blurSupported: Boolean,
+    screenW: Dp, screenH: Dp, width: Dp
+) {
+    val real = LocalDensity.current
+    val scale = width / screenW
+    val barTop = with(real) { WindowInsets.systemBars.getTop(real).toDp() }
+    val barBottom = with(real) { WindowInsets.systemBars.getBottom(real).toDp() }
+    val blur = with(real) { config.blurRadius.toDp() }
+    val frame = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .size(width, screenH * scale)
+            .clip(frame)
+            .border(1.dp, TextSecondary.copy(alpha = 0.3f), frame)
+            .clearAndSetSemantics {}
+    ) {
+        CompositionLocalProvider(LocalDensity provides Density(real.density * scale, real.fontScale)) {
+            HomeScreen(Modifier.fillMaxSize().then(if (config.background == BackgroundMode.BLUR && blurSupported) Modifier.blur(blur) else Modifier))
+            if (config.background != BackgroundMode.NONE) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = config.dimAmount)))
+            Surface(
+                shape = RoundedCornerShape(config.cornerRadius.dp),
+                color = CardBg.copy(alpha = config.panelOpacity),
+                border = drawerBorderFor(config),
+                modifier = Modifier.fillMaxSize().padding(
+                    start = config.marginH.dp, end = config.marginH.dp,
+                    top = barTop + config.marginV.dp,
+                    bottom = barBottom + (if (config.marginBottom < 0) config.marginV else config.marginBottom).dp
+                )
+            ) { MiniDrawer(config, group, apps, landscape = screenW > screenH) }
+        }
+        // look, don't touch
+        Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+        })
+    }
+}
+
+@Composable
+private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>, landscape: Boolean) {
+    val iconFor = rememberIconProvider(config)
+    val drag = remember { DragState() }
+    val bounds = remember { mutableMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
+    val rail: @Composable () -> Unit = {
+        CategoryRail(
+            categories = config.categories, selectedId = group.id, vertical = vertical, slideToSelect = false,
+            showNames = config.showGroupNames, rows = config.tabRows, animate = false,
+            edgeInset = (config.cornerRadius.dp * 0.35f).coerceAtLeast(8.dp),
+            onSelect = {}, onLongPress = {}, onReorder = {}
+        )
+    }
+    val pane: @Composable (Modifier) -> Unit = { m ->
+        Column(m.padding(PaneBleed)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(
+                    if (config.showGroupTitle) config.categories.firstOrNull { it.id == group.id }?.name.orEmpty() else "",
+                    color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 6.dp)
+                )
+                listOf(Icons.Rounded.Search, Icons.Rounded.Shop, Icons.Rounded.MoreVert).forEach {
+                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(it, null, tint = TextSecondary, modifier = Modifier.size(21.dp)) }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            val dash = config.dash.filter { it.groupId == group.id }
+            val atBottom = config.dashAtBottomFor(group.id)
+            val dashBlock: (@Composable () -> Unit)? = if (dash.isEmpty()) null else { {
+                Dashboard(
+                    items = dash, rows = config.dashRowsFor(group.id), cellH = dashRowHeight(config),
+                    style = if (config.dashTinted) config.dashStyle else DashStyle.NONE,
+                    apps = remember(apps) { apps.associateBy { it.key() } }, iconFor = iconFor, iconSize = config.iconSize.dp,
+                    drag = drag, editable = false, liveWidgets = false, atBottom = atBottom,
+                    joinRail = config.widgetsPinned && atBottom && config.tabPosition == TabPosition.BOTTOM,
+                    gestureBounds = bounds, onLaunch = { _, _ -> }, onUpdate = {}, onRemove = {}
+                )
+            } }
+            val pinned = config.widgetsPinned
+            if (pinned && !atBottom) dashBlock?.invoke()
+            Box(Modifier.weight(1f).then(if (config.appsCard) Modifier.appsCard() else Modifier)) {
+                AppGrid(
+                    items = group.items, showNames = config.showAppNames, anim = false, reorderEnabled = false, drag = drag,
+                    iconFor = iconFor, iconFilter = null, iconShape = RectangleShape, folderLook = folderLookFor(config),
+                    iconSize = config.iconSize.dp, labelSize = config.labelSize, labelLines = config.labelLines,
+                    rowSpacing = config.rowSpacing.dp, columns = if (landscape) config.columnsLandscape else config.columnsPortrait,
+                    onLaunch = { _, _ -> }, onOpenFolder = { _, _ -> }, onMenu = { _, _ -> }, onReorder = {},
+                    onDropOnTab = { _, _ -> }, onMerge = { _, _ -> },
+                    header = dashBlock.takeIf { !pinned && !atBottom },
+                    footer = dashBlock.takeIf { !pinned && atBottom }
+                )
+            }
+            if (pinned && atBottom) dashBlock?.invoke()
+        }
+    }
+    when (config.tabPosition) {
+        TabPosition.LEFT -> Row(Modifier.fillMaxSize()) { rail(); pane(Modifier.weight(1f).fillMaxHeight()) }
+        TabPosition.RIGHT -> Row(Modifier.fillMaxSize()) { pane(Modifier.weight(1f).fillMaxHeight()); rail() }
+        TabPosition.TOP -> Column(Modifier.fillMaxSize()) { rail(); pane(Modifier.weight(1f).fillMaxWidth()) }
+        TabPosition.BOTTOM -> Column(Modifier.fillMaxSize()) { pane(Modifier.weight(1f).fillMaxWidth()); rail() }
+    }
+}
+
+/** Stand-in home screen: has enough detail for blur, dim and opacity to be visible. */
+@Composable
+private fun HomeScreen(modifier: Modifier) = Box(
+    modifier
+        .background(Brush.linearGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFF2B4A6B), Color(0xFFD9A08B))))
+        .drawBehind {
+            val cell = 84.dp.toPx()
+            val icon = 52.dp.toPx()
+            val cols = (size.width / cell).toInt().coerceAtLeast(1)
+            val stepX = size.width / cols
+            val colours = listOf(Color.White, Color(0xFFFFD166), Color(0xFF9EE6B8), Color(0xFF20222B))
+            for (row in 1..(size.height / cell).toInt()) for (col in 0 until cols) drawRoundRect(
+                colours[(row * 3 + col) % colours.size],
+                Offset(col * stepX + (stepX - icon) / 2, row * cell - icon / 2), Size(icon, icon), CornerRadius(icon * 0.3f)
             )
         }
-    }
-}
+)
 
+/** Icons, folder and labels at the size they have in the drawer. */
 @Composable
-private fun MiniRail(config: DrawerConfig, vertical: Boolean) {
-    val cats = config.categories.take(7)
-    val tab: @Composable (Int) -> Unit = { i ->
-        val c = cats[i]
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .padding(2.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (i == 0) Accent.copy(alpha = 0.22f) else Color.Transparent)
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-        ) {
-            val own = c.color?.let { Color(it) }
-            Icon(iconForKey(c.iconKey), null, tint = if (i == 0) (own ?: Accent) else (own?.copy(alpha = 0.75f) ?: TextSecondary), modifier = Modifier.size(16.dp))
-            if (config.showGroupNames && c.name.isNotBlank()) {
-                Text(c.name, color = TextSecondary, fontSize = 7.sp, maxLines = 1)
-            }
-        }
+fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>) {
+    val iconFor = rememberIconProvider(config)
+    val look = folderLookFor(config)
+    val sample = remember(group, apps) {
+        (group.items.flatMap { if (it is FolderItem) it.apps else listOf((it as AppItem).app) } + apps).distinctBy { it.key() }.take(16)
     }
-    val twoRows = config.tabRows == 2
-    if (vertical) {
-        Row(Modifier.fillMaxHeight().background(RailBg).padding(4.dp)) {
-            cats.indices.chunked(if (twoRows) (cats.size + 1) / 2 else cats.size).forEach { col ->
-                Column { col.forEach { tab(it) } }
-            }
-        }
-    } else {
-        Column(Modifier.fillMaxWidth().background(RailBg).padding(4.dp)) {
-            cats.indices.chunked(if (twoRows) (cats.size + 1) / 2 else cats.size).forEach { row ->
-                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) { row.forEach { tab(it) } }
+    if (sample.isEmpty()) return
+    val folder = remember(group, sample) { group.items.filterIsInstance<FolderItem>().firstOrNull() }
+    val cells: List<Pair<String, @Composable () -> Unit>> =
+        listOf<Pair<String, @Composable () -> Unit>>(
+            (folder?.label ?: "Folder") to { FolderIcon(folder?.apps ?: sample.takeLast(9), config.iconSize.dp, iconFor, null, look) }
+        ) + sample.take(7).map { a -> a.label to { Image(iconFor(a), null, Modifier.size(config.iconSize.dp)) } }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(config.rowSpacing.dp.coerceAtMost(16.dp)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(CardBg)
+            .border(1.dp, TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
+            .padding(vertical = 14.dp, horizontal = 6.dp)
+            .clearAndSetSemantics {}
+    ) {
+        cells.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { (label, icon) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        icon()
+                        if (config.showAppNames) {
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                label, color = TextPrimary, fontSize = config.labelSize.sp, lineHeight = (config.labelSize + 2).sp,
+                                maxLines = config.labelLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

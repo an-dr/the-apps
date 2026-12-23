@@ -497,3 +497,7 @@ fun Modifier.bleed(): Modifier = this.layout { m, c ->
     val p = m.measure(c.copy(minWidth = (c.minWidth + extra).coerceAtMost(maxW), maxWidth = maxW))
     layout((p.width - extra).coerceAtLeast(0), p.height) { p.place(-extra / 2, 0) }
 }
+
+/** Rounded, slightly darker card around the app list, matching the widget area's Card style. */
+fun Modifier.appsCard(): Modifier =
+    clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.22f)).padding(horizontal = 12.dp, vertical = 6.dp)

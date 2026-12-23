@@ -132,7 +132,7 @@ fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
 data class IconPreset(val name: String, val apply: (DrawerConfig) -> DrawerConfig)
 
 val IconPresets = listOf(
-    IconPreset("Original") { it.copy(plateType = PlateType.NONE, iconContent = IconContent.FULL, iconColour = IconColour.ORIGINAL, iconScale = 1f) },
+    IconPreset("Original") { it.copy(iconShape = IconShape.ORIGINAL, plateType = PlateType.NONE, iconContent = IconContent.FULL, iconColour = IconColour.ORIGINAL, iconScale = 1f) },
     IconPreset("Monochrome") { it.copy(plateType = PlateType.NONE, iconContent = IconContent.GLYPH, iconColour = IconColour.WHITE, iconScale = 0.85f) },
     IconPreset("Pastel") { it.copy(iconShape = IconShape.CIRCLE, plateType = PlateType.FILL, themedPlateColor = 0xFF0C0D10, iconContent = IconContent.GLYPH, iconColour = IconColour.APP, iconScale = 0.72f) },
     IconPreset("Square line") { it.copy(iconShape = IconShape.SQUIRCLE, plateType = PlateType.FILL_OUTLINE, themedPlateColor = 0xFF0C0D10, themedOutline = 1f, themedOutlineColor = 0xFF3A3D45, iconContent = IconContent.GLYPH, iconColour = IconColour.WHITE, iconScale = 0.72f) },
