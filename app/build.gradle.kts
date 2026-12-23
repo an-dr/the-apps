@@ -4,6 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.kotlinx.kover")
 }
 
 // Versioning: versionName comes from version.properties (bump MAJOR/MINOR by hand),
@@ -63,15 +64,31 @@ android {
         textReport = true
     }
 
+    // Robolectric runs the real Android framework on the JVM, so screens are tested without a device
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        all { it.maxHeapSize = "4g" }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
 }
 
+// Coverage of the whole app, screens included. Only generated code is left out.
+kover.reports {
+    filters.excludes.androidGeneratedClasses()
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
+    testImplementation(platform("androidx.compose:compose-bom:2025.05.00"))
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.test.ext:junit-ktx:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
     implementation("androidx.activity:activity-compose:1.10.1")
