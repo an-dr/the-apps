@@ -113,12 +113,6 @@ fun SettingsDialog(
         confirmButton = {},
         text = {
             Column {
-                // Layout and Style change the whole drawer, Icons needs a close-up, System has nothing to show
-                when (tab) {
-                    0, 2 -> DrawerPreview(config, previewGroup, allApps, blurSupported)
-                    1 -> IconPreview(config, previewGroup, allApps)
-                }
-                Spacer(Modifier.height(8.dp))
                 androidx.compose.material3.PrimaryTabRow(
                     selectedTabIndex = tab,
                     containerColor = Color.Transparent,
@@ -135,6 +129,12 @@ fun SettingsDialog(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                // Layout and Style change the whole drawer, Icons needs a close-up, System has nothing to show
+                when (tab) {
+                    0, 2 -> DrawerPreview(config, previewGroup, allApps, blurSupported)
+                    1 -> IconPreview(config, previewGroup, allApps)
+                }
+                if (tab != 3) Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when (tab) {
                         0 -> LayoutTab(config, set)
