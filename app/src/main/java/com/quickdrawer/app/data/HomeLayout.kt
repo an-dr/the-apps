@@ -34,6 +34,8 @@ data class HomeLayout(
     val showLabels: Boolean = true,
     /** Nothing can be moved, resized or removed by accident. */
     val locked: Boolean = false,
+    /** Icon look of the home screen; null = the same as the drawer. */
+    val icons: IconLook? = null,
     /** The dock has been filled with the phone's default apps once. */
     val seeded: Boolean = false,
     val items: List<HomeItem> = emptyList()

@@ -9,7 +9,9 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -62,7 +64,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
@@ -92,6 +96,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.drawToBitmap
+import com.quickdrawer.app.DrawerSlide
 import com.quickdrawer.app.HomeDrag
 import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.data.AppEntry
@@ -100,6 +105,7 @@ import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeLayout.Companion.DOCK
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
@@ -143,8 +149,13 @@ fun HomeScreen(
     layout: HomeLayout,
     onLayout: (HomeLayout) -> Unit,
     homePresses: Int,
+    /** Counts up each time the user comes back from an app. */
+    returns: Int,
+    slide: DrawerSlide,
+    /** Blur of the home screen behind the open drawer, in pixels. */
+    blurRadius: Float,
     onLaunch: (AppEntry, Rect?) -> Unit,
-    onOpenDrawer: () -> Unit,
+    onNotifications: () -> Unit,
     onAddWidget: (AppWidgetProviderInfo, page: Int) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -172,6 +183,16 @@ fun HomeScreen(
     var picking by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
+    // leaving for an app and coming back: the whole screen zooms and fades a little
+    val zoom = remember { Animatable(1f) }
+    val fade = remember { Animatable(1f) }
+    var launching by remember { mutableStateOf<String?>(null) }
+    /** Item that was just dropped and where, so it glides from the finger into its cell. */
+    var landing by remember { mutableStateOf<Pair<String, Offset>?>(null) }
+    /** Folder that just took an app in: it bounces. */
+    var popped by remember { mutableStateOf<String?>(null) }
+    /** Items already seen; others grow in. */
+    val known = remember { layout.items.mapTo(HashSet()) { it.id } }
     val widgetViews = remember { mutableMapOf<Int, AppWidgetHostView>() }
 
     val shown = preview ?: layout
@@ -200,7 +221,8 @@ fun HomeScreen(
     val onLayoutNow by rememberUpdatedState(onLayout)
     val onLaunchNow by rememberUpdatedState(onLaunch)
     val appOfNow by rememberUpdatedState(appOf)
-    val openDrawerNow by rememberUpdatedState(onOpenDrawer)
+    val notificationsNow by rememberUpdatedState(onNotifications)
+    val animateNow by rememberUpdatedState(config.inAppAnimations)
     val removeBelow by rememberUpdatedState(statusTop + removeH)
     val iconPx by rememberUpdatedState(with(density) { config.iconSize.dp.toPx() })
     val navNow by rememberUpdatedState(navBottom)
@@ -215,9 +237,22 @@ fun HomeScreen(
         if (item.isWidget) Widgets.delete(ctx, item.widgetId)
         commit(layoutNow.remove(item.id))
     }
+    fun launchFrom(app: AppEntry, id: String) {
+        onLaunchNow(app, iconBounds[id])
+        if (!animateNow) return
+        launching = id
+        scope.launch { zoom.animateTo(1.1f, tween(260)) }
+        scope.launch {
+            fade.animateTo(0.25f, tween(220))
+            delay(900) // still here: the app didn't open
+            launching = null
+            launch { zoom.animateTo(1f) }
+            fade.animateTo(1f)
+        }
+    }
     fun open(item: HomeItem) {
         if (item.isFolder) openFolder = item.id
-        else if (item.isApp) appOfNow(item.appKey)?.let { onLaunchNow(it, iconBounds[item.id]) }
+        else if (item.isApp) appOfNow(item.appKey)?.let { launchFrom(it, item.id) }
     }
 
     fun targetFor(d: Drag): DropTarget? {
@@ -236,9 +271,11 @@ fun HomeScreen(
     }
 
     fun drop(d: Drag) {
+        landing = d.item.id to d.at - d.grab
+        popped = null
         when (val t = targetFor(d)) {
             DropTarget.Remove -> remove(d.item)
-            is DropTarget.Merge -> commit(carrying(d).merge(d.item.id, t.id))
+            is DropTarget.Merge -> { popped = t.id; commit(carrying(d).merge(d.item.id, t.id)) }
             is DropTarget.Cell -> commit(carrying(d).move(d.item.id, t.page, t.x, t.y))
             null -> Unit
         }
@@ -288,6 +325,14 @@ fun HomeScreen(
                 HomeDrag.Phase.CANCELLED -> { drag = null; preview = null; target = null; HomeDrag.state = null }
             }
         }
+    }
+
+    LaunchedEffect(returns) {
+        launching = null
+        if (returns <= 1 || !animateNow) { zoom.snapTo(1f); fade.snapTo(1f); return@LaunchedEffect }
+        zoom.snapTo(0.9f); fade.snapTo(0.2f)
+        launch { zoom.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f)) }
+        fade.animateTo(1f, tween(260))
     }
 
     LaunchedEffect(homePresses) {
@@ -366,12 +411,26 @@ fun HomeScreen(
             when {
                 lifted -> if (hit != null && !hit.isWidget) open(hit)
 
-                m != null && abs(m.y) > abs(m.x) -> {
-                    // a list inside a widget keeps its own scrolling
-                    if (m.y < 0 && !scrollsItself) {
-                        var opened = false
-                        follow { p, _, _ -> if (!opened && start.y - p.y > 40.dp.toPx()) { opened = true; openDrawerNow() } }
+                // up: the drawer comes with the finger; it can be pushed back before letting go
+                // (a list inside a widget keeps its own scrolling)
+                m != null && abs(m.y) > abs(m.x) && scrollsItself -> Unit
+
+                m != null && abs(m.y) > abs(m.x) && m.y < 0 -> {
+                    val speed = VelocityTracker()
+                    val from = start.y + m.y
+                    val finished = follow { p, _, t ->
+                        speed.addPosition(t, p)
+                        slide.drag((from - p.y) / (size.height * 0.8f))
                     }
+                    val v = -speed.calculateVelocity().y
+                    val fast = 300.dp.toPx()
+                    slide.settle(finished && (v > fast || (slide.shown > 0.22f && v > -fast)), v / size.height)
+                }
+
+                // down: notifications
+                m != null && abs(m.y) > abs(m.x) -> {
+                    var opened = false
+                    follow { p, _, _ -> if (!opened && p.y - start.y > 24.dp.toPx()) { opened = true; notificationsNow() } }
                 }
 
                 m != null -> {
@@ -431,7 +490,17 @@ fun HomeScreen(
 
     val face: @Composable (HomeItem, Boolean, Boolean) -> Unit = { item, named, merging ->
         val name = if (item.isFolder) item.folderName else appOf(item.appKey)?.label.orEmpty()
-        val scale by animateFloatAsState(if (merging) 1.15f else if (pressed == item.id) 0.92f else 1f, spring(stiffness = 900f), label = "press")
+        val scale by animateFloatAsState(
+            when {
+                launching == item.id -> 1.3f
+                merging -> 1.18f
+                pressed == item.id -> 0.88f
+                else -> 1f
+            },
+            spring(dampingRatio = 0.55f, stiffness = 700f), label = "press"
+        )
+        val bounce = remember { Animatable(1f) }
+        LaunchedEffect(popped) { if (popped == item.id && config.inAppAnimations) { bounce.snapTo(1.25f); bounce.animateTo(1f, spring(0.4f, 420f)) } }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -439,7 +508,7 @@ fun HomeScreen(
         ) {
             val icon = Modifier
                 .onGloballyPositioned { iconBounds[item.id] = it.boundsInWindow() }
-                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX }
                 .size(config.iconSize.dp)
             val app = if (item.isApp) appOf(item.appKey) else null
             when {
@@ -457,14 +526,21 @@ fun HomeScreen(
 
     val placed: @Composable (HomeItem) -> Unit = { item ->
         val r = geo.rect(item)
-        val at by animateOffsetAsState(r.topLeft, spring(stiffness = 500f), label = "at")
+        val landed = landing?.takeIf { it.first == item.id }
+        val at = remember { Animatable(landed?.second ?: r.topLeft, Offset.VectorConverter) }
+        LaunchedEffect(r.topLeft, landed) {
+            if (landed != null) { at.snapTo(landed.second); landing = null }
+            if (config.inAppAnimations) at.animateTo(r.topLeft, spring(dampingRatio = 0.78f, stiffness = 420f)) else at.snapTo(r.topLeft)
+        }
+        val grow = remember { Animatable(if (item.id in known || landed != null || !config.inAppAnimations) 1f else 0.3f) }
+        LaunchedEffect(Unit) { known += item.id; grow.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 420f)) }
         val w = with(density) { r.width.toDp() }
         val h = with(density) { r.height.toDp() }
         Box(
             Modifier
-                .offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
+                .offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }
                 .size(w, h)
-                .graphicsLayer { alpha = if (drag?.item?.id == item.id) 0f else 1f }
+                .graphicsLayer { alpha = if (drag?.item?.id == item.id) 0f else 1f; scaleX = grow.value; scaleY = grow.value }
                 .then(
                     if (item.isWidget) Modifier else Modifier.semantics(mergeDescendants = true) {
                         contentDescription = if (item.isFolder) "Folder ${item.folderName}" else appOf(item.appKey)?.label ?: "App"
@@ -481,8 +557,22 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
         if (screen != IntSize.Zero) Box(Modifier.fillMaxSize().then(gestures)) {
+          Box(
+              Modifier.fillMaxSize().graphicsLayer {
+                  val l = slide.level
+                  scaleX = zoom.value * (1f - 0.07f * l); scaleY = scaleX
+                  alpha = fade.value
+                  // stepped like the wallpaper's blur: rebuilding it every frame costs smoothness
+                  val r = (blurRadius * l / 8f).roundToInt() * 8f
+                  renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && r > 0f) BlurEffect(r, r, TileMode.Decal) else null
+              }
+          ) {
             HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = 2, modifier = Modifier.fillMaxSize()) { page ->
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    // pages shrink and fade a little as they leave
+                    val away = if (config.inAppAnimations) abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(0f, 1f) else 0f
+                    scaleX = 1f - 0.12f * away; scaleY = scaleX; alpha = 1f - 0.5f * away
+                }) {
                     // where the item will land
                     val t = target
                     val d = drag
@@ -498,7 +588,11 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, (geo.dock.top - 17.dp.toPx()).roundToInt()) }
             ) {
-                repeat(pageCount) { Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it == pager.currentPage) 0.95f else 0.4f))) }
+                repeat(pageCount) {
+                    val here = it == pager.currentPage
+                    val dot by animateFloatAsState(if (here) 1f else 0f, spring(stiffness = 500f), label = "dot")
+                    Box(Modifier.size((6 + 12 * dot).dp, 6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.4f + 0.55f * dot)))
+                }
             }
             (target as? DropTarget.Cell)?.takeIf { it.page == DOCK }?.let { t ->
                 drag?.let { Landing(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
@@ -508,6 +602,7 @@ fun HomeScreen(
             // resize frame around a widget
             shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { ResizeFrame(geo.rect(it)) }
 
+          }
             if (drag != null) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -523,12 +618,14 @@ fun HomeScreen(
             }
 
             drag?.let { d ->
+                val lift = remember(d.item.id) { Animatable(1f) }
+                LaunchedEffect(d.item.id) { lift.animateTo(1.12f, spring(dampingRatio = 0.5f, stiffness = 500f)) }
                 val sz = with(density) { androidx.compose.ui.unit.DpSize(d.size.width.toDp(), d.size.height.toDp()) }
                 Box(
                     Modifier
                         .offset { (d.at - d.grab).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                         .size(sz)
-                        .graphicsLayer { scaleX = 1.06f; scaleY = 1.06f; alpha = 0.9f }
+                        .graphicsLayer { scaleX = lift.value; scaleY = scaleX; alpha = 0.92f }
                 ) {
                     if (!d.item.isWidget) face(d.item, false, false)
                     else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)))
@@ -577,7 +674,7 @@ fun HomeScreen(
             FolderDialog(
                 folder = FolderItem(FolderDef(f.id, f.folderName, "", f.folderApps), f.folderApps.mapNotNull(appOf)),
                 iconFor = iconFor, iconFilter = null, iconShape = RectangleShape, look = folderLook,
-                onLaunch = { openFolder = null; onLaunch(it, null) },
+                onLaunch = { openFolder = null; launchFrom(it, f.id) },
                 onRemoveApp = { app ->
                     // the stored key can differ from the app's current one after an update
                     val key = f.folderApps.firstOrNull { appOf(it)?.key() == app.key() }

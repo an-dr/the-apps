@@ -125,8 +125,19 @@ fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
         cfg.plateType, cfg.iconShape, cfg.themedPlateColor, cfg.themedOutline, cfg.themedOutlineColor,
         cfg.iconContent, cfg.iconColour, cfg.themedGlyphColor, cfg.iconScale, accent
     )
-    val cache = remember(key) { HashMap<String, ImageBitmap>() }
-    return remember(key) { { a -> cache.getOrPut(a.key()) { renderIcon(a, cfg, accent) } } }
+    val cache = remember(key) { IconCache.forLook(key) }
+    return remember(key) { { a ->
+        // an update can bring a new icon under the same key
+        cache[a.key()]?.takeIf { it.first === a.icon }?.second ?: renderIcon(a, cfg, accent).also { cache[a.key()] = a.icon to it }
+    } }
+}
+
+/** Rendered icons of the last few looks, so reopening the drawer or the home screen doesn't draw them all again. */
+private object IconCache {
+    private val looks = object : LinkedHashMap<List<Any>, HashMap<String, Pair<ImageBitmap, ImageBitmap>>>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, HashMap<String, Pair<ImageBitmap, ImageBitmap>>>) = size > 3
+    }
+    fun forLook(key: List<Any>) = looks.getOrPut(key) { HashMap() }
 }
 
 data class IconPreset(val name: String, val apply: (DrawerConfig) -> DrawerConfig)

@@ -30,6 +30,18 @@ class ToggleActivity : Activity() {
             return
         }
         val drawer = MainActivity.instance?.get()?.takeIf { MainActivity.visible && !it.isFinishing }
+        // with our home screen in front, its built-in drawer is the one to use
+        val home = HomeActivity.current
+        if (home != null && drawer == null) {
+            when (intent?.action) {
+                ACTION_OPEN -> home.showDrawer()
+                ACTION_CLOSE -> home.hideDrawer()
+                else -> if (home.drawerOpen) home.hideDrawer() else home.showDrawer()
+            }
+            finish()
+            overridePendingTransition(0, 0)
+            return
+        }
         val wantOpen = when (intent?.action) {
             ACTION_OPEN -> true
             ACTION_CLOSE -> false

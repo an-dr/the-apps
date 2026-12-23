@@ -56,6 +56,8 @@ import com.quickdrawer.app.HomeRole
 import com.quickdrawer.app.data.DashStyle
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeStore
+import com.quickdrawer.app.data.IconLook
+import com.quickdrawer.app.data.styled
 import kotlinx.coroutines.launch
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.SplitMethod
@@ -84,8 +86,11 @@ fun SettingsDialog(
     previewGroup: PreviewGroup,
     allApps: List<AppEntry> = emptyList()
 ) {
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var iconsForHome by rememberSaveable { mutableStateOf(false) }
     val set: (DrawerConfig) -> Unit = onConfigChange
+    remember { HomeStore.load(appContext) }
 
     // Backup file pickers
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -133,16 +138,31 @@ fun SettingsDialog(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                // the home screen can have its own icon look, edited with the same controls
+                val home = HomeStore.layout
+                val homeOn = remember { HomeRole.isEnabled(context) }
+                val editingHome = homeOn && iconsForHome
                 // Layout and Style change the whole drawer, Icons needs a close-up, System has nothing to show
                 when (tab) {
                     0, 2 -> DrawerPreview(config, previewGroup, allApps, blurSupported)
-                    1 -> IconPreview(config, previewGroup, allApps)
+                    1 -> IconPreview(if (editingHome) home.styled(config) else config, previewGroup, allApps)
                 }
                 if (tab != 3) Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when (tab) {
                         0 -> LayoutTab(config, set)
-                        1 -> IconsTab(config, set)
+                        1 -> {
+                            if (homeOn) Card("Icons on") {
+                                MenuSelect("Place", listOf(false, true), iconsForHome, { if (it) "Home screen" else "Drawer" }) { iconsForHome = it }
+                                if (editingHome) ToggleRow("Same as the drawer", "Off: the home screen gets its own icons, folders and labels", home.icons == null) { same ->
+                                    HomeStore.set(context, home.copy(icons = if (same) null else IconLook.of(config)))
+                                }
+                            }
+                            if (!editingHome) IconsTab(config, set)
+                            else if (home.icons != null) IconsTab(home.styled(config)) {
+                                HomeStore.set(context, home.copy(icons = IconLook.of(it), showLabels = it.showAppNames))
+                            }
+                        }
                         2 -> StyleTab(config, set, blurSupported)
                         else -> SystemTab(
                             config, set, allApps, backupMsg,
@@ -301,7 +321,7 @@ private fun StyleTab(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported
         ToggleRow("Opening and closing", "The drawer fades in and slides away", c.animation != OpenAnimation.NONE) {
             set(c.copy(animation = if (it) OpenAnimation.FADE else OpenAnimation.NONE))
         }
-        ToggleRow("Inside the drawer", "Switching groups, icons, search, app launch", c.inAppAnimations) { set(c.copy(inAppAnimations = it)) }
+        ToggleRow("Everything else", "Groups, search, home screen, app launch", c.inAppAnimations) { set(c.copy(inAppAnimations = it)) }
     }
 }
 
@@ -407,7 +427,7 @@ private fun HomeCard() {
             }) { Text(if (default) "Change" else "Use as home", color = Accent) }
         }
         HomeLayoutControls(HomeStore.layout) { HomeStore.set(ctx, it) }
-        Hint("To add an app, open this drawer from the home screen, then hold the app and drag it out. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
+        Hint("To add an app, swipe up on the home screen, then hold the app and drag it out. Swipe down for notifications. Its icon look is on the Icons tab. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
     }
 }
 

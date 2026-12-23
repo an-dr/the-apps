@@ -1,0 +1,162 @@
+package com.quickdrawer.app
+
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.CategoryStore
+import com.quickdrawer.app.data.DashGrid
+import com.quickdrawer.app.data.DashItem
+import com.quickdrawer.app.data.DrawerConfig
+import com.quickdrawer.app.data.HomeStore
+import com.quickdrawer.app.data.dashRowsFor
+import com.quickdrawer.app.ui.DrawerColors
+import com.quickdrawer.app.ui.DrawerScreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+fun applyColors(cfg: DrawerConfig) {
+    DrawerColors.accent = Color(cfg.accentColor)
+    DrawerColors.panel = Color(cfg.panelColor)
+}
+
+/**
+ * Where the drawer is while the home screen hosts it: 0 = below the screen, 1 = open.
+ * Everything that moves with it (drawer, home screen, blur, dim) reads [level], so it all follows the finger.
+ */
+class DrawerSlide {
+    /** Set by the composition: animations need its frame clock. */
+    var scope: CoroutineScope? = null
+    private var job: Job? = null
+
+    var shown by mutableFloatStateOf(0f)
+        private set
+    /** How far the open drawer has been pulled away by its own gestures, 0..1. */
+    var pulledAway by mutableFloatStateOf(0f)
+    /** Where it is heading, or resting. */
+    var open by mutableStateOf(false)
+        private set
+    val level: Float get() = shown * (1f - pulledAway)
+
+    fun drag(to: Float) {
+        job?.cancel()
+        shown = to.coerceIn(0f, 1f)
+    }
+
+    /** [velocity] is in drawer heights per second, positive when opening. */
+    fun settle(open: Boolean, velocity: Float = 0f) {
+        // already off screen (dragged away, or an app taken out of it): nothing left to animate
+        if (!open && pulledAway >= 1f) return snapClosed()
+        this.open = open
+        job?.cancel()
+        val s = scope ?: return if (open) shown = 1f else snapClosed()
+        job = s.launch {
+            animate(shown, if (open) 1f else 0f, velocity, spring(dampingRatio = 1f, stiffness = 420f)) { v, _ -> shown = v.coerceIn(0f, 1f) }
+            if (!open) snapClosed()
+        }
+    }
+
+    fun snapClosed() {
+        job?.cancel()
+        open = false
+        shown = 0f
+        pulledAway = 0f
+    }
+}
+
+@Composable
+fun rememberBlurSupported(activity: ComponentActivity): Boolean {
+    if (Build.VERSION.SDK_INT < 31) return false
+    var supported by remember { mutableStateOf(activity.windowManager.isCrossWindowBlurEnabled) }
+    DisposableEffect(Unit) {
+        val listener = java.util.function.Consumer<Boolean> { supported = it }
+        activity.windowManager.addCrossWindowBlurEnabledListener(listener)
+        onDispose { activity.windowManager.removeCrossWindowBlurEnabledListener(listener) }
+    }
+    return supported
+}
+
+/** The drawer with everything it needs from its activity; used by the drawer's own window and by the home screen. */
+@Composable
+fun DrawerHost(
+    activity: ComponentActivity,
+    widgetAdder: WidgetAdder,
+    apps: List<AppEntry>,
+    isLoading: Boolean,
+    config: DrawerConfig,
+    /** Reads the config at the time of the call: adding a widget finishes long after it was started. */
+    currentConfig: () -> DrawerConfig,
+    setConfig: (DrawerConfig) -> Unit,
+    blurSupported: Boolean,
+    onLaunchApp: (AppEntry, Rect?) -> Unit,
+    onDismiss: () -> Unit,
+    onDismissProgress: (Float) -> Unit,
+    onClosing: () -> Unit = {},
+    closeSignal: Int = 0,
+    hosted: Boolean = false,
+    active: Boolean = true
+) {
+    val store = remember { CategoryStore(activity.applicationContext) }
+    val change: (DrawerConfig) -> Unit = { new ->
+        val keepChanged = new.keepAlive != currentConfig().keepAlive
+        setConfig(new)
+        applyColors(new)
+        store.save(new)
+        if (keepChanged) KeepAliveService.sync(activity)
+    }
+    val labelled = remember(apps, config.customLabels) {
+        if (config.customLabels.isEmpty()) apps
+        else apps.map { a -> config.customLabels["${a.packageName}/${a.activityName}"]?.let { a.copy(label = it) } ?: a }
+            .sortedBy { it.label.lowercase() }
+    }
+    DrawerScreen(
+        apps = labelled,
+        isLoading = isLoading,
+        config = config,
+        onConfigChange = change,
+        onLaunchApp = { entry, bounds -> onLaunchApp(entry, bounds.takeIf { config.inAppAnimations }) },
+        onAddWidget = { gid, info ->
+            widgetAdder.start(info) { id ->
+                val c = currentConfig()
+                val w = WidgetAdder.columns(info, DashGrid.COLS)
+                val h = WidgetAdder.rows(info, 4)
+                val (x, y) = DashGrid.place(c.dash.filter { it.groupId == gid }, w, h, c.dashRowsFor(gid))
+                change(c.copy(dash = c.dash + DashItem("w$id", gid, widgetId = id, x = x, y = y, w = w, h = h)))
+            }
+        },
+        onLaunchSplit = { entry ->
+            SplitScreen.open(activity, entry, config.splitMethod, onDismiss)?.let { Toast.makeText(activity, it, Toast.LENGTH_LONG).show() }
+        },
+        onDismiss = onDismiss,
+        closeSignal = closeSignal,
+        onClosing = onClosing,
+        onDismissProgress = onDismissProgress,
+        blurSupported = blurSupported,
+        appVersion = BuildConfig.VERSION_NAME,
+        onExport = {
+            // the home screen lives in its own file; a backup carries both
+            HomeStore.load(activity)
+            store.exportJson(config.copy(home = HomeStore.layout))
+        },
+        onImport = { text ->
+            val backup = store.importJson(text)
+            backup?.home?.let { HomeStore.set(activity, it) }
+            if (backup != null) { change(backup.copy(home = null)); KeepAliveService.sync(activity) }
+            backup != null
+        },
+        hosted = hosted,
+        active = active
+    )
+}

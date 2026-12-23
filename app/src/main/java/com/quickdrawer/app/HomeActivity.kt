@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.WindowManager
 import android.provider.MediaStore
 import android.provider.Telephony
 import android.widget.Toast
@@ -24,22 +26,35 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.lifecycleScope
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
+import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.CategoryStore
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeStore
-import com.quickdrawer.app.ui.DrawerColors
+import com.quickdrawer.app.data.styled
 import com.quickdrawer.app.ui.HomeScreen
 import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** The Apps as the phone's home screen. Off until the user turns it on in Settings; the drawer opens on top of it. */
 class HomeActivity : ComponentActivity() {
@@ -92,31 +107,101 @@ class HomeActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                val scope = rememberCoroutineScope()
+                SideEffect { slide.scope = scope }
                 val named = remember(apps, config.customLabels) {
                     apps.map { a -> config.customLabels[a.key()]?.let { a.copy(label = it) } ?: a }
                 }
-                HomeScreen(
-                    apps = named,
-                    config = config,
-                    layout = HomeStore.layout,
-                    onLayout = { HomeStore.set(this, it) },
-                    homePresses = homePresses,
-                    onLaunch = { app, from -> launchEntry(app, from.takeIf { config.inAppAnimations }) },
-                    onOpenDrawer = ::openDrawer,
-                    onAddWidget = ::addWidget
-                )
+                val blurSupported = rememberBlurSupported(this)
+                val layout = HomeStore.layout
+                val blur = config.background == BackgroundMode.BLUR && blurSupported
+                LaunchedEffect(blur, config.blurRadius) {
+                    // stepped: every change makes the system rebuild the wallpaper blur
+                    snapshotFlow { (slide.level * 12).roundToInt() / 12f }.collect { setWallpaperBlur(if (blur) (config.blurRadius * it).toInt() else 0) }
+                }
+                Box(Modifier.fillMaxSize()) {
+                    HomeScreen(
+                        apps = named,
+                        config = remember(layout, config) { layout.styled(config) },
+                        layout = layout,
+                        onLayout = { HomeStore.set(this@HomeActivity, it) },
+                        homePresses = homePresses,
+                        returns = returns,
+                        slide = slide,
+                        blurRadius = if (blur) config.blurRadius.toFloat() else 0f,
+                        onLaunch = { app, from -> launchEntry(app, from.takeIf { config.inAppAnimations }) },
+                        onNotifications = { openNotifications(this@HomeActivity) },
+                        onAddWidget = ::addWidget
+                    )
+                    val dim = if (config.background == BackgroundMode.NONE) 0f else config.dimAmount
+                    Box(Modifier.fillMaxSize().drawBehind { if (slide.level > 0f) drawRect(Color.Black, alpha = dim * slide.level) })
+
+                    // Built in advance and kept below the screen, so it's there from the first movement of the finger
+                    var ready by remember { mutableStateOf(false) }
+                    LaunchedEffect(apps.isNotEmpty()) { if (apps.isNotEmpty()) { delay(600); ready = true } }
+                    val onScreen by remember { derivedStateOf { slide.shown > 0f } }
+                    // After it closed, start over with a fresh one (first group, no search), once things are calm
+                    var used by remember { mutableStateOf(false) }
+                    var session by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(onScreen) {
+                        if (onScreen) used = true
+                        else if (used) { delay(250); used = false; session++ }
+                    }
+                    if (ready || onScreen) key(session) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { translationY = (1f - slide.shown) * size.height }
+                                .then(if (onScreen) Modifier else Modifier.clearAndSetSemantics {})
+                        ) {
+                            DrawerHost(
+                                activity = this@HomeActivity,
+                                widgetAdder = widgetAdder,
+                                apps = apps,
+                                isLoading = apps.isEmpty(),
+                                config = config,
+                                currentConfig = { config },
+                                setConfig = { config = it },
+                                blurSupported = blurSupported,
+                                onLaunchApp = { app, from ->
+                                    launchEntry(app, from)
+                                    leaving = true
+                                    // normally closed in onStop, unseen; this is for an app that didn't open
+                                    main.postDelayed({ if (leaving) { leaving = false; slide.settle(false) } }, 1200)
+                                },
+                                onDismiss = { slide.settle(false) },
+                                onDismissProgress = { slide.pulledAway = it },
+                                hosted = true,
+                                active = slide.open
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 
-    private fun reloadConfig() {
-        config = CategoryStore(applicationContext).load()
-        DrawerColors.accent = Color(config.accentColor)
-        DrawerColors.panel = Color(config.panelColor)
+    private val slide = DrawerSlide()
+    /** An app was opened from the drawer: close it once the home screen is out of sight. */
+    private var leaving = false
+    private var startedAt = 0L
+    private var returns by mutableIntStateOf(0)
+
+    val drawerOpen: Boolean get() = slide.open
+    fun showDrawer() = slide.settle(true)
+    fun hideDrawer() = slide.settle(false)
+
+    private var wallpaperBlur = 0
+    private fun setWallpaperBlur(radius: Int) {
+        if (Build.VERSION.SDK_INT < 31 || radius == wallpaperBlur) return
+        wallpaperBlur = radius
+        if (radius > 0) window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND) else window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.attributes = window.attributes.apply { blurBehindRadius = radius }
     }
 
-    private fun openDrawer() {
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun reloadConfig() {
+        config = CategoryStore(applicationContext).load()
+        applyColors(config)
     }
 
     private fun addWidget(info: AppWidgetProviderInfo, page: Int) = widgetAdder.start(info) { id ->
@@ -146,6 +231,8 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         shown = this
+        startedAt = SystemClock.uptimeMillis()
+        returns++
         Widgets.startListening(this)
     }
 
@@ -157,6 +244,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (shown === this) shown = null
+        if (leaving) { leaving = false; slide.snapClosed() }
         Widgets.stopListening(this)
         // leaving normally counts as a healthy run
         main.removeCallbacks(markHealthy)
@@ -173,12 +261,19 @@ class HomeActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (!intent.hasCategory(Intent.CATEGORY_HOME)) return
         MainActivity.instance?.get()?.takeIf { !it.isFinishing }?.finish()
-        homePresses++
+        when {
+            !slide.open -> homePresses++
+            // arriving from another app: be home at once; pressed on the drawer: slide it away
+            SystemClock.uptimeMillis() - startedAt < 700 -> slide.snapClosed()
+            else -> slide.settle(false)
+        }
     }
 
     companion object {
         /** On screen, possibly with the drawer over it. */
         val visible: Boolean get() = shown != null
+        /** The home screen, while it is on screen. */
+        val current: HomeActivity? get() = shown
         private var shown: HomeActivity? = null
     }
 

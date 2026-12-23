@@ -7,10 +7,10 @@ import android.content.Intent
 import androidx.compose.ui.geometry.Rect
 import com.quickdrawer.app.data.AppEntry
 
-/** Opens an app, growing it from its icon when [from] is given. */
+/** Opens an app, unfolding it out of its icon when [from] is given. */
 fun Activity.launchEntry(entry: AppEntry, from: Rect?) {
     val options = from?.let {
-        ActivityOptions.makeScaleUpAnimation(
+        ActivityOptions.makeClipRevealAnimation(
             window.decorView, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()
         ).toBundle()
     }

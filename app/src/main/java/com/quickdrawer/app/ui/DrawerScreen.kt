@@ -173,7 +173,11 @@ fun DrawerScreen(
     onImport: (String) -> Boolean = { false },
     onClosing: () -> Unit = {},
     onDismissProgress: (Float) -> Unit = {},
-    closeSignal: Int = 0
+    closeSignal: Int = 0,
+    /** Inside the home screen, which slides it in and out itself. */
+    hosted: Boolean = false,
+    /** Hosted and waiting off screen: must not react to Back. */
+    active: Boolean = true
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
@@ -462,7 +466,7 @@ fun DrawerScreen(
     val folderLook = folderLookFor(config)
 
     // Appearance animation: enter on first frame, play exit before dismissing
-    var shown by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(hosted) }
     val animScope = rememberCoroutineScope()
     // Start the open animation only once the system-bar insets are known; otherwise the drawer is laid out
     // without them for a frame or two and jumps when they arrive (visible flicker)
@@ -472,7 +476,7 @@ fun DrawerScreen(
         withTimeoutOrNull(250) { snapshotFlow { insetsReady.value }.first { it } }
         shown = true
     }
-    val animatedDismiss: () -> Unit = {
+    val animatedDismiss: () -> Unit = if (hosted) onDismiss else { {
         onClosing() // background clears first, then the drawer leaves
         if (config.animation == OpenAnimation.NONE) animScope.launch { delay(160); onDismiss() } else {
             animScope.launch {
@@ -482,7 +486,7 @@ fun DrawerScreen(
                 onDismiss()
             }
         }
-    }
+    } }
     SideEffect { dismissRef[0] = animatedDismiss }
     // close requested from outside (toggle shortcut / intent)
     LaunchedEffect(closeSignal) { if (closeSignal > 0) animatedDismiss() }
@@ -969,9 +973,9 @@ fun DrawerScreen(
         }
     }
 
-    BackHandler(onBack = animatedDismiss)
-    BackHandler(enabled = selectMode, onBack = exitSelect)
-    BackHandler(enabled = searchOpen) { searchOpen = false }
+    BackHandler(enabled = active, onBack = animatedDismiss)
+    BackHandler(enabled = active && selectMode, onBack = exitSelect)
+    BackHandler(enabled = active && searchOpen) { searchOpen = false }
 
     if (showMovePicker) {
         AlertDialog(

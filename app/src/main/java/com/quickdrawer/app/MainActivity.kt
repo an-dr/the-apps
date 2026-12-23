@@ -1,6 +1,5 @@
 package com.quickdrawer.app
 
-import com.quickdrawer.app.data.dashRowsFor
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -21,11 +20,12 @@ import com.quickdrawer.app.data.AppRepository
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.CategoryStore
-import com.quickdrawer.app.ui.DrawerScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Our own home screen carries the drawer itself; a second one on top would only be slower
+        HomeActivity.current?.let { it.showDrawer(); finish(); return }
         enableEdgeToEdge()
 
         val store = CategoryStore(applicationContext)
@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
                 var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
                 var isLoading by remember { mutableStateOf(true) }
                 var config by remember { mutableStateOf(store.load()) }
-                var blurSupported by remember { mutableStateOf(isBlurSupported()) }
+                val blurSupported = rememberBlurSupported(this)
 
                 LaunchedEffect(config.background, config.blurRadius, config.dimAmount, blurSupported) {
                     applyWindowBackground(config, blurSupported)
@@ -60,40 +60,16 @@ class MainActivity : ComponentActivity() {
                     // Back from App info / uninstall: pick up removed or renamed apps
                     if (resumeTick > 1) apps = AppRepository.getApps(applicationContext, forceRefresh = true)
                 }
-                val labelled = remember(apps, config.customLabels) {
-                    if (config.customLabels.isEmpty()) apps
-                    else apps.map { a -> config.customLabels["${a.packageName}/${a.activityName}"]?.let { a.copy(label = it) } ?: a }
-                        .sortedBy { it.label.lowercase() }
-                }
-                DrawerScreen(
-                    apps = labelled,
+                DrawerHost(
+                    activity = this,
+                    widgetAdder = widgetAdder,
+                    apps = apps,
                     isLoading = isLoading,
                     config = config,
-                    onConfigChange = { updated ->
-                        val keepChanged = updated.keepAlive != config.keepAlive
-                        config = updated
-                        applyColors(updated)
-                        store.save(updated)
-                        if (keepChanged) KeepAliveService.sync(this@MainActivity)
-                    },
-                    onLaunchApp = { entry, bounds ->
-                        launchEntry(entry, if (config.inAppAnimations) bounds else null)
-                        finish()
-                    },
-                    onAddWidget = { gid, info ->
-                        widgetAdder.start(info) { id ->
-                            val w = WidgetAdder.columns(info, 4)
-                            val h = WidgetAdder.rows(info, 4)
-                            val (x, y) = com.quickdrawer.app.data.DashGrid.place(config.dash.filter { it.groupId == gid }, w, h, config.dashRowsFor(gid))
-                            config = config.copy(dash = config.dash + com.quickdrawer.app.data.DashItem("w$id", gid, widgetId = id, x = x, y = y, w = w, h = h))
-                            store.save(config)
-                        }
-                    },
-                    onLaunchSplit = { entry ->
-                        SplitScreen.open(this@MainActivity, entry, config.splitMethod) { finish() }?.let { msg ->
-                            android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    },
+                    currentConfig = { config },
+                    setConfig = { config = it },
+                    blurSupported = blurSupported,
+                    onLaunchApp = { entry, bounds -> launchEntry(entry, bounds); finish() },
                     onDismiss = { finish() },
                     closeSignal = closeSignal,
                     onClosing = { animateBackground(config, blurSupported, 0f, 160L) },
@@ -105,39 +81,8 @@ class MainActivity : ComponentActivity() {
                             applyWindowBackground(config, blurSupported)
                         }
                         lastDragFraction = f
-                    },
-                    blurSupported = blurSupported,
-                    appVersion = BuildConfig.VERSION_NAME,
-                    onExport = { run {
-                        // the home screen lives in its own file; a backup carries both
-                        com.quickdrawer.app.data.HomeStore.load(this@MainActivity)
-                        store.exportJson(config.copy(home = com.quickdrawer.app.data.HomeStore.layout))
-                    } },
-                    onImport = { text ->
-                        val backup = store.importJson(text)
-                        backup?.home?.let { com.quickdrawer.app.data.HomeStore.set(this@MainActivity, it) }
-                        val imported = backup?.copy(home = null)
-                        if (imported != null) {
-                            config = imported
-                            applyColors(imported)
-                            store.save(imported)
-                            KeepAliveService.sync(this@MainActivity)
-                        }
-                        imported != null
                     }
                 )
-
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    val listener = java.util.function.Consumer<Boolean> { blurSupported = it }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        windowManager.addCrossWindowBlurEnabledListener(listener)
-                    }
-                    onDispose {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            windowManager.removeCrossWindowBlurEnabledListener(listener)
-                        }
-                    }
-                }
             }
         }
     }
@@ -179,14 +124,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumeTick++
     }
-
-    private fun applyColors(cfg: DrawerConfig) {
-        com.quickdrawer.app.ui.DrawerColors.accent = androidx.compose.ui.graphics.Color(cfg.accentColor)
-        com.quickdrawer.app.ui.DrawerColors.panel = androidx.compose.ui.graphics.Color(cfg.panelColor)
-    }
-
-    private fun isBlurSupported(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && windowManager.isCrossWindowBlurEnabled
 
     /** Blur/dim whatever is behind this translucent window (home screen or the app underneath). */
     /** 0 = no blur/dim, 1 = full; animated so the background eases in and out with the drawer. */

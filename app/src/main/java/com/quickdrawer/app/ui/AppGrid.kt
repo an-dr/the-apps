@@ -480,8 +480,9 @@ fun AppGrid(
                         when (item) {
                             is FolderItem -> onOpenFolder(item, iconBounds)
                             is AppItem -> if (anim) {
-                                launching = true
-                                scope.launch { delay(110); onLaunch(item.app, iconBounds) }
+                                launching = true // pops while the app unfolds from it; no waiting first
+                                onLaunch(item.app, iconBounds)
+                                scope.launch { delay(600); launching = false }
                             } else onLaunch(item.app, iconBounds)
                         }
                     }
