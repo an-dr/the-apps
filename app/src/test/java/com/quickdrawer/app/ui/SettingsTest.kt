@@ -41,9 +41,9 @@ class SettingsTest : DrawerTest() {
     }
     private fun swatch(title: String, nth: Int) {
         // swatches have no text: they follow their title, in a sideways-scrolling row
-        val y = row(title).performScrollTo().fetchSemanticsNode().boundsInRoot
+        val y = row(title).performScrollTo().fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
         val all = ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.keyNotDefined(SemanticsProperties.Text) and SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-        val i = all.fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.top >= y.bottom - 1 && it.value.boundsInRoot.top < y.bottom + 60 }[nth].index
+        val i = all.fetchSemanticsNodes().withIndex().filter { it.value.positionInRoot.y >= y - 1 && it.value.positionInRoot.y < y + 60 }[nth].index
         all[i].performSemanticsAction(SemanticsActions.OnClick); settle(200)
     }
 

@@ -114,7 +114,7 @@ class HomeScreenTest : ScreenTest() {
         ui.onAllNodes(hasSetTextAction())[0].performTextReplacement("Trip"); go(200)
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(900)
         assertEquals("Trip", layout.items.first { it.isFolder }.folderName)
-        hold(centre(icon("Folder Trip"))); println("DBG folder ${layout.items} roots ${ui.onAllNodes(isRoot()).fetchSemanticsNodes().map { it.boundsInRoot }} at ${centre(icon("Folder Trip"))}"); assertShows("Open folder"); topText("Open folder").performTouchInput { click() }; go(900)
+        hold(centre(icon("Folder Trip"))); assertShows("Open folder"); topText("Open folder").performTouchInput { click() }; go(900)
         icon("Maps").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go(900)
         assertTrue(layout.items.none { it.isFolder })
     }

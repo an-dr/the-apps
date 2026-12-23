@@ -37,11 +37,11 @@ jobs:
                   for x in t.findall('failure'):
                       lines = x.text.splitlines()
                       at = [l.split('(')[-1].rstrip(')') for l in lines if 'com.quickdrawer' in l and '.kt:' in l]
-                      what = ' / '.join(l.strip() for l in lines[:8] if not l.startswith('\tat'))
-                      print('BAD', t.get('classname').split('.')[-1], t.get('name'), '|', what[:420], '|', ' '.join(dict.fromkeys(at))[:200])
+                      what = ' / '.join(l.strip() for l in lines[:14] if not l.startswith('\tat'))
+                      print('BAD', t.get('classname').split('.')[-1], t.get('name'), '|', what[:900], '|', ' '.join(dict.fromkeys(at))[:200])
               for o in ET.parse(f).getroot().iter('system-out'):
                   for l in (o.text or '').splitlines():
-                      if l.startswith('DBG'): print(l[:400])
+                      if l.startswith('DBG'): print(l[:900])
           PY
       - name: Coverage
         if: always()

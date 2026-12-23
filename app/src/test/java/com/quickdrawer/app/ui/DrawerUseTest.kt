@@ -149,7 +149,7 @@ class DrawerUseTest : DrawerTest() {
         }
         settle(); assertEquals(0, closed)
         icon("App20").performTouchInput { down(center); glide(center, center + Offset(0f, 900f), 24); up() }
-        settle(900); assertEquals(1, closed)
+        settle(900); println("DBG pull $pulled ${screenText()}"); assertEquals(1, closed)
     }
 
     @Test fun pullingUpPastTheEndOfALongList() {

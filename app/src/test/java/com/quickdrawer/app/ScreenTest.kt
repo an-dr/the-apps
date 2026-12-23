@@ -3,6 +3,7 @@ package com.quickdrawer.app
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -40,7 +41,12 @@ abstract class ScreenTest {
     fun icon(desc: String) = ui.onAllNodesWithContentDescription(desc).onFirst()
     fun shows(t: String, substring: Boolean = false) = ui.onAllNodesWithText(t, substring = substring).fetchSemanticsNodes().isNotEmpty()
     fun showsIcon(desc: String) = ui.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
-    fun assertShows(t: String, substring: Boolean = false) = assertTrue("Not on screen: $t", shows(t, substring))
+    /** Everything readable on screen, for failure messages. */
+    fun screenText(): String = ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }).fetchSemanticsNodes().mapNotNull { n ->
+        (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("+")
+            ?: n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString("+")?.let { "[$it]" })
+    }.joinToString(" ").take(900)
+    fun assertShows(t: String, substring: Boolean = false) = assertTrue("Not on screen: $t, but: ${screenText()}", shows(t, substring))
     fun assertGone(t: String) = assertTrue("Still on screen: $t", !shows(t))
     fun tap(t: String) { topText(t).performClick(); settle() }
     fun tapIcon(desc: String) { icon(desc).performClick(); settle() }
@@ -55,7 +61,7 @@ abstract class ScreenTest {
     fun waitFor(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 8000
         while (!ok()) {
-            if (System.currentTimeMillis() > end) throw AssertionError("Never happened: $what")
+            if (System.currentTimeMillis() > end) throw AssertionError("Never happened: $what, on screen: ${screenText()}")
             Thread.sleep(10); settle(20)
         }
     }

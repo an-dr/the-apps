@@ -475,7 +475,12 @@ fun AppGrid(
                         }
                     }
                     .clickable(interactionSource = interaction, indication = LocalIndication.current) {
-                        if (suppressClick) { suppressClick = false; return@clickable }
+                        if (suppressClick) {
+                            // a long-press released without the slightest movement arrives here, not in onDragEnd
+                            suppressClick = false
+                            if (item is FolderItem) onMenu(item, iconBounds)
+                            return@clickable
+                        }
                         if (selectMode && item is AppItem) { onToggleSelect(item); return@clickable }
                         when (item) {
                             is FolderItem -> onOpenFolder(item, iconBounds)

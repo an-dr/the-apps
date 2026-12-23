@@ -73,7 +73,7 @@ class DrawerEditTest : DrawerTest() {
     }
 
     @Test fun dragASelectionOntoAnApp() {
-        config = config.copy(sortMode = SortMode.MANUAL); open(); editMode(); tapIcon("Maps"); tapIcon("Clock")
+        open(); editMode(); tapIcon("Maps"); tapIcon("Clock")
         carry(icon("Maps"), centre(icon("Notes")))
         assertEquals(setOf(key("Notes"), key("Maps"), key("Clock")), config.folders.single().apps.toSet())
         editMode(); tapIcon("Radio")
@@ -96,7 +96,7 @@ class DrawerEditTest : DrawerTest() {
             val o = center; down(o); advanceEventTime(700); move()
             glide(o, o + Offset(0f, low - from), 20); repeat(60) { moveBy(Offset(0f, if (it % 2 == 0) 1f else -1f), 16) }; cancel()
         }
-        settle(); assertEquals(before, config); assertFalse(showsIcon("App13"))
+        settle(); println("DBG edge ${screenText()} low $low from $from"); assertEquals(before, config); assertFalse(showsIcon("App13"))
     }
 
     // ---- folders
@@ -113,7 +113,6 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun folderShrinksAndDissolvesInEditMode() {
         withFolder(); open(); editMode(); press(text("Trip"))
-        println("DBG trip ${showsIcon("Maps")} ${shows("Trip")} ${ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size}")
         press(icon("Maps")); assertEquals(2, config.folders.single().apps.size)
         press(icon("Notes")); assertTrue(config.folders.isEmpty())
     }
@@ -214,8 +213,6 @@ class DrawerEditTest : DrawerTest() {
         Phone.install("com.maps", "Maps"); Phone.install("com.clock", "Clock")
         Phone.offerWidget(Phone.widget("com.maps", "Traffic")); Phone.offerWidget(Phone.widget("com.clock", "Alarm", 250, 110, cells = 3 to 2))
         open(); editMode(); tapIcon("Add widget")
-        settle(); ui.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().forEach { r -> fun p(n: androidx.compose.ui.semantics.SemanticsNode) { println("DBG w ${n.config}".replace("\n", " ").take(200)); n.children.forEach { p(it) } }; if (r.children.isNotEmpty() && ui.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().last() === r) p(r) }
-        println("DBG prov ${com.quickdrawer.app.Widgets.providers(Phone.ctx).size}")
         waitFor("widgets listed") { shows("Search apps or widgets") && shows("1") }
         type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
