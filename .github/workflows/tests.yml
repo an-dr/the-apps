@@ -28,7 +28,7 @@ jobs:
       - name: Unit tests
         run: gradle testDebugUnitTest --continue
       - name: Failed tests
-        if: failure()
+        if: always()
         run: |
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
@@ -36,9 +36,12 @@ jobs:
               for t in ET.parse(f).getroot().iter('testcase'):
                   for x in t.findall('failure'):
                       lines = x.text.splitlines()
-                      ours = [l for l in lines if 'com.quickdrawer' in l][:4]
-                      print('BAD', t.get('classname').split('.')[-1], t.get('name'))
-                      for l in lines[:6] + ours: print('BAD     ', l[:300])
+                      at = [l.split('(')[-1].rstrip(')') for l in lines if 'com.quickdrawer' in l and '.kt:' in l]
+                      what = ' / '.join(l.strip() for l in lines[:8] if not l.startswith('\tat'))
+                      print('BAD', t.get('classname').split('.')[-1], t.get('name'), '|', what[:420], '|', ' '.join(dict.fromkeys(at))[:200])
+              for o in ET.parse(f).getroot().iter('system-out'):
+                  for l in (o.text or '').splitlines():
+                      if l.startswith('DBG'): print(l[:400])
           PY
       - name: Coverage
         if: always()
