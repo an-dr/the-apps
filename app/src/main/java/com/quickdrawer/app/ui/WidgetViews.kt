@@ -75,8 +75,12 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
     var expanded by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(Unit) {
         groups = withContext(Dispatchers.IO) {
-            Widgets.providers(ctx).groupBy { it.provider.packageName }.map { (pkg, list) ->
-                val icon = runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+            Widgets.providers(ctx).groupBy { it.provider.packageName to it.profile }.map { (from, list) ->
+                val (pkg, profile) = from
+                val icon = runCatching { ctx.packageManager.run {
+                    val info = ctx.getSystemService(android.content.pm.LauncherApps::class.java).getApplicationInfo(pkg, 0, profile)
+                    getUserBadgedIcon(info.loadIcon(this), profile)
+                }.toBitmap(96, 96).asImageBitmap() }.getOrNull()
                 Triple(Widgets.appLabel(ctx, list.first()), icon, list)
             }.sortedBy { it.first.lowercase() }
         }
@@ -119,14 +123,16 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
                     }
                     LazyColumn(Modifier.fillMaxSize()) {
                         shown.forEach { (app, icon, list) ->
-                            val open = q.isNotEmpty() || app in expanded
-                            item(key = "app:$app") {
+                            // two apps can have the same name, so the name can't identify them
+                            val id = list.first().let { "${it.provider.packageName}|${it.profile}" }
+                            val open = q.isNotEmpty() || id in expanded
+                            item(key = "app:$id") {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { expanded = if (app in expanded) expanded - app else expanded + app }
+                                        .clickable { expanded = if (id in expanded) expanded - id else expanded + id }
                                         .padding(horizontal = 8.dp, vertical = 10.dp)
                                 ) {
                                     if (icon != null) Image(icon, null, Modifier.size(36.dp))
@@ -139,7 +145,7 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
                                     )
                                 }
                             }
-                            if (open) items(list, key = { it.provider.flattenToString() }) { p -> WidgetChoice(p) { onPick(p) } }
+                            if (open) items(list, key = { "${it.provider.flattenToString()}|${it.profile}" }) { p -> WidgetChoice(p) { onPick(p) } }
                         }
                     }
                 }

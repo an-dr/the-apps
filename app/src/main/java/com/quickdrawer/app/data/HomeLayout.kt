@@ -112,12 +112,16 @@ data class HomeLayout(
     fun remove(id: String) = copy(items = items.filterNot { it.id == id })
 
     /** Forgets an uninstalled app everywhere, including inside folders. */
-    fun withoutPackage(pkg: String): HomeLayout {
-        fun gone(key: String) = key.substringBefore('/') == pkg
+    fun withoutApp(owner: String): HomeLayout = without { ownerOf(it) == owner }
+
+    /** The work profile was removed from the phone. */
+    fun withoutWork(): HomeLayout = without { it.endsWith(WORK_SUFFIX) }
+
+    private fun without(gone: (String) -> Boolean): HomeLayout {
         return copy(items = items.mapNotNull { i ->
             when {
                 i.isApp -> i.takeUnless { gone(it.appKey) }
-                i.isFolder -> i.copy(folderApps = i.folderApps.filterNot(::gone)).takeIf { it.folderApps.isNotEmpty() }
+                i.isFolder -> i.copy(folderApps = i.folderApps.filterNot(gone)).takeIf { it.folderApps.isNotEmpty() }
                 else -> i
             }
         }).unfoldSingles()

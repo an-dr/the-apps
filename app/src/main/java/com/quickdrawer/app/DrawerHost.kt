@@ -23,6 +23,7 @@ import com.quickdrawer.app.data.HomeStore
 import com.quickdrawer.app.data.dashRowsFor
 import com.quickdrawer.app.ui.DrawerColors
 import com.quickdrawer.app.ui.DrawerScreen
+import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -116,10 +117,10 @@ fun DrawerHost(
         store.save(new)
         if (keepChanged) KeepAliveService.sync(activity)
     }
-    val labelled = remember(apps, config.customLabels) {
-        if (config.customLabels.isEmpty()) apps
-        else apps.map { a -> config.customLabels["${a.packageName}/${a.activityName}"]?.let { a.copy(label = it) } ?: a }
-            .sortedBy { it.label.lowercase() }
+    val labelled = remember(apps, config.customLabels, config.showWork) {
+        val shown = if (config.showWork) apps else apps.filter { it.work == null }
+        if (config.customLabels.isEmpty()) shown
+        else shown.map { a -> config.customLabels[a.key()]?.let { a.copy(label = it) } ?: a }.sortedBy { it.label.lowercase() }
     }
     DrawerScreen(
         apps = labelled,

@@ -61,9 +61,18 @@ class HomeLayoutTest {
 
     @Test fun uninstallCleansFoldersAndApps() {
         val f = HomeItem("f", folderApps = listOf("pkg.a/Main", "pkg.b/Main"), folderName = "F")
-        val l = empty.copy(items = listOf(f, app("a", 2))).withoutPackage("pkg.a")
+        val l = empty.copy(items = listOf(f, app("a", 2))).withoutApp("pkg.a")
         assertEquals(1, l.items.size)
         assertEquals("pkg.b/Main", l["f"]!!.appKey)
+    }
+
+    @Test fun workAndPersonalCopiesAreSeparate() {
+        val personal = HomeItem("p", appKey = "mail/Main")
+        val work = HomeItem("w", x = 1, appKey = "mail/Main@work")
+        val l = empty.copy(items = listOf(personal, work))
+        assertEquals(listOf("w"), l.withoutApp("mail").items.map { it.id })
+        assertEquals(listOf("p"), l.withoutApp("mail@work").items.map { it.id })
+        assertEquals(listOf("p"), l.withoutWork().items.map { it.id })
     }
 
     @Test fun compactDropsEmptyPagesAndKeepsDock() {

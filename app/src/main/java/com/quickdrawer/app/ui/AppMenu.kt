@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -102,10 +103,10 @@ fun AppMenu(
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
     var showGroups by remember { mutableStateOf(false) }
     var showWidgets by remember { mutableStateOf(false) }
-    val appWidgets = remember(app.packageName) {
+    val appWidgets = remember(app.owner) {
         runCatching {
             android.appwidget.AppWidgetManager.getInstance(context)
-                .getInstalledProvidersForPackage(app.packageName, null)
+                .getInstalledProvidersForPackage(app.packageName, app.work)
         }.getOrNull().orEmpty()
     }
     var above by remember { mutableStateOf(true) }
@@ -155,7 +156,8 @@ fun AppMenu(
                 Text(app.label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
-            if (onSplit != null) MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
+            // Android has no way to open a work app next to another one
+            if (onSplit != null && app.work == null) MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
             if (onAddToHome != null) MenuItem(Icons.Rounded.Home, "Add to home screen") { run(onAddToHome) }
             if (onRemoveFromHome != null) MenuItem(Icons.Rounded.Close, "Remove from home screen") { run(onRemoveFromHome) }
             if (editMode && appWidgets.isNotEmpty()) {
@@ -167,6 +169,12 @@ fun AppMenu(
                     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                         appWidgets.forEach { w -> AppWidgetEntry(w) { run { onAddWidget(w) } } }
                     }
+                }
+            }
+            if (app.work != null && remember { com.quickdrawer.app.HomeRole.isDefault(context) }) {
+                val paused = remember { com.quickdrawer.app.WorkProfile.isPaused(context, app.work) }
+                MenuItem(Icons.Rounded.Work, if (paused) "Turn on work apps" else "Pause work apps") {
+                    run { com.quickdrawer.app.WorkProfile.setPaused(context, app.work, !paused) }
                 }
             }
             MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
@@ -219,16 +227,24 @@ private fun MenuItem(icon: ImageVector, text: String, trailing: ImageVector? = n
 }
 
 private fun openAppInfo(context: Context, app: AppEntry) {
+    if (app.work != null) {
+        runCatching {
+            context.getSystemService(android.content.pm.LauncherApps::class.java)
+                .startAppDetailsActivity(android.content.ComponentName(app.packageName, app.activityName), app.work, null, null)
+        }
+        return
+    }
     context.startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
 }
 
-private fun uninstall(context: Context, app: AppEntry) {
+internal fun uninstall(context: Context, app: AppEntry) {
     try {
         context.startActivity(
             Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.packageName, null))
+                .apply { app.work?.let { putExtra(Intent.EXTRA_USER, it) } }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     } catch (e: Exception) {

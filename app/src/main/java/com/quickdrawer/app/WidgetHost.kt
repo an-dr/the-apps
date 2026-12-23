@@ -32,14 +32,20 @@ object Widgets {
 
     /** Home-screen widgets the user can add, sorted by app then name. */
     fun providers(ctx: Context): List<AppWidgetProviderInfo> =
-        manager(ctx).installedProviders
+        listOfNotNull(android.os.Process.myUserHandle(), WorkProfile.user(ctx))
+            .flatMap { runCatching { manager(ctx).getInstalledProvidersForProfile(it) }.getOrDefault(emptyList()) }
             .filter { (it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0 }
             .sortedWith(compareBy({ appLabel(ctx, it).lowercase() }, { it.loadLabel(ctx.packageManager).lowercase() }))
 
-    fun appLabel(ctx: Context, info: AppWidgetProviderInfo): String = runCatching {
-        val pm = ctx.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
-    }.getOrDefault(info.provider.packageName)
+    fun isWork(info: AppWidgetProviderInfo) = info.profile != android.os.Process.myUserHandle()
+
+    fun appLabel(ctx: Context, info: AppWidgetProviderInfo): String {
+        val name = runCatching {
+            ctx.getSystemService(android.content.pm.LauncherApps::class.java)
+                .getApplicationInfo(info.provider.packageName, 0, info.profile).loadLabel(ctx.packageManager).toString()
+        }.getOrDefault(info.provider.packageName)
+        return if (isWork(info)) "$name (work)" else name
+    }
 
     fun delete(ctx: Context, id: Int) = runCatching { host(ctx).deleteAppWidgetId(id) }
 }

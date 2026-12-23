@@ -3,6 +3,11 @@ package com.quickdrawer.app.data
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
+import android.os.UserHandle
+import com.quickdrawer.app.WorkProfile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -26,7 +31,9 @@ object AppRepository {
     private fun locales(ctx: Context) = ctx.resources.configuration.locales.toLanguageTags()
     private fun cached(ctx: Context) = cachedApps?.takeIf { cachedLocales == locales(ctx) }
 
-    fun isCached(ctx: Context): Boolean = cached(ctx) != null
+    private val _apps = MutableStateFlow<List<AppEntry>?>(null)
+    /** The latest list; null until the first load. */
+    val apps: StateFlow<List<AppEntry>?> = _apps
 
     suspend fun getApps(context: Context, forceRefresh: Boolean = false): List<AppEntry> {
         if (!forceRefresh) cached(context)?.let { return it }
@@ -39,51 +46,66 @@ object AppRepository {
     private suspend fun load(context: Context): List<AppEntry> {
         return withContext(Dispatchers.IO) {
             val pm = context.packageManager
-            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-            }
+            val mainIntent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
 
             @Suppress("DEPRECATION")
-            val resolved = pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
-
-            val selfPackage = context.packageName
-            val entries = resolved
-                .asSequence()
-                .filter { it.activityInfo.packageName != selfPackage }
+            val personal = pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
+                .filter { it.activityInfo.packageName != context.packageName }
                 .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
-                .mapNotNull { info ->
-                    try {
-                        val appInfo = info.activityInfo.applicationInfo
-                        val label = info.loadLabel(pm)?.toString()?.trim()
-                            ?.ifEmpty { info.activityInfo.packageName }
-                            ?: info.activityInfo.packageName
-                        val drawable = info.loadIcon(pm)
-                        val icon = drawable.toBitmap(width = 128, height = 128).asImageBitmap()
-                        val fullBmp = fullBleed(drawable, 128)
-                        val fullIcon = fullBmp.asImageBitmap()
-                        val glyph = IconGlyph.glyph(drawable, fullBmp, 128).asImageBitmap()
-                        val mainColour = IconGlyph.mainColour(fullBmp)
-                        AppEntry(
-                            packageName = info.activityInfo.packageName,
-                            activityName = info.activityInfo.name,
-                            label = label,
-                            defaultCategoryId = mapAndroidCategory(appInfo.category),
-                            icon = icon,
-                            fullIcon = fullIcon,
-                            glyph = glyph,
-                            mainColour = mainColour
-                        )
-                    } catch (_: Exception) {
-                        null
-                    }
+                .mapNotNull { i ->
+                    val a = i.activityInfo
+                    entry(a.packageName, a.name, a.applicationInfo, null, false, { i.loadLabel(pm) }, { i.loadIcon(pm) })
                 }
-                .sortedBy { it.label.lowercase() }
-                .toList()
 
+            val entries = (personal + workApps(context)).sortedBy { it.label.lowercase() }
             cachedLocales = locales(context)
             cachedApps = entries
+            _apps.value = entries
             entries
         }
+    }
+
+    private fun workApps(context: Context): List<AppEntry> {
+        val user = WorkProfile.user(context) ?: return emptyList()
+        val paused = WorkProfile.isPaused(context, user)
+        val found = runCatching {
+            context.getSystemService(LauncherApps::class.java).getActivityList(null, user).mapNotNull { a ->
+                entry(a.componentName.packageName, a.componentName.className, a.applicationInfo, user, paused, { a.label }, { a.getIcon(0) })
+            }
+        }.getOrDefault(emptyList())
+        // a paused profile may not answer: keep showing what we knew, as paused
+        return if (found.isEmpty() && paused) cachedApps.orEmpty().filter { it.work == user }.map { it.copy(paused = true) } else found
+    }
+
+    private fun entry(
+        pkg: String, activity: String, info: ApplicationInfo, work: UserHandle?, paused: Boolean,
+        label: () -> CharSequence?, icon: () -> Drawable
+    ): AppEntry? = try {
+        val drawable = icon()
+        val full = fullBleed(drawable, 128)
+        AppEntry(
+            packageName = pkg,
+            activityName = activity,
+            label = label()?.toString()?.trim().orEmpty().ifEmpty { pkg },
+            defaultCategoryId = mapAndroidCategory(info.category),
+            icon = drawable.toBitmap(width = 128, height = 128).asImageBitmap(),
+            fullIcon = full.asImageBitmap(),
+            glyph = IconGlyph.glyph(drawable, full, 128).asImageBitmap(),
+            mainColour = IconGlyph.mainColour(full),
+            work = work,
+            paused = paused || info.flags and ApplicationInfo.FLAG_SUSPENDED != 0
+        )
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Whether the app behind a saved key still exists. When in doubt, yes: the answer is used to clean up. */
+    fun isInstalled(context: Context, key: String): Boolean {
+        val pkg = key.substringBefore('/')
+        if (!key.endsWith(WORK_SUFFIX)) return runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.isSuccess
+        val user = WorkProfile.user(context) ?: return false
+        return WorkProfile.isPaused(context, user) ||
+            runCatching { context.getSystemService(LauncherApps::class.java).getApplicationInfo(pkg, 0, user) }.isSuccess
     }
 
     /**

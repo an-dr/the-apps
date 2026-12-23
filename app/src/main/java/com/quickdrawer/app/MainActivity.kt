@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
+import kotlinx.coroutines.flow.filterNotNull
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.CategoryStore
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
         val store = CategoryStore(applicationContext)
         applyColors(store.load())
         KeepAliveService.sync(this)
+        AppWatcher.start(this)
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -49,16 +51,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(Unit) {
-                    val mayBeOld = AppRepository.isCached(applicationContext) && !config.keepAlive
-                    apps = AppRepository.getApps(applicationContext)
-                    isLoading = false
-                    // without the background service nobody noticed apps installed in the meantime
-                    if (mayBeOld) apps = AppRepository.getApps(applicationContext, forceRefresh = true)
-                }
-
-                LaunchedEffect(resumeTick) {
-                    // Back from App info / uninstall: pick up removed or renamed apps
-                    if (resumeTick > 1) apps = AppRepository.getApps(applicationContext, forceRefresh = true)
+                    AppRepository.getApps(applicationContext)
+                    // also delivers later changes: installs, uninstalls, the work profile being paused
+                    AppRepository.apps.filterNotNull().collect { apps = it; isLoading = false }
                 }
                 DrawerHost(
                     activity = this,
@@ -86,8 +81,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    private var resumeTick by androidx.compose.runtime.mutableIntStateOf(0)
 
     private val widgetAdder = WidgetAdder(this)
 
@@ -118,11 +111,6 @@ class MainActivity : ComponentActivity() {
         // restarts the activity (onStart runs just before onNewIntent), and that must open it
         val justStarted = android.os.SystemClock.uptimeMillis() - startedAt < 700
         if (visible && !justStarted && !isFinishing) requestClose()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        resumeTick++
     }
 
     /** Blur/dim whatever is behind this translucent window (home screen or the app underneath). */

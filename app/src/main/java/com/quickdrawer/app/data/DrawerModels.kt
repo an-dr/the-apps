@@ -11,8 +11,21 @@ data class AppEntry(
     val icon: ImageBitmap,      // system-shaped icon
     val fullIcon: ImageBitmap,  // unmasked square (adaptive layers / legacy on a plate), for custom shapes
     val glyph: ImageBitmap,     // white silhouette for themed icons
-    val mainColour: Int         // brand colour, for pastel themed glyphs
-)
+    val mainColour: Int,        // brand colour, for pastel themed glyphs
+    /** Set for apps in the work profile. */
+    val work: android.os.UserHandle? = null,
+    /** Can't be used right now: the work profile is paused, or the app was suspended. */
+    val paused: Boolean = false
+) {
+    /** What groups and hiding go by. The work copy of an app is separate from the personal one. */
+    val owner: String get() = if (work != null) packageName + WORK_SUFFIX else packageName
+}
+
+/** Marks work apps in saved keys: "package/activity@work". Not the profile's number, which differs per phone. */
+const val WORK_SUFFIX = "@work"
+
+/** [AppEntry.owner] from a saved key. */
+fun ownerOf(key: String): String = key.substringBefore('/') + if (key.endsWith(WORK_SUFFIX)) WORK_SUFFIX else ""
 
 @Serializable
 data class CategoryDef(
@@ -26,7 +39,7 @@ data class CategoryDef(
 @Serializable
 data class DrawerConfig(
     val categories: List<CategoryDef> = defaultCategories(),
-    val appOverrides: Map<String, String> = emptyMap(), // packageName -> categoryId
+    val appOverrides: Map<String, String> = emptyMap(), // AppEntry.owner -> categoryId
     val hiddenPackages: Set<String> = emptySet(),
     val railOnRight: Boolean = false, // legacy, migrated to tabPosition
     val tabPosition: TabPosition = TabPosition.LEFT,
@@ -43,6 +56,10 @@ data class DrawerConfig(
     val animation: OpenAnimation = OpenAnimation.SCALE,
     val animationMs: Int = 220,
     val inAppAnimations: Boolean = true,
+    /** Work apps in the drawer and search. */
+    val showWork: Boolean = true,
+    /** Group for work apps that weren't moved by hand; null = the same rules as for personal apps. */
+    val workGroup: String? = null,
     val autoGroup: Boolean = true,              // put apps into groups by their Play category
     val sortMode: SortMode = SortMode.NAME,
     val appOrder: Map<String, List<String>> = emptyMap(), // groupId -> app keys (manual sort)

@@ -1,10 +1,7 @@
 package com.quickdrawer.app
 
 import android.appwidget.AppWidgetProviderInfo
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -50,8 +47,8 @@ import com.quickdrawer.app.data.HomeStore
 import com.quickdrawer.app.data.styled
 import com.quickdrawer.app.ui.HomeScreen
 import com.quickdrawer.app.ui.key
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -64,20 +61,6 @@ class HomeActivity : ComponentActivity() {
     private val widgetAdder = WidgetAdder(this)
     private val main = Handler(Looper.getMainLooper())
     private val markHealthy = Runnable { HomeRole.startedFine(this) }
-    private var refresh: Job? = null
-
-    private val packagesChanged = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val pkg = intent.data?.schemeSpecificPart
-            if (intent.action == Intent.ACTION_PACKAGE_REMOVED && pkg != null && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
-                HomeStore.set(context, HomeStore.layout.withoutPackage(pkg).compact())
-            }
-            // updates come in bursts: reload once they settle
-            refresh?.cancel()
-            refresh = lifecycleScope.launch { delay(600); apps = AppRepository.getApps(applicationContext, forceRefresh = true) }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!HomeRole.guardStart(this)) {
@@ -93,16 +76,13 @@ class HomeActivity : ComponentActivity() {
         HomeStore.load(this)
         reloadConfig()
         KeepAliveService.sync(this)
-        registerReceiver(packagesChanged, IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_REPLACED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addDataScheme("package")
-        })
+        AppWatcher.start(this)
         lifecycleScope.launch {
-            apps = AppRepository.getApps(applicationContext)
-            if (!HomeStore.layout.seeded) seedDock()
+            AppRepository.getApps(applicationContext)
+            AppRepository.apps.filterNotNull().collect {
+                apps = it
+                if (!HomeStore.layout.seeded) seedDock()
+            }
         }
 
         setContent {
@@ -221,7 +201,7 @@ class HomeActivity : ComponentActivity() {
             handler(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
         ).distinct()
         val l = HomeStore.layout
-        val dock = packages.mapNotNull { p -> apps.firstOrNull { it.packageName == p } }.take(l.dockSlots)
+        val dock = packages.mapNotNull { p -> apps.firstOrNull { it.owner == p } }.take(l.dockSlots)
             .mapIndexed { i, a -> HomeItem(UUID.randomUUID().toString(), HomeLayout.DOCK, x = i, appKey = a.key()) }
         // anything already on the home screen (added from the drawer) stays; only an empty dock is filled
         val items = if (l.items.any { it.page == HomeLayout.DOCK }) l.items else l.items + dock
@@ -249,11 +229,6 @@ class HomeActivity : ComponentActivity() {
         // leaving normally counts as a healthy run
         main.removeCallbacks(markHealthy)
         HomeRole.startedFine(this)
-    }
-
-    override fun onDestroy() {
-        runCatching { unregisterReceiver(packagesChanged) }
-        super.onDestroy()
     }
 
     /** Home button: close the drawer if it's open and go back to the first page. */

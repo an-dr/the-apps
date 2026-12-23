@@ -53,6 +53,7 @@ import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.BorderStyle
 import com.quickdrawer.app.HomeRole
+import com.quickdrawer.app.WorkProfile
 import com.quickdrawer.app.data.DashStyle
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeStore
@@ -365,15 +366,16 @@ private fun SystemTab(
     Card("Speed") {
         ToggleRow("Keep loaded in memory", "Opens instantly. Shows a quiet notification you can hide.", c.keepAlive) { set(c.copy(keepAlive = it)) }
     }
-    val hidden = allApps.filter { it.packageName in c.hiddenPackages }.distinctBy { it.packageName }
+    val hidden = allApps.filter { it.owner in c.hiddenPackages }.distinctBy { it.owner }
+    WorkCard(c, set)
     Card("Hidden apps (${hidden.size})") {
         if (hidden.isEmpty()) Hint("In Edit mode, long-press an app and choose Hide. Hidden apps can still be found in search.")
         hidden.forEach { a ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Image(a.icon, null, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
                 Spacer(Modifier.width(10.dp))
-                Text(a.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = { set(c.copy(hiddenPackages = c.hiddenPackages - a.packageName)) }) { Text("Unhide", color = Accent) }
+                Text(if (a.work != null) "${a.label} (work)" else a.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { set(c.copy(hiddenPackages = c.hiddenPackages - a.owner)) }) { Text("Unhide", color = Accent) }
             }
         }
     }
@@ -428,6 +430,24 @@ private fun HomeCard() {
         }
         HomeLayoutControls(HomeStore.layout) { HomeStore.set(ctx, it) }
         Hint("To add an app, swipe up on the home screen, then hold the app and drag it out. Swipe down for notifications. Its icon look is on the Icons tab. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
+    }
+}
+
+/** Only on phones with a work profile. */
+@Composable
+private fun WorkCard(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val user = remember { WorkProfile.user(ctx) } ?: return
+    var paused by remember { mutableStateOf(WorkProfile.isPaused(ctx, user)) }
+    LaunchedEffect(Unit) { while (true) { paused = WorkProfile.isPaused(ctx, user); kotlinx.coroutines.delay(1000) } }
+    Card("Work profile") {
+        ToggleRow("Show work apps", "With a briefcase badge; greyed out while paused", c.showWork) { set(c.copy(showWork = it)) }
+        if (c.showWork) MenuSelect(
+            "Work apps go to", listOf<String?>(null) + c.categories.map { it.id }, c.workGroup.takeIf { g -> c.categories.any { it.id == g } },
+            { id -> if (id == null) "Same as personal" else c.categories.firstOrNull { it.id == id }?.name.orEmpty().ifBlank { "(unnamed)" } }
+        ) { set(c.copy(workGroup = it)) }
+        if (HomeRole.isDefault(ctx)) ToggleRow("Work apps on", "Off pauses them: no notifications, can't be opened", !paused) { WorkProfile.setPaused(ctx, user, !it) }
+        else Hint(if (paused) "Work apps are paused. Open one to turn them on." else "Work apps are on.")
     }
 }
 

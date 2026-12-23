@@ -68,7 +68,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.launch
 
-fun AppEntry.key(): String = "$packageName/$activityName"
+fun AppEntry.key(): String = "$packageName/$activityName" + if (work != null) com.quickdrawer.app.data.WORK_SUFFIX else ""
 
 sealed interface GridItem {
     val key: String

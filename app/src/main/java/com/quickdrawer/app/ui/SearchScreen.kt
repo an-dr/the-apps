@@ -101,7 +101,7 @@ fun SearchScreen(
     // hidden apps can still be found by name, but never show up as recent
     val recent = remember(apps, config.recentSearches, config.hiddenPackages) {
         val byKey = apps.associateBy { it.key() }
-        config.recentSearches.mapNotNull { byKey[it] }.filterNot { it.packageName in config.hiddenPackages }
+        config.recentSearches.mapNotNull { byKey[it] }.filterNot { it.owner in config.hiddenPackages }
     }
     val results = remember(index, query, config.recentSearches) {
         index?.find(query, config.recentSearches) { it.key() }.orEmpty()

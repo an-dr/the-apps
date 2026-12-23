@@ -15,11 +15,12 @@ class WidgetAdder(private val activity: Activity) {
         cancel()
         val id = Widgets.host(activity).allocateAppWidgetId()
         pending = Pending(id, info, done)
-        if (Widgets.manager(activity).bindAppWidgetIdIfAllowed(id, info.provider)) configureOrFinish()
+        if (Widgets.manager(activity).bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null)) configureOrFinish()
         else @Suppress("DEPRECATION") activity.startActivityForResult(
             Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider),
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile),
             REQ_BIND
         )
     }

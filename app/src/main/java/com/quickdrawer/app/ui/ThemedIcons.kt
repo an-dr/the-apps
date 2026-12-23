@@ -128,14 +128,45 @@ fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
     val cache = remember(key) { IconCache.forLook(key) }
     return remember(key) { { a ->
         // an update can bring a new icon under the same key
-        cache[a.key()]?.takeIf { it.first === a.icon }?.second ?: renderIcon(a, cfg, accent).also { cache[a.key()] = a.icon to it }
+        cache[a.key()]?.takeIf { it.icon === a.icon && it.paused == a.paused }?.rendered
+            ?: withState(renderIcon(a, cfg, accent), a).also { cache[a.key()] = CachedIcon(a.icon, a.paused, it) }
     } }
+}
+
+private class CachedIcon(val icon: ImageBitmap, val paused: Boolean, val rendered: ImageBitmap)
+
+/** Greys out a paused app and puts the briefcase badge on a work app. Drawn on top of any icon theme. */
+private fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
+    if (app.work == null && !app.paused) return icon
+    val src = icon.asAndroidBitmap()
+    val s = src.width.toFloat()
+    val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+    val c = Canvas(out)
+    c.drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        if (app.paused) {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+            alpha = 110
+        }
+    })
+    if (app.work != null) {
+        val r = s * 0.17f
+        val x = s - r
+        val y = s - r
+        // a thin gap separates the badge from the icon whatever its colours are
+        c.drawCircle(x, y, r * 1.18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
+        c.drawCircle(x, y, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (app.paused) 0xFF6B7078.toInt() else 0xFF2F6FE4.toInt() })
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+        val handle = Paint(white).apply { style = Paint.Style.STROKE; strokeWidth = r * 0.17f }
+        c.drawRoundRect(RectF(x - r * 0.24f, y - r * 0.55f, x + r * 0.24f, y - r * 0.1f), r * 0.1f, r * 0.1f, handle)
+        c.drawRoundRect(RectF(x - r * 0.58f, y - r * 0.32f, x + r * 0.58f, y + r * 0.5f), r * 0.14f, r * 0.14f, white)
+    }
+    return out.asImageBitmap()
 }
 
 /** Rendered icons of the last few looks, so reopening the drawer or the home screen doesn't draw them all again. */
 private object IconCache {
-    private val looks = object : LinkedHashMap<List<Any>, HashMap<String, Pair<ImageBitmap, ImageBitmap>>>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, HashMap<String, Pair<ImageBitmap, ImageBitmap>>>) = size > 3
+    private val looks = object : LinkedHashMap<List<Any>, HashMap<String, CachedIcon>>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, HashMap<String, CachedIcon>>) = size > 3
     }
     fun forLook(key: List<Any>) = looks.getOrPut(key) { HashMap() }
 }

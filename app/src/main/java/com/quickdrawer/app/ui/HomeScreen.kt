@@ -166,8 +166,8 @@ fun HomeScreen(
     val folderLook = folderLookFor(config)
     val byKey = remember(apps) { apps.associateBy { it.key() } }
     // an update can rename an app's main activity, so fall back to the package
-    val byPackage = remember(apps) { apps.associateBy { it.packageName } }
-    val appOf: (String) -> AppEntry? = { byKey[it] ?: byPackage[it.substringBefore('/')] }
+    val byPackage = remember(apps) { apps.associateBy { it.owner } }
+    val appOf: (String) -> AppEntry? = { byKey[it] ?: byPackage[com.quickdrawer.app.data.ownerOf(it)] }
 
     var screen by remember { mutableStateOf(IntSize.Zero) }
     var drag by remember { mutableStateOf<Drag?>(null) }

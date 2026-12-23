@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.LauncherApps
+import android.widget.Toast
 import androidx.compose.ui.geometry.Rect
 import com.quickdrawer.app.data.AppEntry
 
@@ -13,6 +15,15 @@ fun Activity.launchEntry(entry: AppEntry, from: Rect?) {
         ActivityOptions.makeClipRevealAnimation(
             window.decorView, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()
         ).toBundle()
+    }
+    if (entry.work != null) {
+        // a paused profile: Android itself offers to turn work apps on
+        val opened = runCatching {
+            getSystemService(LauncherApps::class.java)
+                .startMainActivity(ComponentName(entry.packageName, entry.activityName), entry.work, null, options)
+        }.isSuccess
+        if (!opened) Toast.makeText(this, "Couldn't open the work app ${entry.label}", Toast.LENGTH_LONG).show()
+        return
     }
     try {
         startActivity(

@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -27,12 +26,6 @@ import kotlinx.coroutines.launch
 class KeepAliveService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val packagesChanged = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            scope.launch { AppRepository.getApps(applicationContext, forceRefresh = true) }
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
         val notification = buildNotification()
@@ -42,19 +35,13 @@ class KeepAliveService : Service() {
             else startForeground(NOTIF_ID, notification)
         }.isSuccess
         if (!started) { stopSelf(); return }
-        registerReceiver(packagesChanged, IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_REPLACED)
-            addDataScheme("package")
-        })
+        AppWatcher.start(this)
         scope.launch { AppRepository.getApps(applicationContext) } // warm the cache
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(packagesChanged) }
         scope.cancel()
         super.onDestroy()
     }

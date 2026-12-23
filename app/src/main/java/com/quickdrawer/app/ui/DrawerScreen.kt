@@ -205,15 +205,16 @@ fun DrawerScreen(
 
     /** Effective group of an app, or null = ungrouped. Override "all" means explicitly ungrouped. */
     fun groupOf(app: AppEntry): String? {
-        config.appOverrides[app.packageName]?.let { o ->
+        config.appOverrides[app.owner]?.let { o ->
             return o.takeIf { it in validCategoryIds && it != CategoryIds.ALL }
         }
+        if (app.work != null) config.workGroup?.takeIf { it in validCategoryIds }?.let { g -> return g.takeIf { it != CategoryIds.ALL } }
         if (!config.autoGroup) return null
         return app.defaultCategoryId.takeIf { it in validCategoryIds && it != CategoryIds.ALL }
     }
 
     fun itemsFor(catId: String): List<GridItem> {
-        val visible = apps.filterNot { it.packageName in config.hiddenPackages }
+        val visible = apps.filterNot { it.owner in config.hiddenPackages }
         val byKey = visible.associateBy { it.key() }
         val folders = config.folders.filter { it.groupId == catId }
         val inFolders = folders.flatMap { it.apps }.toSet()
@@ -237,7 +238,7 @@ fun DrawerScreen(
 
     fun moveAppTo(app: AppEntry, groupId: String) {
         onConfigChange(config.copy(
-            appOverrides = config.appOverrides + (app.packageName to groupId),
+            appOverrides = config.appOverrides + (app.owner to groupId),
             folders = foldersWithout(setOf(app.key()))
         ))
     }
@@ -247,7 +248,7 @@ fun DrawerScreen(
     fun moveSelectionTo(groupId: String) {
         val sel = selectedApps()
         onConfigChange(config.copy(
-            appOverrides = config.appOverrides + sel.associate { it.packageName to groupId },
+            appOverrides = config.appOverrides + sel.associate { it.owner to groupId },
             folders = foldersWithout(sel.map { it.key() }.toSet())
         ))
         selectMode = false; selected = emptySet()
@@ -258,7 +259,7 @@ fun DrawerScreen(
         val sel = selectedApps().filter { it.key() != target.key }
         val keys = sel.map { it.key() }
         val base = foldersWithout(keys.toSet())
-        val overrides = config.appOverrides + sel.associate { it.packageName to groupId }
+        val overrides = config.appOverrides + sel.associate { it.owner to groupId }
         when (target) {
             is FolderItem -> onConfigChange(config.copy(
                 appOverrides = overrides,
@@ -267,7 +268,7 @@ fun DrawerScreen(
             is AppItem -> {
                 val f = FolderDef(UUID.randomUUID().toString().take(8), "Folder", groupId, listOf(target.key) + keys)
                 onConfigChange(config.copy(
-                    appOverrides = overrides + (target.app.packageName to groupId),
+                    appOverrides = overrides + (target.app.owner to groupId),
                     folders = foldersWithout(setOf(target.key), base) + f
                 ))
             }
@@ -280,7 +281,7 @@ fun DrawerScreen(
         if (keys.size < 2) return
         val f = FolderDef(UUID.randomUUID().toString().take(8), "Folder", groupId, keys)
         onConfigChange(config.copy(
-            appOverrides = config.appOverrides + selectedApps().associate { it.packageName to groupId },
+            appOverrides = config.appOverrides + selectedApps().associate { it.owner to groupId },
             folders = foldersWithout(keys.toSet()) + f
         ))
         selectMode = false; selected = emptySet()
@@ -288,7 +289,7 @@ fun DrawerScreen(
 
     fun moveFolderTo(f: FolderItem, groupId: String) {
         onConfigChange(config.copy(
-            appOverrides = config.appOverrides + f.apps.associate { it.packageName to groupId },
+            appOverrides = config.appOverrides + f.apps.associate { it.owner to groupId },
             folders = config.folders.map { if (it.id == f.folder.id) it.copy(groupId = groupId) else it }
         ))
     }
@@ -298,7 +299,7 @@ fun DrawerScreen(
         val base = foldersWithout(setOf(dk))
         when (target) {
             is FolderItem -> onConfigChange(config.copy(
-                appOverrides = config.appOverrides + (dragged.app.packageName to groupId),
+                appOverrides = config.appOverrides + (dragged.app.owner to groupId),
                 folders = base.map { if (it.id == target.folder.id) it.copy(apps = it.apps + dk) else it }
             ))
             is AppItem -> {
@@ -311,7 +312,7 @@ fun DrawerScreen(
                 val order = config.appOrder[groupId]?.map { if (it == target.key) "folder:${f.id}" else it }
                 onConfigChange(config.copy(
                     appOverrides = config.appOverrides +
-                        (dragged.app.packageName to groupId) + (target.app.packageName to groupId),
+                        (dragged.app.owner to groupId) + (target.app.owner to groupId),
                     folders = base + f,
                     appOrder = if (order != null) config.appOrder + (groupId to order) else config.appOrder
                 ))
@@ -450,9 +451,9 @@ fun DrawerScreen(
         if (isLoading || apps.isEmpty()) return@LaunchedEffect
         val dash = config.dash.mapNotNull { d ->
             if (!d.isApp || d.appKey in appsByKey) return@mapNotNull d
-            val pkg = d.appKey.substringBefore('/')
-            apps.firstOrNull { it.packageName == pkg }?.let { return@mapNotNull d.copy(appKey = it.key()) }
-            d.takeIf { runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.isSuccess }
+            if (d.appKey.endsWith(com.quickdrawer.app.data.WORK_SUFFIX) && !config.showWork) return@mapNotNull d
+            apps.firstOrNull { it.owner == com.quickdrawer.app.data.ownerOf(d.appKey) }?.let { return@mapNotNull d.copy(appKey = it.key()) }
+            d.takeIf { com.quickdrawer.app.data.AppRepository.isInstalled(context, d.appKey) }
         }
         if (dash != config.dash) onConfigChange(config.copy(dash = dash))
     }
@@ -884,18 +885,11 @@ fun DrawerScreen(
                                 onMove = { showMovePicker = true },
                                 onFolder = { folderFromSelection(selectedCategoryId) },
                                 onHide = {
-                                    onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + selectedApps().map { it.packageName }))
+                                    onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + selectedApps().map { it.owner }))
                                     exitSelect()
                                 },
                                 onUninstall = {
-                                    selectedApps().map { it.packageName }.distinct().forEach { pkg ->
-                                        runCatching {
-                                            context.startActivity(
-                                                android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.fromParts("package", pkg, null))
-                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                        }
-                                    }
+                                    selectedApps().distinctBy { it.owner }.forEach { uninstall(context, it) }
                                     exitSelect()
                                 },
                                 onDone = exitSelect
@@ -1027,7 +1021,7 @@ fun DrawerScreen(
             border = drawerBorder,
             onMoveTo = { moveAppTo(app, it) },
             onEdit = { appToRename = app },
-            onHide = { onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + app.packageName)) },
+            onHide = { onConfigChange(config.copy(hiddenPackages = config.hiddenPackages + app.owner)) },
             onSelect = { selectMode = true; selected = setOf(app.key()) },
             onSplit = { onLaunchSplit(app) },
             // widgets go into the widget area of the group being shown
@@ -1172,7 +1166,7 @@ fun DrawerScreen(
                     val remaining = config.categories.filterNot { it.id == editing.id }
                     // Apps in it become ungrouped (explicit, so auto-group doesn't pull them back)
                     val cleanedOverrides = config.appOverrides.mapValues { (_, v) -> if (v == editing.id) CategoryIds.ALL else v } +
-                        apps.filter { groupOf(it) == editing.id }.associate { it.packageName to CategoryIds.ALL }
+                        apps.filter { groupOf(it) == editing.id }.associate { it.owner to CategoryIds.ALL }
                     // its widget area goes with it: nothing could show or remove those widgets any more
                     config.dash.filter { it.groupId == editing.id && !it.isApp }.forEach { com.quickdrawer.app.Widgets.delete(context, it.widgetId) }
                     onConfigChange(config.copy(
