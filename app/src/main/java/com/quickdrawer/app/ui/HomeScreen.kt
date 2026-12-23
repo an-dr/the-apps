@@ -262,6 +262,8 @@ fun HomeScreen(
         openFolder = null; resizing = null; appMenu = null; folderMenu = null; screenMenu = null; picking = false; settings = false
         pager.animateScrollToPage(0)
     }
+    // a folder that dissolved (one app left) must not count as open any more
+    LaunchedEffect(layout) { if (openFolder != null && layout[openFolder!!]?.isFolder != true) openFolder = null }
     // Back never leaves the home screen
     BackHandler { if (resizing != null) resizing = null else scope.launch { pager.animateScrollToPage(0) } }
 
