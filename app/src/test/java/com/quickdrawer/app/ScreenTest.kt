@@ -51,7 +51,19 @@ abstract class ScreenTest {
     fun tap(t: String) { topText(t).performClick(); settle() }
     fun tapIcon(desc: String) { icon(desc).performClick(); settle() }
 
+    /**
+     * Steps the clock by hand from here on. "Wait until nothing moves" never ends for the home screen's drag loop,
+     * nor, in the simulator only, for any dialog with a text field.
+     */
+    fun byHand() { ui.mainClock.autoAdvance = false }
+
     fun settle(ms: Long = 600) {
+        if (!ui.mainClock.autoAdvance) {
+            ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+            var t = 0L
+            while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); t += 50 }
+            return
+        }
         ui.waitForIdle() // start whatever the last change caused, then give it time
         ui.mainClock.advanceTimeBy(ms)
         Phone.pass(ms)

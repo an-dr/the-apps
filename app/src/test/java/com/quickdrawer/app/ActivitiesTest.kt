@@ -97,6 +97,7 @@ class ActivitiesTest {
     @Test fun widgetsAddedInTheDrawerAreSaved() {
         shadowOf(Widgets.manager(Phone.ctx)).setAllowedToBindAppWidgets(true)
         Phone.offerWidget(Phone.widget("com.notes", "Traffic", 250, 40)); val c = drawer()
+        ui.mainClock.autoAdvance = false
         icon("Social").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
         ui.onAllNodesWithText("Add widget").onLast().performClick()
         until("listed") { ui.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
