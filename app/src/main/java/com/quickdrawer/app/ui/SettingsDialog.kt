@@ -90,7 +90,7 @@ fun SettingsDialog(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var iconsForHome by rememberSaveable { mutableStateOf(false) }
     val set: (DrawerConfig) -> Unit = onConfigChange
-    remember { HomeStore.load(appContext) }
+    remember { HomeStore.also { it.load(appContext) } } // before the first frame reads the layout
 
     // Backup file pickers
     val context = androidx.compose.ui.platform.LocalContext.current
