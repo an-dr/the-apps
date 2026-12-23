@@ -113,7 +113,9 @@ data class DrawerConfig(
     val dashBottomByGroup: Map<String, Boolean> = emptyMap(),
     val dashTinted: Boolean = true,      // legacy on/off, superseded by dashStyle
     val dashStyle: DashStyle = DashStyle.CARD,
-    val dashAtBottom: Boolean = false
+    val dashAtBottom: Boolean = false,
+    /** Only filled in inside backup files; the live layout is in [HomeStore]. */
+    val home: HomeLayout? = null
 )
 
 @Serializable

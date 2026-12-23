@@ -1,0 +1,612 @@
+package com.quickdrawer.app.ui
+
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Intent
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.drawToBitmap
+import com.quickdrawer.app.Widgets
+import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.DrawerConfig
+import com.quickdrawer.app.data.FolderDef
+import com.quickdrawer.app.data.HomeItem
+import com.quickdrawer.app.data.HomeLayout
+import com.quickdrawer.app.data.HomeLayout.Companion.DOCK
+import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Pixel geometry of the grid and the dock. */
+private class HomeGeometry(val grid: Rect, val dock: Rect, val layout: HomeLayout) {
+    val cellW = grid.width / layout.cols
+    val cellH = grid.height / layout.rows
+    val slotW = dock.width / layout.dockSlots
+
+    fun rect(i: HomeItem): Rect =
+        if (i.page == DOCK) Rect(Offset(dock.left + i.x * slotW, dock.top), Size(slotW, dock.height))
+        else Rect(Offset(grid.left + i.x * cellW, grid.top + i.y * cellH), Size(i.w * cellW, i.h * cellH))
+
+    fun hit(p: Offset, page: Int): HomeItem? =
+        layout.items.firstOrNull { (it.page == page || it.page == DOCK) && rect(it).contains(p) }
+}
+
+private sealed interface DropTarget {
+    data object Remove : DropTarget
+    data class Merge(val id: String) : DropTarget
+    data class Cell(val page: Int, val x: Int, val y: Int) : DropTarget
+}
+
+/** An item in the air: where the finger is, and where on the item it grabbed. */
+private data class Drag(val item: HomeItem, val size: Size, val grab: Offset, val at: Offset, val picture: ImageBitmap?) {
+    val center: Offset get() = at - grab + Offset(size.width / 2, size.height / 2)
+}
+
+/**
+ * The home screen: pages of apps, folders and widgets, a dock, and the drawer on swipe up.
+ *
+ * One gesture handler covers the whole screen and works from the grid's geometry. Widgets are real Android views
+ * that would otherwise swallow swipes and long-presses that start on them.
+ */
+@Composable
+fun HomeScreen(
+    apps: List<AppEntry>,
+    config: DrawerConfig,
+    layout: HomeLayout,
+    onLayout: (HomeLayout) -> Unit,
+    homePresses: Int,
+    onLaunch: (AppEntry, Rect?) -> Unit,
+    onOpenDrawer: () -> Unit,
+    onAddWidget: (AppWidgetProviderInfo, page: Int) -> Unit
+) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val iconFor = rememberIconProvider(config)
+    val folderLook = folderLookFor(config)
+    val byKey = remember(apps) { apps.associateBy { it.key() } }
+    // an update can rename an app's main activity, so fall back to the package
+    val byPackage = remember(apps) { apps.associateBy { it.packageName } }
+    val appOf: (String) -> AppEntry? = { byKey[it] ?: byPackage[it.substringBefore('/')] }
+
+    var screen by remember { mutableStateOf(IntSize.Zero) }
+    var drag by remember { mutableStateOf<Drag?>(null) }
+    /** Layout as it would be if the finger let go now, shown while dragging or resizing. */
+    var preview by remember { mutableStateOf<HomeLayout?>(null) }
+    var target by remember { mutableStateOf<DropTarget?>(null) }
+    var pressed by remember { mutableStateOf<String?>(null) }
+    var resizing by remember { mutableStateOf<String?>(null) }
+    var appMenu by remember { mutableStateOf<HomeItem?>(null) }
+    var folderMenu by remember { mutableStateOf<HomeItem?>(null) }
+    var screenMenu by remember { mutableStateOf<Offset?>(null) }
+    var openFolder by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    val iconBounds = remember { mutableMapOf<String, Rect>() }
+    val widgetViews = remember { mutableMapOf<Int, AppWidgetHostView>() }
+
+    val shown = preview ?: layout
+    val pageCount = maxOf(shown.pages, layout.pages) + if (drag != null) 1 else 0
+    val currentPageCount by rememberUpdatedState(pageCount)
+    val pager = rememberPagerState { currentPageCount }
+
+    val statusTop = WindowInsets.systemBars.getTop(density)
+    val navBottom = WindowInsets.systemBars.getBottom(density)
+    val removeH = with(density) { 44.dp.toPx() }
+    val geo = remember(screen, statusTop, navBottom, shown, config.iconSize) {
+        with(density) {
+            val side = 12.dp.toPx()
+            val dockH = (config.iconSize + 28).dp.toPx()
+            val dockBottom = screen.height - navBottom - 8.dp.toPx()
+            val dock = Rect(side, dockBottom - dockH, screen.width - side, dockBottom)
+            // the strip above the grid holds "Remove" while dragging
+            HomeGeometry(Rect(side, statusTop + removeH, screen.width - side, dock.top - 28.dp.toPx()), dock, shown)
+        }
+    }
+
+    fun commit(l: HomeLayout?) {
+        if (l == null) Toast.makeText(ctx, "No room there", Toast.LENGTH_SHORT).show() else onLayout(l.compact())
+    }
+    fun remove(item: HomeItem) {
+        if (item.isWidget) Widgets.delete(ctx, item.widgetId)
+        commit(layout.remove(item.id))
+    }
+    fun open(item: HomeItem) {
+        if (item.isFolder) openFolder = item.id
+        else if (item.isApp) appOf(item.appKey)?.let { onLaunch(it, iconBounds[item.id]) }
+    }
+
+    fun targetFor(d: Drag): DropTarget? {
+        if (d.at.y < statusTop + removeH) return DropTarget.Remove
+        val c = d.center
+        val onDock = c.y >= geo.dock.top && d.item.w == 1 && d.item.h == 1 && !d.item.isWidget
+        val page = if (onDock) DOCK else pager.currentPage
+        val x = if (onDock) ((c.x - geo.dock.left) / geo.slotW).toInt().coerceIn(0, layout.dockSlots - 1)
+            else ((c.x - d.size.width / 2 - geo.grid.left) / geo.cellW).roundToInt().coerceIn(0, layout.cols - d.item.w)
+        val y = if (onDock) 0 else ((c.y - d.size.height / 2 - geo.grid.top) / geo.cellH).roundToInt().coerceIn(0, layout.rows - d.item.h)
+        if (d.item.isApp) layout.itemAt(page, x, y)?.takeIf { it.id != d.item.id && !it.isWidget }?.let { other ->
+            // over the icon itself = folder; beside it = push it aside
+            if ((geo.rect(other).center - c).getDistance() < with(density) { config.iconSize.dp.toPx() } * 0.5f) return DropTarget.Merge(other.id)
+        }
+        return DropTarget.Cell(page, x, y)
+    }
+
+    fun drop(d: Drag) {
+        when (val t = targetFor(d)) {
+            DropTarget.Remove -> remove(d.item)
+            is DropTarget.Merge -> commit(layout.merge(d.item.id, t.id))
+            is DropTarget.Cell -> commit(layout.move(d.item.id, t.page, t.x, t.y))
+            null -> Unit
+        }
+        drag = null; preview = null; target = null
+    }
+
+    // While dragging: items make room once the finger rests, and resting at an edge turns the page
+    LaunchedEffect(drag?.item?.id) {
+        if (drag == null) return@LaunchedEffect
+        var since = SystemClock.uptimeMillis()
+        var edgeSince = 0L
+        val edge = with(density) { 22.dp.toPx() }
+        while (true) {
+            withFrameNanos {}
+            val d = drag ?: break
+            val now = SystemClock.uptimeMillis()
+            val dir = if (d.at.x < edge) -1 else if (d.at.x > screen.width - edge) 1 else 0
+            if (dir == 0) edgeSince = 0L
+            else if (edgeSince == 0L) edgeSince = now
+            else if (now - edgeSince > 500 && !pager.isScrollInProgress) {
+                edgeSince = now + 300
+                val to = pager.currentPage + dir
+                if (to in 0 until currentPageCount) scope.launch { pager.animateScrollToPage(to) }
+            }
+            val t = if (pager.isScrollInProgress) null else targetFor(d)
+            if (t != target) {
+                target = t; since = now
+                if (preview != null) preview = null
+                if (t is DropTarget.Merge || t == DropTarget.Remove) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            } else if (t is DropTarget.Cell && preview == null && now - since > 220) {
+                preview = layout.move(d.item.id, t.page, t.x, t.y)
+            }
+        }
+    }
+
+    LaunchedEffect(homePresses) {
+        if (homePresses == 0) return@LaunchedEffect
+        openFolder = null; resizing = null; appMenu = null; folderMenu = null; screenMenu = null; picking = false; settings = false
+        pager.animateScrollToPage(0)
+    }
+    // Back never leaves the home screen
+    BackHandler { if (resizing != null) resizing = null else scope.launch { pager.animateScrollToPage(0) } }
+
+    // ---- gestures. The handler outlives recompositions, so everything it reads goes through these
+    val geoNow by rememberUpdatedState(geo)
+    val layoutNow by rememberUpdatedState(layout)
+    val onLayoutNow by rememberUpdatedState(onLayout)
+    val openNow by rememberUpdatedState<(HomeItem) -> Unit>(::open)
+    val dropNow by rememberUpdatedState<(Drag) -> Unit>(::drop)
+    val openDrawerNow by rememberUpdatedState(onOpenDrawer)
+    val gestures = Modifier.pointerInput(Unit) {
+        val handle = 26.dp.toPx()
+        awaitEachGesture {
+            // Initial pass: we see touches before the widgets do; consuming one cancels it for them
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val start = down.position
+
+            // follow the finger until it lifts, keeping the events to ourselves
+            suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.follow(onMove: (Offset, Offset, Long) -> Unit) {
+                while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    ev.changes.forEach { it.consume() }
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!ch.pressed) break
+                    onMove(ch.position, ch.position - ch.previousPosition, ch.uptimeMillis)
+                }
+            }
+
+            resizing?.let { id ->
+                val item = layoutNow[id]
+                if (item != null && item.page == pager.currentPage) {
+                    val r = geoNow.rect(item)
+                    val right = abs(start.x - r.right) < handle && start.y > r.top - handle && start.y < r.bottom + handle
+                    val bottom = abs(start.y - r.bottom) < handle && start.x > r.left - handle && start.x < r.right + handle
+                    if (right || bottom) {
+                        down.consume()
+                        follow { p, _, _ ->
+                            val w = if (right) ((p.x - r.left) / geoNow.cellW).roundToInt() else item.w
+                            val h = if (bottom) ((p.y - r.top) / geoNow.cellH).roundToInt() else item.h
+                            val now = preview?.get(id) ?: item
+                            if (w != now.w || h != now.h) layoutNow.resize(id, w, h)?.let {
+                                preview = it
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                        preview?.let(onLayoutNow)
+                        preview = null
+                        return@awaitEachGesture
+                    }
+                }
+                resizing = null
+            }
+
+            val hit = geoNow.hit(start, pager.currentPage)
+            val scrollsItself = hit != null && hit.isWidget && widgetViews[hit.widgetId]?.scrollsVertically() == true
+            if (hit != null && !hit.isWidget) pressed = hit.id
+            var moved: Offset? = null
+            var lifted = false
+            val longPress = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val ch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    if (ch == null || !ch.pressed) { lifted = ch != null; break }
+                    if ((ch.position - start).getDistance() > viewConfiguration.touchSlop) { moved = ch.position - start; break }
+                }
+            } == null
+            pressed = null
+
+            val m = moved
+            when {
+                lifted -> if (hit != null && !hit.isWidget) openNow(hit)
+
+                m != null && abs(m.y) > abs(m.x) -> {
+                    // a list inside a widget keeps its own scrolling
+                    if (m.y < 0 && !scrollsItself) {
+                        var opened = false
+                        follow { p, _, _ -> if (!opened && start.y - p.y > 40.dp.toPx()) { opened = true; openDrawerNow() } }
+                    }
+                }
+
+                m != null -> {
+                    val from = pager.currentPage
+                    val speed = VelocityTracker()
+                    pager.dispatchRawDelta(-m.x)
+                    var dx = m.x
+                    follow { p, d, t -> speed.addPosition(t, p); dx += d.x; pager.dispatchRawDelta(-d.x) }
+                    val v = speed.calculateVelocity().x
+                    val fast = 350.dp.toPx()
+                    val to = when {
+                        v < -fast || (dx < -size.width * 0.35f && v < fast) -> from + 1
+                        v > fast || (dx > size.width * 0.35f && v > -fast) -> from - 1
+                        else -> from
+                    }.coerceIn(0, currentPageCount - 1)
+                    scope.launch { pager.animateScrollToPage(to, animationSpec = spring(stiffness = 500f)) }
+                }
+
+                longPress -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (hit == null) {
+                        screenMenu = start
+                        follow { _, _, _ -> }
+                        return@awaitEachGesture
+                    }
+                    if (hit.isApp) appMenu = hit
+                    val locked = layoutNow.locked
+                    follow { p, _, _ ->
+                        val d = drag
+                        if (d != null) drag = d.copy(at = p)
+                        else if (!locked && (p - start).getDistance() > 12.dp.toPx()) {
+                            appMenu = null
+                            val r = geoNow.rect(hit)
+                            // widgets are carried as a picture; some can't be drawn that way and travel as a plain block
+                            val picture = widgetViews[hit.widgetId]?.let { v -> runCatching { v.drawToBitmap().asImageBitmap() }.getOrNull() }
+                            // between dock and grid the cell size differs, so carry apps at the grid's
+                            val size = if (hit.isWidget) r.size else Size(geoNow.cellW, geoNow.cellH)
+                            val grab = if (hit.isWidget) start - r.topLeft else Offset(size.width / 2, size.height / 2) + (start - r.center)
+                            drag = Drag(hit, size, grab, p, picture)
+                        }
+                    }
+                    val d = drag
+                    if (d != null) dropNow(d)
+                    else if (!locked && hit.isWidget) resizing = hit.id
+                    else if (hit.isFolder) folderMenu = hit
+                }
+            }
+        }
+    }
+
+    // ---- drawing
+    val label = TextStyle(
+        color = Color.White, fontSize = config.labelSize.sp, lineHeight = (config.labelSize + 2).sp, textAlign = TextAlign.Center,
+        shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 5f)
+    )
+
+    val face: @Composable (HomeItem, Boolean, Boolean) -> Unit = { item, named, merging ->
+        val name = if (item.isFolder) item.folderName else appOf(item.appKey)?.label.orEmpty()
+        val scale by animateFloatAsState(if (merging) 1.15f else if (pressed == item.id) 0.92f else 1f, spring(stiffness = 900f), label = "press")
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp)
+        ) {
+            val icon = Modifier
+                .onGloballyPositioned { iconBounds[item.id] = it.boundsInWindow() }
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .size(config.iconSize.dp)
+            val app = if (item.isApp) appOf(item.appKey) else null
+            when {
+                item.isFolder -> FolderIcon(item.folderApps.mapNotNull(appOf), config.iconSize.dp, iconFor, null, folderLook, icon)
+                app != null -> Image(iconFor(app), null, icon)
+                // still loading, or the app is unavailable right now
+                else -> Box(icon.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)))
+            }
+            if (named) {
+                Spacer(Modifier.height(5.dp))
+                Text(name, style = label, maxLines = config.labelLines, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
+    val placed: @Composable (HomeItem) -> Unit = { item ->
+        val r = geo.rect(item)
+        val at by animateOffsetAsState(r.topLeft, spring(stiffness = 500f), label = "at")
+        val w = with(density) { r.width.toDp() }
+        val h = with(density) { r.height.toDp() }
+        Box(
+            Modifier
+                .offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
+                .size(w, h)
+                .graphicsLayer { alpha = if (drag?.item?.id == item.id) 0f else 1f }
+                .then(
+                    if (item.isWidget) Modifier else Modifier.semantics(mergeDescendants = true) {
+                        contentDescription = if (item.isFolder) "Folder ${item.folderName}" else appOf(item.appKey)?.label ?: "App"
+                        role = Role.Button
+                        onClick { open(item); true }
+                    }
+                )
+        ) {
+            if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp))) {
+                WidgetView(item.widgetId, w - 8.dp, h - 8.dp) { widgetViews[item.widgetId] = it }
+            } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
+        if (screen != IntSize.Zero) Box(Modifier.fillMaxSize().then(gestures)) {
+            HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = 2, modifier = Modifier.fillMaxSize()) { page ->
+                Box(Modifier.fillMaxSize()) {
+                    // where the item will land
+                    val t = target
+                    val d = drag
+                    if (d != null && t is DropTarget.Cell && t.page == page) Landing(geo.rect(d.item.copy(page = page, x = t.x, y = t.y)))
+                    shown.items.filter { it.page == page }.forEach { key(it.id) { placed(it) } }
+                    if (page == 0 && layout.items.none { it.page >= 0 } && drag == null) Text(
+                        "Swipe up for your apps\nHold anywhere to add widgets",
+                        style = label.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+            if (pageCount > 1) Row(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, (geo.dock.top - 17.dp.toPx()).roundToInt()) }
+            ) {
+                repeat(pageCount) { Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it == pager.currentPage) 0.95f else 0.4f))) }
+            }
+            (target as? DropTarget.Cell)?.takeIf { it.page == DOCK }?.let { t ->
+                drag?.let { Landing(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
+            }
+            shown.items.filter { it.page == DOCK }.forEach { key(it.id) { placed(it) } }
+
+            // resize frame around a widget
+            shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { ResizeFrame(geo.rect(it)) }
+
+            if (drag != null) Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, statusTop + 2.dp.roundToPx()) }
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (target == DropTarget.Remove) RemoveRed else Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
+            ) {
+                Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Remove", color = Color.White, fontSize = 14.sp)
+            }
+
+            drag?.let { d ->
+                val sz = with(density) { androidx.compose.ui.unit.DpSize(d.size.width.toDp(), d.size.height.toDp()) }
+                Box(
+                    Modifier
+                        .offset { (d.at - d.grab).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+                        .size(sz)
+                        .graphicsLayer { scaleX = 1.06f; scaleY = 1.06f; alpha = 0.9f }
+                ) {
+                    if (!d.item.isWidget) face(d.item, false, false)
+                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)))
+                    else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
+                }
+            }
+        }
+
+        // ---- menus, folder, dialogs
+        appMenu?.let { item ->
+            val app = appOf(item.appKey)
+            if (app == null) HomePopup(geo.rect(item).center, { appMenu = null }) {
+                HomeMenuItem(Icons.Rounded.Close, "Remove from home screen") { appMenu = null; remove(item) }
+            } else AppMenu(
+                app = app, icon = iconFor(app), anchor = iconBounds[item.id], categories = emptyList(), currentGroupId = "",
+                border = drawerBorderFor(config), onMoveTo = null, onEdit = {}, onHide = {}, onSelect = {}, onSplit = null,
+                onRemoveFromHome = if (layout.locked) null else { { remove(item) } },
+                onDismiss = { appMenu = null }
+            )
+        }
+        folderMenu?.let { item ->
+            HomePopup(geo.rect(item).center, { folderMenu = null }) {
+                HomeMenuItem(Icons.Rounded.FolderOpen, "Open folder") { folderMenu = null; openFolder = item.id }
+                if (!layout.locked) HomeMenuItem(Icons.Rounded.Close, "Remove from home screen") { folderMenu = null; remove(item) }
+            }
+        }
+        screenMenu?.let { at ->
+            HomePopup(at, { screenMenu = null }) {
+                if (!layout.locked) HomeMenuItem(Icons.Rounded.Widgets, "Add widget") { screenMenu = null; picking = true }
+                HomeMenuItem(Icons.Rounded.Wallpaper, "Wallpaper") {
+                    screenMenu = null
+                    runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }
+                }
+                HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; settings = true }
+            }
+        }
+        if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage) }, onDismiss = { picking = false })
+        if (settings) AlertDialog(
+            onDismissRequest = { settings = false },
+            containerColor = DialogBg, titleContentColor = TextPrimary, textContentColor = TextSecondary,
+            title = { Text("Home settings") },
+            text = { Column { HomeLayoutControls(layout, onLayout); Text("More in the drawer: ⋮ → Settings → System.", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) } },
+            confirmButton = { TextButton(onClick = { settings = false }) { Text("Done", color = Accent) } }
+        )
+        layout.items.firstOrNull { it.id == openFolder && it.isFolder }?.let { f ->
+            FolderDialog(
+                folder = FolderItem(FolderDef(f.id, f.folderName, "", f.folderApps), f.folderApps.mapNotNull(appOf)),
+                iconFor = iconFor, iconFilter = null, iconShape = RectangleShape, look = folderLook,
+                onLaunch = { openFolder = null; onLaunch(it, null) },
+                onRemoveApp = { app ->
+                    // the stored key can differ from the app's current one after an update
+                    val key = f.folderApps.firstOrNull { appOf(it)?.key() == app.key() }
+                    if (key != null && !layout.locked) onLayout(layout.takeOut(f.id, key, UUID.randomUUID().toString()))
+                },
+                onRename = { onLayout(layout.replace(f.copy(folderName = it))) },
+                origin = iconBounds[f.id], border = drawerBorderFor(config), anchored = config.folderAnchored,
+                tileCornerFraction = folderLook.cornerFraction,
+                icons = FolderIconsStyle(config.iconSize.dp, config.labelSize, config.labelLines, config.folderColumns, config.showAppNames),
+                onDismiss = { openFolder = null }
+            )
+        }
+    }
+}
+
+private val RemoveRed = Color(0xFFD9485F)
+
+@Composable
+private fun Landing(r: Rect) {
+    val d = LocalDensity.current
+    Box(
+        Modifier
+            .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+            .size(with(d) { r.width.toDp() }, with(d) { r.height.toDp() })
+            .padding(4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.5.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+    )
+}
+
+/** Outline with grips on the right and bottom edges; dragging them is handled by the screen's gesture code. */
+@Composable
+private fun ResizeFrame(r: Rect) {
+    val d = LocalDensity.current
+    Box(
+        Modifier
+            .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+            .size(with(d) { r.width.toDp() }, with(d) { r.height.toDp() })
+            .border(2.dp, Accent, RoundedCornerShape(22.dp))
+    ) {
+        val grip = Modifier.clip(CircleShape).background(Accent)
+        Box(Modifier.align(Alignment.CenterEnd).offset(x = 4.dp).then(grip).size(8.dp, 28.dp))
+        Box(Modifier.align(Alignment.BottomCenter).offset(y = 4.dp).then(grip).size(28.dp, 8.dp))
+        Box(Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp).then(grip).size(20.dp).border(2.dp, Color.White, CircleShape))
+    }
+}
+
+@Composable
+private fun HomePopup(at: Offset, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(1.dp)) {
+        DropdownMenu(expanded = true, onDismissRequest = onDismiss, containerColor = DialogBg, shape = RoundedCornerShape(20.dp)) { content() }
+    }
+}
+
+@Composable
+private fun HomeMenuItem(icon: ImageVector, text: String, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(text, color = TextPrimary, fontSize = 15.sp) },
+    leadingIcon = { Icon(icon, null, tint = TextSecondary, modifier = Modifier.size(20.dp)) },
+    onClick = onClick
+)
+
+/** True if this view or anything in it is a list that can scroll up or down. */
+private fun View.scrollsVertically(): Boolean =
+    canScrollVertically(1) || canScrollVertically(-1) ||
+        (this is ViewGroup && (0 until childCount).any { getChildAt(it).scrollsVertically() })

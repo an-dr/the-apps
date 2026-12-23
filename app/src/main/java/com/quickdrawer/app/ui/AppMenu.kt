@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Checklist
@@ -83,13 +85,15 @@ fun AppMenu(
     categories: List<CategoryDef>,
     currentGroupId: String,
     border: BorderStroke?,
-    onMoveTo: (String) -> Unit,
+    onMoveTo: ((String) -> Unit)?,
     onEdit: () -> Unit,
     onHide: () -> Unit,
     onSelect: () -> Unit,
-    onSplit: () -> Unit,
+    onSplit: (() -> Unit)?,
     onAddWidget: (android.appwidget.AppWidgetProviderInfo) -> Unit = {},
     editMode: Boolean = false,
+    onAddToHome: (() -> Unit)? = null,
+    onRemoveFromHome: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -151,7 +155,9 @@ fun AppMenu(
                 Text(app.label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
-            MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
+            if (onSplit != null) MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
+            if (onAddToHome != null) MenuItem(Icons.Rounded.Home, "Add to home screen") { run(onAddToHome) }
+            if (onRemoveFromHome != null) MenuItem(Icons.Rounded.Close, "Remove from home screen") { run(onRemoveFromHome) }
             if (editMode && appWidgets.isNotEmpty()) {
                 MenuItem(
                     Icons.Rounded.Widgets, "Widgets (${appWidgets.size})",
@@ -169,11 +175,11 @@ fun AppMenu(
                 MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
                 MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
             }
-            MenuItem(
+            if (onMoveTo != null) MenuItem(
                 Icons.Rounded.DriveFileMove, "Move to group",
                 trailing = if (showGroups) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
             ) { showGroups = !showGroups; if (showGroups) showWidgets = false }
-            if (showGroups) {
+            if (showGroups && onMoveTo != null) {
                 Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                     categories.forEach { cat ->
                         val sel = cat.id == currentGroupId

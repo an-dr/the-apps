@@ -13,6 +13,19 @@ object Widgets {
     fun host(ctx: Context): AppWidgetHost =
         hostRef ?: synchronized(this) { hostRef ?: AppWidgetHost(ctx.applicationContext, HOST_ID).also { hostRef = it } }
 
+    // The home screen and the drawer can be on screen together; widgets update while either one is
+    private val listeners = mutableSetOf<Any>()
+
+    fun startListening(owner: Context) {
+        listeners += owner
+        runCatching { host(owner).startListening() }
+    }
+
+    fun stopListening(owner: Context) {
+        listeners -= owner
+        if (listeners.isEmpty()) runCatching { host(owner).stopListening() }
+    }
+
     fun manager(ctx: Context): AppWidgetManager = AppWidgetManager.getInstance(ctx.applicationContext)
 
     fun info(ctx: Context, id: Int): AppWidgetProviderInfo? = manager(ctx).getAppWidgetInfo(id)

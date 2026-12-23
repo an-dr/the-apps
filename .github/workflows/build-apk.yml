@@ -27,7 +27,7 @@ jobs:
           gradle-version: 8.11.1
 
       - name: Build APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
 
       - name: Compute version
         id: ver

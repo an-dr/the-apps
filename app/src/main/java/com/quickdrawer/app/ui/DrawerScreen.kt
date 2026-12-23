@@ -1011,6 +1011,12 @@ fun DrawerScreen(
             // widgets go into the widget area of the group being shown
             onAddWidget = { info -> onAddWidget(selectedCategoryId, info) },
             editMode = selectMode,
+            onAddToHome = if (!com.quickdrawer.app.HomeRole.isEnabled(context)) null else { {
+                val home = com.quickdrawer.app.data.HomeStore
+                home.load(context)
+                home.set(context, home.layout.add(com.quickdrawer.app.data.HomeItem(UUID.randomUUID().toString(), appKey = app.key())))
+                android.widget.Toast.makeText(context, "Added ${app.label} to the home screen", android.widget.Toast.LENGTH_SHORT).show()
+            } },
             onDismiss = { appForMenu = null }
         )
     }

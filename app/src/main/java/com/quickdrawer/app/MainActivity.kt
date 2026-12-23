@@ -1,7 +1,6 @@
 package com.quickdrawer.app
 
 import com.quickdrawer.app.data.dashRowsFor
-import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -43,15 +42,6 @@ class MainActivity : ComponentActivity() {
                 var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
                 var isLoading by remember { mutableStateOf(true) }
                 var config by remember { mutableStateOf(store.load()) }
-                onWidgetReady = { w ->
-                    val inGroup = config.dash.filter { it.groupId == w.groupId }
-                    val (x, y) = com.quickdrawer.app.data.DashGrid.place(inGroup, w.span, w.rows, config.dashRowsFor(w.groupId))
-                    config = config.copy(dash = config.dash + com.quickdrawer.app.data.DashItem(
-                        "w${w.id}", w.groupId, widgetId = w.id, x = x, y = y, w = w.span, h = w.rows
-                    ))
-                    store.save(config)
-                }
-
                 var blurSupported by remember { mutableStateOf(isBlurSupported()) }
 
                 LaunchedEffect(config.background, config.blurRadius, config.dimAmount, blurSupported) {
@@ -89,9 +79,18 @@ class MainActivity : ComponentActivity() {
                         if (keepChanged) KeepAliveService.sync(this@MainActivity)
                     },
                     onLaunchApp = { entry, bounds ->
-                        launchApp(entry, if (config.inAppAnimations) bounds else null)
+                        launchEntry(entry, if (config.inAppAnimations) bounds else null)
+                        finish()
                     },
-                    onAddWidget = { gid, info -> startAddWidget(gid, info) },
+                    onAddWidget = { gid, info ->
+                        widgetAdder.start(info) { id ->
+                            val w = WidgetAdder.columns(info, 4)
+                            val h = WidgetAdder.rows(info, 4)
+                            val (x, y) = com.quickdrawer.app.data.DashGrid.place(config.dash.filter { it.groupId == gid }, w, h, config.dashRowsFor(gid))
+                            config = config.copy(dash = config.dash + com.quickdrawer.app.data.DashItem("w$id", gid, widgetId = id, x = x, y = y, w = w, h = h))
+                            store.save(config)
+                        }
+                    },
                     onLaunchSplit = { entry ->
                         SplitScreen.open(this@MainActivity, entry, config.splitMethod) { finish() }?.let { msg ->
                             android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show()
@@ -126,9 +125,15 @@ class MainActivity : ComponentActivity() {
                     },
                     blurSupported = blurSupported,
                     appVersion = BuildConfig.VERSION_NAME,
-                    onExport = { store.exportJson(config) },
+                    onExport = { run {
+                        // the home screen lives in its own file; a backup carries both
+                        com.quickdrawer.app.data.HomeStore.load(this@MainActivity)
+                        store.exportJson(config.copy(home = com.quickdrawer.app.data.HomeStore.layout))
+                    } },
                     onImport = { text ->
-                        val imported = store.importJson(text)
+                        val backup = store.importJson(text)
+                        backup?.home?.let { com.quickdrawer.app.data.HomeStore.set(this@MainActivity, it) }
+                        val imported = backup?.copy(home = null)
                         if (imported != null) {
                             config = imported
                             applyColors(imported)
@@ -156,67 +161,26 @@ class MainActivity : ComponentActivity() {
 
     private var resumeTick by androidx.compose.runtime.mutableIntStateOf(0)
 
-    // ---- widgets: allocate id → (ask to bind) → (configure) → add
-    private var onWidgetReady: ((com.quickdrawer.app.data.WidgetDef) -> Unit)? = null
-    private var pendingWidget: Triple<Int, String, android.appwidget.AppWidgetProviderInfo>? = null
+    private val widgetAdder = WidgetAdder(this)
 
-    override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); runCatching { Widgets.host(this).startListening() } }
-    override fun onStop() { super.onStop(); visible = false; runCatching { Widgets.host(this).stopListening() } }
+    override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); Widgets.startListening(this) }
+    override fun onStop() { super.onStop(); visible = false; Widgets.stopListening(this) }
 
     /** Bumped to ask the drawer to close with its normal exit animation (used by the toggle shortcut). */
     private var startedAt = 0L
     private var closeSignal by androidx.compose.runtime.mutableIntStateOf(0)
     fun requestClose() { closeSignal++ }
 
-    private fun startAddWidget(groupId: String, info: android.appwidget.AppWidgetProviderInfo) {
-        val host = Widgets.host(this)
-        val id = host.allocateAppWidgetId()
-        pendingWidget = Triple(id, groupId, info)
-        if (Widgets.manager(this).bindAppWidgetIdIfAllowed(id, info.provider)) configureOrAdd()
-        else @Suppress("DEPRECATION") startActivityForResult(
-            Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
-                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider),
-            REQ_BIND
-        )
-    }
-
-    private fun configureOrAdd() {
-        val (id, _, info) = pendingWidget ?: return
-        if (info.configure != null) {
-            runCatching {
-                Widgets.host(this).startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG, null)
-            }.onFailure { finishAddWidget() }
-        } else finishAddWidget()
-    }
-
-    private fun finishAddWidget() {
-        val (id, gid, info) = pendingWidget ?: return
-        pendingWidget = null
-        onWidgetReady?.invoke(com.quickdrawer.app.data.WidgetDef(id, gid, info.suggestedSpanCompat(), info.suggestedRowsCompat()))
-    }
-
-    private fun android.appwidget.AppWidgetProviderInfo.suggestedSpanCompat() =
-        (if (Build.VERSION.SDK_INT >= 31 && targetCellWidth > 0) targetCellWidth else (minWidth + 30) / 70).coerceIn(1, 4)
-    private fun android.appwidget.AppWidgetProviderInfo.suggestedRowsCompat() =
-        (if (Build.VERSION.SDK_INT >= 31 && targetCellHeight > 0) targetCellHeight else (minHeight + 30) / 70).coerceIn(1, 4)
-
     @Deprecated("Widget bind/configure use the classic result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        val pending = pendingWidget ?: return
-        when (requestCode) {
-            REQ_BIND -> if (resultCode == RESULT_OK) configureOrAdd() else { Widgets.delete(this, pending.first); pendingWidget = null }
-            REQ_CONFIG -> if (resultCode == RESULT_OK) finishAddWidget() else { Widgets.delete(this, pending.first); pendingWidget = null }
-        }
+        widgetAdder.onResult(requestCode, resultCode)
     }
 
     companion object {
         /** True while the drawer is on screen; read by [ToggleActivity]. */
         @Volatile var visible = false
         var instance: java.lang.ref.WeakReference<MainActivity>? = null
-        private const val REQ_BIND = 7101
-        private const val REQ_CONFIG = 7102
     }
 
     /** Opening the app while the drawer is already showing closes it, so the app itself works as a toggle. */
@@ -289,30 +253,5 @@ class MainActivity : ComponentActivity() {
                 window.setDimAmount(dim)
             }
         }
-    }
-
-    private fun launchApp(entry: AppEntry, from: androidx.compose.ui.geometry.Rect?, split: Boolean = false) {
-        // Native "grow from the icon" launch animation
-        val options = from?.let {
-            android.app.ActivityOptions.makeScaleUpAnimation(
-                window.decorView, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()
-            ).toBundle()
-        }
-        try {
-            val intent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                component = ComponentName(entry.packageName, entry.activityName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                // Experimental: ask the system to open it next to the current app (split screen)
-                if (split) addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-            }
-            startActivity(intent, if (split) null else options)
-        } catch (_: Exception) {
-            packageManager.getLaunchIntentForPackage(entry.packageName)?.let {
-                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(it)
-            }
-        }
-        finish()
     }
 }

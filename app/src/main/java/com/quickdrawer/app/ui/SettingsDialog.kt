@@ -52,7 +52,11 @@ import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.BorderStyle
+import com.quickdrawer.app.HomeRole
 import com.quickdrawer.app.data.DashStyle
+import com.quickdrawer.app.data.HomeLayout
+import com.quickdrawer.app.data.HomeStore
+import kotlinx.coroutines.launch
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.SplitMethod
 import com.quickdrawer.app.data.FolderStyle
@@ -306,6 +310,7 @@ private fun SystemTab(
     c: DrawerConfig, set: (DrawerConfig) -> Unit, allApps: List<AppEntry>, backupMsg: String?,
     onExport: () -> Unit, onImport: () -> Unit
 ) {
+    HomeCard()
     Card("Split screen") {
         Hint("How \"Open in split screen\" works. Try them; phones differ.")
         MenuSelect("Method", SplitMethod.entries, c.splitMethod, {
@@ -353,7 +358,7 @@ private fun SystemTab(
         }
     }
     Card("Backup") {
-        Hint("Settings, groups, folders, names and order. It also works on another phone, but widgets have to be added again there.")
+        Hint("Settings, groups, folders, names, order and the home screen. It also works on another phone, but widgets have to be added again there.")
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             androidx.compose.material3.Button(onClick = onExport, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent)) {
@@ -364,6 +369,56 @@ private fun SystemTab(
         backupMsg?.let { Spacer(Modifier.height(8.dp)); Text(it, color = TextPrimary, fontSize = 13.sp) }
         Hint("Importing replaces your current setup.")
     }
+}
+
+/** Turning The Apps into the phone's home app, trying it first, and going back. */
+@Composable
+private fun HomeCard() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(HomeRole.isEnabled(ctx)) }
+    var default by remember { mutableStateOf(HomeRole.isDefault(ctx)) }
+    LaunchedEffect(Unit) {
+        HomeStore.load(ctx)
+        while (true) { enabled = HomeRole.isEnabled(ctx); default = HomeRole.isDefault(ctx); kotlinx.coroutines.delay(1000) }
+    }
+    val request = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { default = HomeRole.isDefault(ctx) }
+    Card("Home screen") {
+        ToggleRow("The Apps home screen", "Pages, dock, folders and widgets. Swipe up on it for this drawer.", enabled) { on ->
+            enabled = on
+            HomeRole.setEnabled(ctx, on)
+        }
+        if (!enabled) return@Card
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(
+                if (default) "✓ This is your home app" else "Not your home app yet", color = if (default) Accent else TextPrimary,
+                fontSize = 14.sp, modifier = Modifier.weight(1f)
+            )
+            if (!default) TextButton(onClick = {
+                runCatching { ctx.startActivity(android.content.Intent(ctx, com.quickdrawer.app.HomeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) { Text("Try it", color = Accent) }
+            TextButton(onClick = {
+                val ask = if (default) null else HomeRole.requestIntent(ctx)
+                scope.launch {
+                    if (ask == null || runCatching { request.launch(ask) }.isFailure) HomeRole.openSystemChoice(ctx)
+                }
+            }) { Text(if (default) "Change" else "Use as home", color = Accent) }
+        }
+        HomeLayoutControls(HomeStore.layout) { HomeStore.set(ctx, it) }
+        Hint("Add apps from this drawer: long-press one and choose Add to home screen. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
+    }
+}
+
+/** Grid and labels of the home screen; also shown on the home screen itself. */
+@Composable
+internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
+    MenuSelect("Columns", (3..6).toList(), l.cols, { "$it" }) { set(l.regrid(cols = it)) }
+    MenuSelect("Rows", (4..8).toList(), l.rows, { "$it" }) { set(l.regrid(rows = it)) }
+    MenuSelect("Dock icons", (3..6).toList(), l.dockSlots, { "$it" }) { set(l.regrid(dockSlots = it)) }
+    ToggleRow("App names", null, l.showLabels) { set(l.copy(showLabels = it)) }
+    ToggleRow("Lock layout", "Nothing moves or gets removed by accident", l.locked) { set(l.copy(locked = it)) }
 }
 
 // ---------------------------------------------------------------- building blocks

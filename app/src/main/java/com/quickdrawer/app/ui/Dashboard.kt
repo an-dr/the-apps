@@ -393,7 +393,7 @@ fun Dashboard(
 private fun key(k: Any, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
 
 @Composable
-private fun WidgetView(id: Int, w: Dp, h: Dp) {
+internal fun WidgetView(id: Int, w: Dp, h: Dp, onView: (AppWidgetHostView) -> Unit = {}) {
     val ctx = LocalContext.current
     val info = remember(id) { Widgets.info(ctx, id) }
     if (info == null) {
@@ -403,7 +403,7 @@ private fun WidgetView(id: Int, w: Dp, h: Dp) {
         return
     }
     AndroidView(
-        factory = { c -> Widgets.host(c).createView(c, id, info).apply { setPadding(0, 0, 0, 0) } },
+        factory = { c -> Widgets.host(c).createView(c, id, info).apply { setPadding(0, 0, 0, 0); onView(this) } },
         update = { v -> v.reportSize(w.value, h.value) },
         modifier = Modifier.fillMaxSize()
     )
