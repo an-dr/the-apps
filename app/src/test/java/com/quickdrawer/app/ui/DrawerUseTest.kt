@@ -26,9 +26,6 @@ class DrawerUseTest : DrawerTest() {
 
     @Test fun tabsSwitchGroups() {
         open()
-        for (n in listOf("Ungrouped", "Social", "Media", "Games", "Maps")) println("DBG $n ${ui.onAllNodes(androidx.compose.ui.test.hasContentDescription(n)).fetchSemanticsNodes().map { it.boundsInRoot }}")
-        println("DBG root ${ui.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().map { it.boundsInRoot }} ${ui.activity.window.decorView.width} density ${ui.density}")
-        icon("Social").performTouchInput { down(center) }; println("DBG down ${shows("Chat")}"); settle(100); println("DBG later ${shows("Chat")}"); icon("Social").performTouchInput { up() }; settle(); println("DBG up ${shows("Chat")}")
         tapIcon("Social"); assertShows("Chat"); assertGone("Maps")
         tapIcon("Media"); assertShows("Music")
         tapIcon("Ungrouped"); assertShows("Maps")

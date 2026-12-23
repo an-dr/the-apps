@@ -1,5 +1,12 @@
 package com.quickdrawer.app.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -213,10 +220,18 @@ fun CategoryRail(
                 .onGloballyPositioned { tabBounds[cat.id] = it.boundsInRoot() }
                 .clip(RoundedCornerShape(14.dp))
                 .background(bg)
+                // touches are handled by the whole rail; this is what screen readers see and press
+                .semantics(mergeDescendants = true) {
+                    contentDescription = cat.name.ifBlank { cat.iconKey }
+                    role = Role.Tab
+                    this.selected = selected
+                    onClick { onSelectState(cat); true }
+                    onLongClick("Group menu") { onLongPressState(cat); true }
+                }
         ) {
             Icon(
                 imageVector = iconForKey(cat.iconKey),
-                contentDescription = cat.name.ifBlank { cat.iconKey },
+                contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(iconSize).graphicsLayer { scaleX = tabScale; scaleY = tabScale }
             )

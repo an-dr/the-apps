@@ -55,6 +55,8 @@ class HomeScreenTest : ScreenTest() {
         ui.mainClock.autoAdvance = false
     }
 
+    /** Changes something from outside, as the activity would. */
+    private fun change(f: () -> Unit) { ui.runOnUiThread { f(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; go() }
     private fun screen() = ui.onAllNodes(isRoot())[0]
     private val size get() = screen().fetchSemanticsNode().boundsInRoot
     private fun go(ms: Long = 700) { var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); t += 50 } }
@@ -71,7 +73,7 @@ class HomeScreenTest : ScreenTest() {
     private fun hold(at: Offset) { screen().performTouchInput { down(at); advanceEventTime(700); move() }; go(50); screen().performTouchInput { up() }; go() }
     private fun drag(from: Offset, by: Offset, ms: Long = 16) { screen().performTouchInput { down(from); for (i in 1..12) moveTo(from + by * (i / 12f), ms); up() }; go(900) }
 
-    @Test fun tapLaunches() { open(); touch { click(centre(icon("Maps"))) }; assertEquals(listOf("Maps"), launched); returns++; go(); go(1200) }
+    @Test fun tapLaunches() { open(); touch { click(centre(icon("Maps"))) }; assertEquals(listOf("Maps"), launched); change { returns++ }; go(1200) }
 
     @Test fun swipeUpOpensTheDrawerAndCanBeTakenBack() {
         open(); val low = Offset(size.width / 2, size.height * 0.7f)
@@ -89,7 +91,7 @@ class HomeScreenTest : ScreenTest() {
         drag(mid, Offset(-500f, 0f)); assertTrue(centre(icon("Bank")).x > 0 && centre(icon("Bank")).x < size.width)
         drag(mid, Offset(500f, 0f)); assertTrue(centre(icon("Maps")).x > 0)
         drag(mid, Offset(-60f, 0f), 60); assertTrue(centre(icon("Maps")).x > 0)
-        drag(mid, Offset(-500f, 0f)); homePresses++; go(900); assertTrue(centre(icon("Maps")).x > 0)
+        drag(mid, Offset(-500f, 0f)); change { homePresses++ }; assertTrue(centre(icon("Maps")).x > 0)
         drag(mid, Offset(-500f, 0f)); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(900); assertTrue(centre(icon("Maps")).x > 0)
     }
 
@@ -112,7 +114,7 @@ class HomeScreenTest : ScreenTest() {
         ui.onAllNodes(hasSetTextAction())[0].performTextReplacement("Trip"); go(200)
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(900)
         assertEquals("Trip", layout.items.first { it.isFolder }.folderName)
-        hold(centre(icon("Folder Trip"))); assertShows("Open folder"); topText("Open folder").performTouchInput { click() }; go(900)
+        hold(centre(icon("Folder Trip"))); println("DBG folder ${layout.items} roots ${ui.onAllNodes(isRoot()).fetchSemanticsNodes().map { it.boundsInRoot }} at ${centre(icon("Folder Trip"))}"); assertShows("Open folder"); topText("Open folder").performTouchInput { click() }; go(900)
         icon("Maps").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go(900)
         assertTrue(layout.items.none { it.isFolder })
     }
@@ -178,7 +180,7 @@ class HomeScreenTest : ScreenTest() {
 
     @Test fun appsDraggedOutOfTheDrawerLand() {
         open()
-        fun state(p: HomeDrag.Phase, at: Offset) { ui.runOnUiThread { HomeDrag.state = HomeDrag.State("com.radio/com.radio.Main", at, p) }; go(300) }
+        fun state(p: HomeDrag.Phase, at: Offset) { change { HomeDrag.state = HomeDrag.State("com.radio/com.radio.Main", at, p) } }
         val to = Offset(size.width / 2, size.height / 2)
         state(HomeDrag.Phase.MOVING, to - Offset(0f, 50f)); state(HomeDrag.Phase.MOVING, to); state(HomeDrag.Phase.DROPPED, to)
         assertTrue(layout.items.any { it.appKey.startsWith("com.radio") })
@@ -188,6 +190,6 @@ class HomeScreenTest : ScreenTest() {
     @Test fun emptyHomeExplainsItselfAndWorksWithoutAnimation() {
         layout = HomeLayout(); config = config.copy(inAppAnimations = false, showAppNames = false); open()
         assertShows("Swipe up for your apps", true)
-        layout = HomeLayout(items = listOf(item("Maps", 0))); go(); touch { click(centre(icon("Maps"))) }; returns++; go(); assertEquals(1, launched.size)
+        change { layout = HomeLayout(items = listOf(item("Maps", 0))) }; touch { click(centre(icon("Maps"))) }; change { returns++ }; assertEquals(1, launched.size)
     }
 }

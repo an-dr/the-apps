@@ -52,7 +52,7 @@ class ActivitiesTest {
 
     private fun drawer(c: DrawerConfig = DrawerConfig(keepAlive = false, marginV = 0)): ActivityController<MainActivity> {
         CategoryStore(Phone.ctx).save(c)
-        return Robolectric.buildActivity(MainActivity::class.java).setup().also { running += it; until("apps shown") { has("Maps") }; go() }
+        return Robolectric.buildActivity(MainActivity::class.java).setup().also { running += it; until("apps shown") { has("Notes") }; go() }
     }
     private fun home(layout: HomeLayout? = null, c: DrawerConfig = DrawerConfig(keepAlive = false, marginV = 0)): ActivityController<HomeActivity> {
         CategoryStore(Phone.ctx).save(c); HomeRole.setEnabled(Phone.ctx, true)
@@ -63,8 +63,8 @@ class ActivitiesTest {
 
     @Test fun drawerLaunchesAnAppAndCloses() {
         val a = drawer().get()
-        icon("Maps").performClick(); go(300)
-        assertEquals("com.maps.Main", shadowOf(a).nextStartedActivity.component?.className); assertTrue(a.isFinishing)
+        icon("Notes").performClick(); go(300)
+        assertEquals("com.notes.Main", shadowOf(a).nextStartedActivity.component?.className); assertTrue(a.isFinishing)
     }
 
     @Test fun drawerActsAsAToggle() {
@@ -82,25 +82,27 @@ class ActivitiesTest {
 
     @Test fun drawerPulledDownCloses() {
         val a = drawer(DrawerConfig(keepAlive = false, marginV = 0, background = BackgroundMode.BLUR)).get()
-        icon("Maps").performTouchInput { down(center); for (i in 1..20) moveTo(center + Offset(0f, 45f * i), 16); up() }; go(1200)
+        icon("Notes").performTouchInput { down(center); for (i in 1..20) moveTo(center + Offset(0f, 45f * i), 16); up() }; go(1200)
         assertTrue(a.isFinishing)
     }
 
     @Test @Config(sdk = [30]) fun drawerWithoutBackground() { drawer(DrawerConfig(keepAlive = false, background = BackgroundMode.NONE)) }
 
     @Test fun splitScreenFromTheDrawer() {
-        drawer(); icon("Maps").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
+        drawer(); icon("Notes").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
         ui.onAllNodesWithText("Open in split screen").onLast().performClick(); go()
         assertNotNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun widgetsAddedInTheDrawerAreSaved() {
         shadowOf(Widgets.manager(Phone.ctx)).setAllowedToBindAppWidgets(true)
-        Phone.offerWidget(Phone.widget("com.maps", "Traffic", 250, 40)); val c = drawer()
+        Phone.offerWidget(Phone.widget("com.notes", "Traffic", 250, 40)); val c = drawer()
         icon("Social").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
         ui.onAllNodesWithText("Add widget").onLast().performClick()
         until("listed") { ui.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
-        ui.onAllNodesWithText("Maps").onLast().performClick(); go(); ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
+        ui.onAllNodesWithText("Notes").onLast().performClick(); go(); ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
+        val ask = shadowOf(c.get()).nextStartedActivityForResult
+        shadowOf(c.get()).receiveResult(ask.intent, android.app.Activity.RESULT_OK, null); go()
         assertEquals("social", CategoryStore(Phone.ctx).load().dash.single().groupId)
     }
 
@@ -110,14 +112,14 @@ class ActivitiesTest {
         val phone = ActivityInfo().apply { packageName = "com.chat"; name = "com.chat.Dial"; applicationInfo = ApplicationInfo().apply { packageName = "com.chat" }; exported = true }
         Phone.handles(Intent(Intent.ACTION_DIAL), phone)
         home(); until("dock filled") { HomeStore.layout.seeded }
-        assertEquals(listOf("com.chat/com.chat.Main"), HomeStore.layout.items.map { it.appKey }); go(); assertTrue(has("Chat"))
+        assertEquals(listOf("com.chat/com.chat.Main"), HomeStore.layout.items.map { it.appKey }); until("icon shown") { has("Chat") }
     }
 
     @Test fun drawerSlidesUpOverTheHomeScreenAndLaunches() {
         val c = home(HomeLayout(seeded = true)); val a = c.get()
         assertTrue(HomeActivity.current === a && HomeActivity.visible)
-        a.showDrawer(); go(1500); assertTrue(a.drawerOpen); until("apps shown") { has("Maps") }
-        icon("Maps").performClick(); go(200); assertEquals("com.maps.Main", shadowOf(a).nextStartedActivity.component?.className)
+        a.showDrawer(); go(1500); assertTrue(a.drawerOpen); until("apps shown") { has("Notes") }
+        icon("Notes").performClick(); go(200); assertEquals("com.notes.Main", shadowOf(a).nextStartedActivity.component?.className)
         c.pause().stop(); assertFalse(a.drawerOpen); assertFalse(HomeActivity.visible)
         c.start().resume(); go(1500)
         a.showDrawer(); go(1500); icon("Clock").performClick(); go(2500); assertFalse(a.drawerOpen) // the app never opened
@@ -139,19 +141,19 @@ class ActivitiesTest {
     }
 
     @Test fun appsAreDraggedOutOfTheDrawer() {
-        val a = home(HomeLayout(seeded = true)).get(); a.showDrawer(); go(1500); until("apps shown") { has("Maps") }
-        icon("Maps").performTouchInput { down(center); advanceEventTime(700); move() }; go(100)
-        icon("Maps").performTouchInput { for (i in 1..12) moveTo(center + Offset(8f * i, 40f * i), 16) }; go(600)
-        icon("Maps").performTouchInput { up() }; go(1500)
-        assertEquals(listOf("com.maps/com.maps.Main"), HomeStore.layout.items.map { it.appKey }); assertFalse(a.drawerOpen)
+        val a = home(HomeLayout(seeded = true)).get(); a.showDrawer(); go(1500); until("apps shown") { has("Notes") }
+        icon("Notes").performTouchInput { down(center); advanceEventTime(700); move() }; go(100)
+        icon("Notes").performTouchInput { for (i in 1..12) moveTo(center + Offset(8f * i, 40f * i), 16) }; go(600)
+        icon("Notes").performTouchInput { up() }; go(1500)
+        assertEquals(listOf("com.notes/com.notes.Main"), HomeStore.layout.items.map { it.appKey }); assertFalse(a.drawerOpen)
     }
 
     @Test fun launchesFromTheHomeScreenWithBlur() {
-        val a = home(HomeLayout(seeded = true, items = listOf(HomeItem("m", appKey = "com.maps/com.maps.Main"))), DrawerConfig(keepAlive = false, background = BackgroundMode.BLUR, customLabels = mapOf("com.maps/com.maps.Main" to "Atlas"))).get()
+        val a = home(HomeLayout(seeded = true, items = listOf(HomeItem("m", appKey = "com.notes/com.notes.Main"))), DrawerConfig(keepAlive = false, background = BackgroundMode.BLUR, customLabels = mapOf("com.notes/com.notes.Main" to "Atlas"))).get()
         until("icon shown") { has("Atlas") }
         val at = icon("Atlas").fetchSemanticsNode().boundsInRoot.center
         ui.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; go(300)
-        assertEquals("com.maps.Main", shadowOf(a).nextStartedActivity.component?.className)
+        assertEquals("com.notes.Main", shadowOf(a).nextStartedActivity.component?.className)
         a.showDrawer(); go(1500); a.hideDrawer(); go(1500)
     }
 

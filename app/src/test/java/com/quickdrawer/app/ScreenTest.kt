@@ -46,6 +46,7 @@ abstract class ScreenTest {
     fun tapIcon(desc: String) { icon(desc).performClick(); settle() }
 
     fun settle(ms: Long = 600) {
+        ui.waitForIdle() // start whatever the last change caused, then give it time
         ui.mainClock.advanceTimeBy(ms)
         Phone.pass(ms)
         ui.waitForIdle()

@@ -1,6 +1,7 @@
 package com.quickdrawer.app.ui
 
 import android.app.AppOpsManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,7 +22,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTest : DrawerTest() {
-    private fun settings(tab: String = "Layout") { open(); tapIcon("More"); tap("Settings"); tap(tab) }
+    private fun settings(tab: String = "Layout") { open(); tapIcon("More"); tap("Settings"); page(tab) }
+    private fun page(t: String) { ui.onAllNodes(hasText(t) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))[0].performClick(); settle() }
     private fun row(t: String) = ui.onAllNodes(hasText(t))[ui.onAllNodes(hasText(t)).fetchSemanticsNodes().size - 1]
     private fun toggle(t: String) {
         val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState))[0]
@@ -29,7 +31,7 @@ class SettingsTest : DrawerTest() {
     }
     /** Opens the [nth] menu called [title] and picks [option]. */
     private fun choose(title: String, option: String, nth: Int = 0) {
-        val n = ui.onAllNodes(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[nth]
+        val n = ui.onAllNodes(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab).not())[nth]
         n.performScrollTo(); n.performClick(); settle(300)
         topText(option).performClick(); settle(300)
     }
@@ -108,7 +110,7 @@ class SettingsTest : DrawerTest() {
     }
 
     @Test fun blurNeedsSupport() {
-        open(blur = false); tapIcon("More"); tap("Settings"); tap("Style")
+        open(blur = false); tapIcon("More"); tap("Settings"); page("Style")
         assertShows("Blur needs Android 12+", true); config = config.copy(background = BackgroundMode.BLUR); settle()
     }
 
@@ -124,6 +126,8 @@ class SettingsTest : DrawerTest() {
     }
 
     @Test fun homeScreenCard() {
+        val other = android.content.pm.ActivityInfo().apply { packageName = "com.launcher"; name = "com.launcher.Home"; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "com.launcher" } }
+        Phone.handles(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), other)
         settings("System"); toggle("The Apps home screen"); assertTrue(HomeRole.isEnabled(Phone.ctx)); settle(1500)
         tap("Try it"); assertEquals("com.quickdrawer.app.HomeActivity", Phone.nextActivity()?.component?.className)
         tap("Use as home")

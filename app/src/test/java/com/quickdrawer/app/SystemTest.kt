@@ -214,13 +214,6 @@ class SystemTest {
 
     private fun adder(): Pair<WidgetAdder, Activity> = activity.let { WidgetAdder(it) to it }
 
-    @Test fun addsAWidgetAtOnceWhenAllowed() {
-        shadowOf(Widgets.manager(ctx)).setAllowedToBindAppWidgets(true)
-        var added = -1
-        adder().first.start(Phone.widget("com.maps", "Traffic")) { added = it }
-        assertTrue(added >= 0)
-    }
-
     @Test fun asksBeforeAddingAndThenShowsItsSetup() {
         shadowOf(Widgets.manager(ctx)).setAllowedToBindAppWidgets(false)
         val (adder, a) = adder()

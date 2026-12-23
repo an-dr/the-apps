@@ -41,7 +41,7 @@ class SearchTest : DrawerTest() {
 
     @Test fun keyboardKeys() {
         search(); tapIcon("Digits"); type("12"); tapIcon("Letters"); type(" a "); assertShows("12 a ")
-        icon("Backspace").performTouchInput { down(center); advanceEventTime(600); up() }; settle()
+        icon("Backspace").performTouchInput { down(center); advanceEventTime(460); up() }; settle()
         assertFalse(shows("12 a "))
         tapIcon("Clear"); assertShows("Search ${apps.size} apps"); tapIcon("Close search"); assertFalse(showsIcon("Close search"))
     }
@@ -49,12 +49,12 @@ class SearchTest : DrawerTest() {
     @Test fun systemKeyboard() {
         search(); tapIcon("Use system keyboard")
         val field = ui.onAllNodes(hasSetTextAction())[0]
-        field.performTextReplacement("notes"); waitFor("result") { !shows("Bank") }
+        field.performTextReplacement("notes"); waitFor("result") { shows("Notes") }
         field.performImeAction(); settle(); assertEquals(listOf("Notes"), launched)
         tapIcon("Clear"); tapIcon("Use the drawer's keyboard"); assertTrue(showsIcon("Space"))
     }
 
-    @Test fun resultMenu() { search(); type("ma"); waitFor("result") { !shows("Bank") }; press(text("Maps")); assertShows("App info") }
+    @Test fun resultMenu() { search(); type("ma"); waitFor("result") { shows("Maps") }; press(text("Maps")); assertShows("App info") }
 
     @Test fun startsWithTheSystemKeyboardIfChosen() { config = config.copy(inAppKeyboard = false, columnsPortrait = 5, inAppAnimations = false); search(); assertFalse(showsIcon("Space")) }
 }

@@ -91,9 +91,10 @@ class DrawerEditTest : DrawerTest() {
     @Test fun draggingToTheEdgeScrolls() {
         apps = (10..99).map { Phone.entry("App$it") }; open(); editMode()
         assertTrue(showsIcon("App13")); val before = config
+        val low = ui.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0].fetchSemanticsNode().boundsInRoot.bottom - 50f; val from = centre(icon("App13")).y
         icon("App13").performTouchInput {
             val o = center; down(o); advanceEventTime(700); move()
-            glide(o, o + Offset(0f, 1000f), 20); repeat(60) { moveBy(Offset(0f, if (it % 2 == 0) 1f else -1f), 16) }; cancel()
+            glide(o, o + Offset(0f, low - from), 20); repeat(60) { moveBy(Offset(0f, if (it % 2 == 0) 1f else -1f), 16) }; cancel()
         }
         settle(); assertEquals(before, config); assertFalse(showsIcon("App13"))
     }
@@ -112,6 +113,7 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun folderShrinksAndDissolvesInEditMode() {
         withFolder(); open(); editMode(); press(text("Trip"))
+        println("DBG trip ${showsIcon("Maps")} ${shows("Trip")} ${ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size}")
         press(icon("Maps")); assertEquals(2, config.folders.single().apps.size)
         press(icon("Notes")); assertTrue(config.folders.isEmpty())
     }
@@ -177,8 +179,7 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun widgetMenuInEditMode() {
         withDash(); open(); editMode()
-        val area = centre(icon("Notes"))
-        fun tapWidget() { ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { click(Offset(area.x - 200f, area.y)) }; settle() }
+        fun tapWidget() = tapIcon("Widget")
         tapWidget(); assertShows("Widget settings"); assertShows("Remove widget")
         tap("Widget settings")
         tapWidget(); tap("Resize"); assertShows("Width 2"); assertTrue(showsIcon("Remove"))
@@ -190,11 +191,11 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun resizeWithStepsAndHandles() {
         config = config.copy(dash = listOf(DashItem("w", "all", widgetId = 9, w = 2)), dashRows = 3); open(); editMode()
-        press(text("Widget unavailable")); assertGone("Widget settings"); tap("Resize")
+        press(icon("Widget")); assertGone("Widget settings"); tap("Resize")
         ui.onAllNodes(androidx.compose.ui.test.hasText("+"))[0].performTouchInput { click() }; settle(); assertEquals(3, config.dash.single().w)
         ui.onAllNodes(androidx.compose.ui.test.hasText("+"))[1].performTouchInput { click() }; settle(); assertEquals(2, config.dash.single().h)
         ui.onAllNodes(androidx.compose.ui.test.hasText("−"))[1].performTouchInput { click() }; settle(); assertEquals(1, config.dash.single().h)
-        val b = text("Widget unavailable").fetchSemanticsNode().boundsInRoot
+        val b = icon("Widget").fetchSemanticsNode().boundsInRoot
         val mid = b.center
         val rowH = with(ui.density) { dashRowHeight(config).toPx() }
         ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { val s = Offset(mid.x, mid.y + rowH / 2); down(s); glide(s, s + Offset(0f, rowH)); up() }
@@ -213,6 +214,8 @@ class DrawerEditTest : DrawerTest() {
         Phone.install("com.maps", "Maps"); Phone.install("com.clock", "Clock")
         Phone.offerWidget(Phone.widget("com.maps", "Traffic")); Phone.offerWidget(Phone.widget("com.clock", "Alarm", 250, 110, cells = 3 to 2))
         open(); editMode(); tapIcon("Add widget")
+        settle(); ui.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().forEach { r -> fun p(n: androidx.compose.ui.semantics.SemanticsNode) { println("DBG w ${n.config}".replace("\n", " ").take(200)); n.children.forEach { p(it) } }; if (r.children.isNotEmpty() && ui.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().last() === r) p(r) }
+        println("DBG prov ${com.quickdrawer.app.Widgets.providers(Phone.ctx).size}")
         waitFor("widgets listed") { shows("Search apps or widgets") && shows("1") }
         type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
