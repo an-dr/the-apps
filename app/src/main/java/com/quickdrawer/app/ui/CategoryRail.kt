@@ -53,6 +53,7 @@ private enum class PressResult { UP, MOVED, LONG, CANCEL }
  * Group tabs with one gesture handler for the whole rail:
  * - touch: selects the tab under the finger immediately
  * - slide (slideToSelect): selection follows the finger, snapping to the nearest tab
+ * - swipe up out of a horizontal rail: [onPullUp] with the distance above it, then [onPullEnd]
  * - long-press + release: group menu
  * - long-press + drag: reorder groups
  * [rows]: 1, 2, or 0 = auto (2 when tabs would be cramped). For a vertical rail these are columns.
@@ -71,7 +72,9 @@ fun CategoryRail(
     animate: Boolean = true,
     tabBounds: MutableMap<String, Rect> = remember { mutableStateMapOf() },
     hoverId: String? = null,
-    edgeInset: Dp = 8.dp
+    edgeInset: Dp = 8.dp,
+    onPullUp: ((Float) -> Unit)? = null,
+    onPullEnd: () -> Unit = {}
 ) {
     var order by remember(categories) { mutableStateOf(categories) }
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -82,6 +85,8 @@ fun CategoryRail(
     val onLongPressState by rememberUpdatedState(onLongPress)
     val onReorderState by rememberUpdatedState(onReorder)
     val slideState by rememberUpdatedState(slideToSelect)
+    val onPullUpState by rememberUpdatedState(if (vertical) null else onPullUp)
+    val onPullEndState by rememberUpdatedState(onPullEnd)
 
     tabBounds.keys.retainAll(categories.map { it.id }.toSet())
 
@@ -101,6 +106,7 @@ fun CategoryRail(
     val gesture = Modifier.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown()
+            val selectedBefore = currentSelected
             val startId = nearest(down.position + railOrigin)
             select(startId) // instant response on touch
             val slop = viewConfiguration.touchSlop * 0.6f
@@ -118,11 +124,25 @@ fun CategoryRail(
 
             when (result) {
                 PressResult.MOVED -> if (slideState) {
-                    while (true) {
-                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed) break
-                        ch.consume()
-                        select(nearest(ch.position + railOrigin))
+                    // The rail moves with the drawer during a pull, so follow the finger by its
+                    // movement rather than by its position inside the rail
+                    var y = currentEvent.changes.firstOrNull { it.id == down.id }?.position?.y ?: down.position.y
+                    var pulling = false
+                    try {
+                        while (true) {
+                            val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            y += ch.position.y - ch.previousPosition.y
+                            ch.consume()
+                            val pull = onPullUpState
+                            if (!pulling && y < 0f && pull != null) {
+                                pulling = true
+                                select(selectedBefore) // the touch was a pull, not a tab choice
+                            }
+                            if (pulling) pull?.invoke(maxOf(0f, -y)) else select(nearest(ch.position + railOrigin))
+                        }
+                    } finally {
+                        if (pulling) onPullEndState()
                     }
                 }
                 PressResult.LONG -> {

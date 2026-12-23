@@ -177,7 +177,7 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     }
     Card("Search") {
         ToggleRow("Drawer keyboard", "Off: search opens with the system keyboard", c.inAppKeyboard) { set(c.copy(inAppKeyboard = it)) }
-        ToggleRow("Swipe up to search", "Pull past the end of the list; the search button always works", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
+        ToggleRow("Pull up to search", "Pull the drawer up from the tabs, the title or the end of the list", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
     }
     Card("Widgets & favourites") {
         MenuSelect("Default position", listOf(false, true), c.dashAtBottom, { if (it) "Below the apps" else "Above the apps" }) { set(c.copy(dashAtBottom = it)) }

@@ -335,11 +335,19 @@ fun DrawerScreen(
     val revealSearch: () -> Unit = { searchOpen = true }
     // Over-scroll gestures on the app list:
     //  - pull DOWN at the top: the drawer follows the finger and closes on release (past the threshold)
-    //  - push UP past the end: "Pull up to search" pill grows; release past the threshold shows search
+    //  - push UP past the end, or swipe up out of the tab bar: the drawer lifts and release past the threshold opens search
     var pullPx by remember { mutableFloatStateOf(0f) }      // upward, for search
     var dismissPx by remember { mutableFloatStateOf(0f) }   // downward, for closing
     val density = LocalDensity.current
     val pullThreshold = with(density) { 72.dp.toPx() }
+    // finger travel -> how far the drawer lifts; it stops a little past the point where release opens search
+    val pulledUp: (Float) -> Float = { (it * 0.6f).coerceIn(0f, pullThreshold * 1.4f) }
+    val pullHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(Unit) {
+        snapshotFlow { pullPx >= pullThreshold }.collect {
+            if (it) pullHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+    }
     val dismissThreshold = with(density) { 110.dp.toPx() }
     val pullEnabled = !searchOpen && !selectMode && config.pullToSearch
     val pullEnabledState = rememberUpdatedState(pullEnabled)
@@ -404,7 +412,7 @@ fun DrawerScreen(
                 }
                 if (available.y < 0f && pullEnabledState.value) {
                     rawUp += -available.y
-                    if (rawUp > deadZone) pullPx = (rawUp - deadZone) * 0.45f
+                    if (rawUp > deadZone) pullPx = pulledUp(rawUp - deadZone)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -522,12 +530,13 @@ fun DrawerScreen(
                 addOval(Rect(c.x - r, c.y - r, c.x + r, c.y + r))
             }
         } else Modifier
+        PullHint({ pullPx }, pullThreshold, Modifier.fillMaxSize().padding(start = padStart, end = padEnd, bottom = padBottom))
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = padStart, end = padEnd, top = padTop, bottom = padBottom)
                 .then(revealMod)
-                .graphicsLayer { translationY = dismissPx }
+                .graphicsLayer { translationY = dismissPx - pullPx }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -586,7 +595,9 @@ fun DrawerScreen(
                         animate = config.inAppAnimations,
                         tabBounds = drag.tabBounds,
                         hoverId = drag.hoverTabId,
-                        onLongPress = { cat -> groupMenuFor = cat }
+                        onLongPress = { cat -> groupMenuFor = cat },
+                        onPullUp = if (pullEnabled) { px -> pullPx = pulledUp(px) } else null,
+                        onPullEnd = releasePull
                     )
                 }
 
@@ -627,7 +638,7 @@ fun DrawerScreen(
                                             }
                                             else if (pullsBlocked()) Unit
                                             else if (total.y > deadZone) { dismissPx = (total.y - deadZone) * 0.6f; pullPx = 0f }
-                                            else if (pullEnabled && -total.y > deadZone) { pullPx = (-total.y - deadZone) * 0.45f; dismissPx = 0f }
+                                            else if (pullEnabled && -total.y > deadZone) { pullPx = pulledUp(-total.y - deadZone); dismissPx = 0f }
                                         }
                                     }
                                     val threshold = 56.dp.toPx()
@@ -847,32 +858,6 @@ fun DrawerScreen(
                                     }
                                 }
                             )
-                                // pull-up-to-search pill lives inside the scrolling list
-                                        if (pullPx > 0.5f) {
-                                    val prog = (pullPx / pullThreshold).coerceIn(0f, 1f)
-                                    Box(
-                                        contentAlignment = Alignment.TopCenter,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .height(with(density) { pullPx.toDp() })
-                                            .clipToBounds()
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .padding(top = 8.dp)
-                                                .graphicsLayer { alpha = prog; scaleX = 0.8f + 0.2f * prog; scaleY = scaleX }
-                                                .clip(RoundedCornerShape(20.dp))
-                                                .background(if (prog >= 1f) Accent.copy(alpha = 0.25f) else SearchBg)
-                                                .padding(horizontal = 16.dp, vertical = 9.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Search, null, tint = if (prog >= 1f) Accent else TextSecondary, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(if (prog >= 1f) "Release to search" else "Pull up to search", color = TextPrimary, fontSize = 13.sp)
-                                        }
-                                    }
-                                }
                             }
                             if (config.widgetsPinned && showDash && dashBottom) dashBlock()
                             }
@@ -1196,6 +1181,34 @@ fun DrawerScreen(
     }
 }
 
+
+/** Shown in the gap that opens under the drawer while it is being pulled up. */
+@Composable
+private fun PullHint(pulled: () -> Float, threshold: Float, modifier: Modifier) {
+    val px = pulled()
+    if (px <= 0.5f) return
+    val prog = (px / threshold).coerceIn(0f, 1f)
+    val ready = prog >= 1f
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxWidth().height(with(LocalDensity.current) { px.toDp() }).clipToBounds()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .graphicsLayer { alpha = prog; scaleX = 0.8f + 0.2f * prog; scaleY = scaleX }
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(CardBg)
+                    .padding(horizontal = 16.dp, vertical = 9.dp)
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = if (ready) Accent else TextSecondary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (ready) "Release to search" else "Pull up to search", color = TextPrimary, fontSize = 13.sp)
+            }
+        }
+    }
+}
 
 @Composable
 private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
