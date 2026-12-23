@@ -446,7 +446,7 @@ private fun WorkCard(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
             "Work apps go to", listOf<String?>(null) + c.categories.map { it.id }, c.workGroup.takeIf { g -> c.categories.any { it.id == g } },
             { id -> if (id == null) "Same as personal" else c.categories.firstOrNull { it.id == id }?.name.orEmpty().ifBlank { "(unnamed)" } }
         ) { set(c.copy(workGroup = it)) }
-        if (HomeRole.isDefault(ctx)) ToggleRow("Work apps on", "Off pauses them: no notifications, can't be opened", !paused) { WorkProfile.setPaused(ctx, user, !it) }
+        if (WorkProfile.canPause(ctx)) ToggleRow("Work apps on", "Off pauses them: no notifications, can't be opened", !paused) { WorkProfile.setPaused(ctx, user, !it) }
         else Hint(if (paused) "Work apps are paused. Open one to turn them on." else "Work apps are on.")
     }
 }

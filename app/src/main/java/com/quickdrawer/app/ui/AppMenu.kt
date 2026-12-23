@@ -171,7 +171,7 @@ fun AppMenu(
                     }
                 }
             }
-            if (app.work != null && remember { com.quickdrawer.app.HomeRole.isDefault(context) }) {
+            if (app.work != null && remember { com.quickdrawer.app.WorkProfile.canPause(context) }) {
                 val paused = remember { com.quickdrawer.app.WorkProfile.isPaused(context, app.work) }
                 MenuItem(Icons.Rounded.Work, if (paused) "Turn on work apps" else "Pause work apps") {
                     run { com.quickdrawer.app.WorkProfile.setPaused(context, app.work, !paused) }

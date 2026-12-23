@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import android.widget.Toast
 
 /** The phone's work profile, if it has one. */
 object WorkProfile {
@@ -24,9 +25,13 @@ object WorkProfile {
     fun isPaused(ctx: Context, user: UserHandle): Boolean =
         runCatching { ctx.getSystemService(UserManager::class.java).isQuietModeEnabled(user) }.getOrDefault(false)
 
-    /** Android only allows this for the current home app. False if it was refused. */
-    fun setPaused(ctx: Context, user: UserHandle, paused: Boolean): Boolean = runCatching {
-        ctx.getSystemService(UserManager::class.java).requestQuietModeEnabled(paused, user)
-        // the call returns false when it first asks for the lock-screen code, which isn't a failure
-    }.isSuccess
+    /** Android only lets the current home app pause the work profile, from Android 9. */
+    fun canPause(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 28 && HomeRole.isDefault(ctx)
+
+    fun setPaused(ctx: Context, user: UserHandle, paused: Boolean) {
+        if (Build.VERSION.SDK_INT < 28) return
+        // its result is ignored: false can just mean that it asks for the lock-screen code first
+        runCatching { ctx.getSystemService(UserManager::class.java).requestQuietModeEnabled(paused, user) }
+            .onFailure { Toast.makeText(ctx, "Android didn't allow changing the work profile", Toast.LENGTH_LONG).show() }
+    }
 }
