@@ -103,7 +103,7 @@ fun CategoryRail(
         }
     }
 
-    val gesture = Modifier.pointerInput(Unit) {
+    val gesture = Modifier.pointerInput(categories) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val selectedBefore = currentSelected

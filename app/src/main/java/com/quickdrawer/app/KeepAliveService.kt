@@ -36,11 +36,12 @@ class KeepAliveService : Service() {
     override fun onCreate() {
         super.onCreate()
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIF_ID, notification)
-        }
+        // Android can refuse this when restarting us in the background; that must not take the app down
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            else startForeground(NOTIF_ID, notification)
+        }.isSuccess
+        if (!started) { stopSelf(); return }
         registerReceiver(packagesChanged, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)

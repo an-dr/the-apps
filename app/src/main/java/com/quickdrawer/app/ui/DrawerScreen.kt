@@ -166,8 +166,6 @@ fun DrawerScreen(
     onLaunchApp: (AppEntry, Rect?) -> Unit,
     onLaunchSplit: (AppEntry) -> Unit = {},
     onAddWidget: (groupId: String, info: android.appwidget.AppWidgetProviderInfo) -> Unit = { _, _ -> },
-    onOpenAppInfo: (AppEntry) -> Unit,
-    onRefresh: () -> Unit,
     onDismiss: () -> Unit,
     blurSupported: Boolean = false,
     appVersion: String = "",
@@ -180,7 +178,6 @@ fun DrawerScreen(
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
     var widgetPickerFor by remember { mutableStateOf<String?>(null) }
-    var widgetMenuFor by remember { mutableStateOf<com.quickdrawer.app.data.WidgetDef?>(null) }
     val widgetBounds = remember { androidx.compose.runtime.mutableStateMapOf<Int, Rect>() }
     var paneOrigin by remember { mutableStateOf(Offset.Zero) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
@@ -388,22 +385,24 @@ fun DrawerScreen(
     val pullsBlocked: () -> Boolean = { selectMode || drag.item != null || android.os.SystemClock.uptimeMillis() - lastDragEnd < 400 }
     val pullConn = remember {
         object : NestedScrollConnection {
+            // raw over-scroll, including the dead zone
+            var rawDown = 0f
+            var rawUp = 0f
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (dismissPx > 0f && available.y < 0f) {
                     val c = maxOf(available.y, -dismissPx)
                     dismissPx += c
+                    rawDown = if (dismissPx > 0f) deadZone + dismissPx / 0.6f else 0f // pulling again continues from here
                     return Offset(0f, c)
                 }
                 if (pullPx > 0f && available.y > 0f) {
                     val c = minOf(available.y, pullPx)
                     pullPx -= c
+                    rawUp = if (pullPx > 0f) deadZone + pullPx / 0.6f else 0f
                     return Offset(0f, c)
                 }
                 return Offset.Zero
             }
-            // raw over-scroll before the dead zone is passed
-            var rawDown = 0f
-            var rawUp = 0f
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || pullsBlocked()) return Offset.Zero
                 if (available.y > 0f) {
@@ -436,6 +435,22 @@ fun DrawerScreen(
             swipeFlag[0] = true
             selectedCategoryId = next.id
         }
+    }
+    val switchGroupNow by rememberUpdatedState(switchGroupBy)
+    // the shown group can disappear (deleted, or a backup was imported)
+    LaunchedEffect(config.categories) {
+        if (config.categories.none { it.id == selectedCategoryId }) selectedCategoryId = config.categories.firstOrNull()?.id ?: CategoryIds.ALL
+    }
+    // Favourites follow an app whose main activity was renamed by an update, and leave when it's uninstalled
+    LaunchedEffect(apps, isLoading) {
+        if (isLoading || apps.isEmpty()) return@LaunchedEffect
+        val dash = config.dash.mapNotNull { d ->
+            if (!d.isApp || d.appKey in appsByKey) return@mapNotNull d
+            val pkg = d.appKey.substringBefore('/')
+            apps.firstOrNull { it.packageName == pkg }?.let { return@mapNotNull d.copy(appKey = it.key()) }
+            d.takeIf { runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.isSuccess }
+        }
+        if (dash != config.dash) onConfigChange(config.copy(dash = dash))
     }
     val iconFor: (AppEntry) -> ImageBitmap = rememberIconProvider(config)
 
@@ -632,14 +647,14 @@ fun DrawerScreen(
                                             }
                                             else if (pullsBlocked()) Unit
                                             else if (total.y > deadZone) { dismissPx = (total.y - deadZone) * 0.6f; pullPx = 0f }
-                                            else if (pullEnabled && -total.y > deadZone) { pullPx = pulledUp(-total.y - deadZone); dismissPx = 0f }
+                                            else if (pullEnabledState.value && -total.y > deadZone) { pullPx = pulledUp(-total.y - deadZone); dismissPx = 0f }
                                         }
                                     }
                                     val threshold = 56.dp.toPx()
                                     if (mode == 1 && kotlin.math.abs(total.x) > threshold) {
-                                        switchGroupBy(if (total.x < 0) 1 else -1)
+                                        switchGroupNow(if (total.x < 0) 1 else -1)
                                     } else if (mode == 2 && !othersConsumed) {
-                                        if (dismissPx > 0f) releaseDismiss() else if (pullPx > 0f) releasePull()
+                                        if (dismissPx > 0f) releaseDismissState.value() else if (pullPx > 0f) releaseState.value()
                                     }
                                 }
                             }
@@ -787,7 +802,6 @@ fun DrawerScreen(
                                     }
                                 )
                             }
-                            if (!showDash) { widgetBounds.remove(-1); drag.dashTarget = null }
                             Column(Modifier.fillMaxSize()) {
                             val dashBottom = config.dashAtBottomFor(catId)
                             if (config.widgetsPinned && showDash && !dashBottom) dashBlock()
@@ -964,7 +978,7 @@ fun DrawerScreen(
             onDismissRequest = { showMovePicker = false },
             containerColor = DialogBg,
             titleContentColor = TextPrimary,
-            title = { Text("Move ${selected.size} apps to") },
+            title = { Text(if (selected.size == 1) "Move 1 app to" else "Move ${selected.size} apps to") },
             text = {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                     config.categories.forEach { cat ->
@@ -1088,23 +1102,6 @@ fun DrawerScreen(
             onDismiss = { widgetPickerFor = null }
         )
     }
-    widgetMenuFor?.let { w ->
-        WidgetMenu(
-            w = w,
-            onChange = { nw ->
-                widgetMenuFor = nw
-                onConfigChange(config.copy(widgets = config.widgets.map { if (it.id == nw.id) nw else it }))
-            },
-            onRemove = {
-                com.quickdrawer.app.Widgets.delete(context, w.id)
-                widgetBounds.remove(w.id)
-                onConfigChange(config.copy(widgets = config.widgets.filterNot { it.id == w.id }))
-                widgetMenuFor = null
-            },
-            onDismiss = { widgetMenuFor = null }
-        )
-    }
-
     // Open folder
     openFolderId?.let { fid ->
         val f = itemsFor(selectedCategoryId).filterIsInstance<FolderItem>().firstOrNull { it.folder.id == fid }
@@ -1118,7 +1115,9 @@ fun DrawerScreen(
                 iconFilter = iconFilter,
                 iconShape = appIconShape,
                 onLaunch = { launchIfNormal(it, null) },
-                onRemoveApp = { app ->
+                onRemoveApp = remove@{ app ->
+                    // like everywhere else, things only move in edit mode; otherwise a long-press is the app menu
+                    if (!selectMode) { appMenuAnchor = null; appForMenu = app; return@remove }
                     val remaining = foldersWithout(setOf(app.key()))
                     onConfigChange(config.copy(folders = remaining))
                     if (remaining.none { it.id == fid }) openFolderId = null
@@ -1170,7 +1169,13 @@ fun DrawerScreen(
                     // Apps in it become ungrouped (explicit, so auto-group doesn't pull them back)
                     val cleanedOverrides = config.appOverrides.mapValues { (_, v) -> if (v == editing.id) CategoryIds.ALL else v } +
                         apps.filter { groupOf(it) == editing.id }.associate { it.packageName to CategoryIds.ALL }
+                    // its widget area goes with it: nothing could show or remove those widgets any more
+                    config.dash.filter { it.groupId == editing.id && !it.isApp }.forEach { com.quickdrawer.app.Widgets.delete(context, it.widgetId) }
                     onConfigChange(config.copy(
+                        dash = config.dash.filterNot { it.groupId == editing.id },
+                        dashRowsByGroup = config.dashRowsByGroup - editing.id,
+                        dashBottomByGroup = config.dashBottomByGroup - editing.id,
+                        appOrder = config.appOrder - editing.id,
                         categories = remaining,
                         appOverrides = cleanedOverrides,
                         folders = config.folders.map { if (it.groupId == editing.id) it.copy(groupId = CategoryIds.ALL) else it }

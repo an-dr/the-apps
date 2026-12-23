@@ -32,8 +32,8 @@ object SplitScreen {
 
     fun hasUsageAccess(ctx: Context): Boolean {
         val ops = ctx.getSystemService(AppOpsManager::class.java)
-        return ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName) ==
-            AppOpsManager.MODE_ALLOWED
+        @Suppress("DEPRECATION") // its replacement only exists from Android 10
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName) == AppOpsManager.MODE_ALLOWED
     }
 
     fun accessibilityOn(): Boolean = SplitService.instance != null
@@ -50,18 +50,21 @@ object SplitScreen {
         if (!hasUsageAccess(ctx)) return null
         val usm = ctx.getSystemService(UsageStatsManager::class.java)
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 10 * 60_000L, now)
-        val home = ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
-            ?.activityInfo?.packageName
-        var last: String? = null
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED &&
-                e.packageName != ctx.packageName && e.packageName != home
-            ) last = e.packageName
+        // every launcher counts as "home", also the phone's own one, which still shows the recent apps
+        val launchers = ctx.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .map { it.activityInfo.packageName }.toSet() + ctx.packageName + "com.android.systemui"
+        fun lastSince(ms: Long): String? {
+            val events = usm.queryEvents(now - ms, now)
+            var last: String? = null
+            val e = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName !in launchers) last = e.packageName
+            }
+            return last
         }
-        return last
+        // an app that has been open for long was resumed long ago, so look further back when needed
+        return lastSince(10 * 60_000L) ?: lastSince(12 * 60 * 60_000L)
     }
 
     /**
@@ -71,7 +74,7 @@ object SplitScreen {
     fun open(activity: Activity, entry: AppEntry, method: SplitMethod, finish: () -> Unit): String? {
         when (method) {
             SplitMethod.ADJACENT -> {
-                activity.startActivity(intentFor(entry, adjacent = true))
+                if (runCatching { activity.startActivity(intentFor(entry, adjacent = true)) }.isFailure) return "Split screen: can't open ${entry.label}"
                 finish()
             }
             SplitMethod.REOPEN_PREVIOUS -> {

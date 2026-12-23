@@ -7,7 +7,6 @@ import android.graphics.PorterDuff
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 /** Single-colour silhouette of an app icon (white, alpha = shape) plus the app's main colour. */
@@ -84,6 +83,6 @@ object IconGlyph {
         val dr = (Color.red(a) - Color.red(b)).toFloat()
         val dg = (Color.green(a) - Color.green(b)).toFloat()
         val db = (Color.blue(a) - Color.blue(b)).toFloat()
-        return sqrt(dr * dr + dg * dg + db * db) + abs(0f)
+        return sqrt(dr * dr + dg * dg + db * db)
     }
 }

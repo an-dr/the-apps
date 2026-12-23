@@ -156,10 +156,11 @@ fun FolderDialog(
     LaunchedEffect(cardBounds != null) {
         if (cardBounds != null) progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 320f))
     }
+    val saveName = { if (name.trim() != folder.folder.name) onRename(name.trim()) }
     val close: () -> Unit = {
         if (!closing) {
             closing = true
-            if (name.trim() != folder.folder.name) onRename(name.trim())
+            saveName()
             scope.launch {
                 progress.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
                 onDismiss()
@@ -254,7 +255,7 @@ fun FolderDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .combinedClickable(onClick = { onLaunch(app) }, onLongClick = { onRemoveApp(app) })
+                            .combinedClickable(onClick = { saveName(); onLaunch(app) }, onLongClick = { onRemoveApp(app) })
                             .padding(6.dp)
                     ) {
                         Image(

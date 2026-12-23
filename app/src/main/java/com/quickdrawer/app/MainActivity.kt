@@ -2,12 +2,10 @@ package com.quickdrawer.app
 
 import com.quickdrawer.app.data.dashRowsFor
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import kotlin.math.roundToInt
 import android.view.WindowManager
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
@@ -17,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
@@ -25,7 +22,6 @@ import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.CategoryStore
 import com.quickdrawer.app.ui.DrawerScreen
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +34,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                val scope = rememberCoroutineScope()
                 var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
                 var isLoading by remember { mutableStateOf(true) }
                 var config by remember { mutableStateOf(store.load()) }
@@ -54,8 +49,11 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(Unit) {
+                    val mayBeOld = AppRepository.isCached(applicationContext) && !config.keepAlive
                     apps = AppRepository.getApps(applicationContext)
                     isLoading = false
+                    // without the background service nobody noticed apps installed in the meantime
+                    if (mayBeOld) apps = AppRepository.getApps(applicationContext, forceRefresh = true)
                 }
 
                 LaunchedEffect(resumeTick) {
@@ -94,21 +92,6 @@ class MainActivity : ComponentActivity() {
                     onLaunchSplit = { entry ->
                         SplitScreen.open(this@MainActivity, entry, config.splitMethod) { finish() }?.let { msg ->
                             android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    onOpenAppInfo = { entry ->
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", entry.packageName, null)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(intent)
-                        finish()
-                    },
-                    onRefresh = {
-                        scope.launch {
-                            isLoading = true
-                            apps = AppRepository.getApps(applicationContext, forceRefresh = true)
-                            isLoading = false
                         }
                     },
                     onDismiss = { finish() },
@@ -164,7 +147,7 @@ class MainActivity : ComponentActivity() {
     private val widgetAdder = WidgetAdder(this)
 
     override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); Widgets.startListening(this) }
-    override fun onStop() { super.onStop(); visible = false; Widgets.stopListening(this) }
+    override fun onStop() { super.onStop(); if (instance?.get() === this) visible = false; Widgets.stopListening(this) }
 
     /** Bumped to ask the drawer to close with its normal exit animation (used by the toggle shortcut). */
     private var startedAt = 0L

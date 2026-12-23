@@ -56,6 +56,13 @@ android {
         jvmTarget = "17"
     }
 
+    // errors (such as calls that don't exist on older Android versions) fail the build
+    lint {
+        abortOnError = true
+        checkDependencies = false
+        textReport = true
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

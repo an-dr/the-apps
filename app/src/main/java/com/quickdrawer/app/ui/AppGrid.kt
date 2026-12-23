@@ -93,7 +93,9 @@ class DragState {
     var mergeKey by mutableStateOf<String?>(null)
     var splitZone by mutableStateOf<Rect?>(null)
     var overSplit by mutableStateOf(false)
-    var dashTarget by mutableStateOf<DashTarget?>(null)
+    /** Widget areas on screen by the order they appeared: two exist while the group-change animation runs. */
+    val dashTargets = mutableStateMapOf<Int, DashTarget>()
+    val dashTarget: DashTarget? get() = dashTargets.maxByOrNull { it.key }?.value
     var dashHover by mutableStateOf<Pair<Int, Int>?>(null)
     val tabBounds = mutableStateMapOf<String, Rect>()
 
@@ -298,6 +300,14 @@ fun AppGrid(
             var launching by remember { mutableStateOf(false) }
             var suppressClick by remember { mutableStateOf(false) }
             val isDragged = drag.item?.key == k
+            // icons scrolled out of view must not stay behind as invisible drop targets
+            androidx.compose.runtime.DisposableEffect(k) { onDispose { itemBounds.remove(k) } }
+            // the dragged icon holds the gesture: keep it alive when auto-scroll moves its place off screen
+            val pinnable = androidx.compose.ui.layout.LocalPinnableContainer.current
+            androidx.compose.runtime.DisposableEffect(isDragged, pinnable) {
+                val pin = if (isDragged) pinnable?.pin() else null
+                onDispose { pin?.release() }
+            }
             val isMergeTarget = drag.mergeKey == k
             val scale by animateFloatAsState(
                 targetValue = when {
@@ -321,7 +331,8 @@ fun AppGrid(
                     .graphicsLayer { alpha = if (k == hiddenKey) 0f else if (isDragged) 0.25f else 1f }
                     .clip(RoundedCornerShape(14.dp))
                     .background(mergeBg)
-                    .pointerInput(k) {
+                    // keyed on the items too: the handler must not keep an old order or old folder contents
+                    .pointerInput(k, items) {
                         var moved = false
                         var start = Offset.Zero
                         var travelled = Offset.Zero
@@ -329,6 +340,7 @@ fun AppGrid(
                         var movable = false // icons can only be moved in edit mode
                         var toHome = false
                         val home = com.quickdrawer.app.HomeDrag
+                        try {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { off ->
                                 moved = false
@@ -455,6 +467,12 @@ fun AppGrid(
                                 drag.reset()
                             }
                         )
+                        } finally {
+                            // the list changed or went away in the middle of a drag
+                            if (toHome) { home.end(com.quickdrawer.app.HomeDrag.Phase.CANCELLED); currentOnDragHomeEnd() }
+                            if (drag.item?.key == k) drag.reset()
+                            suppressClick = false
+                        }
                     }
                     .clickable(interactionSource = interaction, indication = LocalIndication.current) {
                         if (suppressClick) { suppressClick = false; return@clickable }

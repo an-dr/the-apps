@@ -6,20 +6,20 @@ import java.io.File
 
 class CategoryStore(context: Context) {
     private val file = File(context.filesDir, "drawer_config.json")
+    private val previous = File(context.filesDir, "drawer_config.bak.json")
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
-    fun load(): DrawerConfig {
-        if (!file.exists()) return DrawerConfig()
-        return try {
-            upgrade(json.decodeFromString(file.readText()))
-        } catch (_: Exception) {
-            DrawerConfig()
-        }
+    fun load(): DrawerConfig = current ?: synchronized(CategoryStore) {
+        // an unreadable file falls back to the last good one: starting over would lose every group and folder
+        current ?: (read(file) ?: read(previous) ?: DrawerConfig()).also { current = it }
     }
+
+    private fun read(f: File): DrawerConfig? =
+        if (!f.exists()) null else runCatching { upgrade(json.decodeFromString<DrawerConfig>(f.readText())) }.getOrNull()
 
     /** Brings a config or backup written by any older version up to the current model. */
     private fun upgrade(raw: DrawerConfig): DrawerConfig {
@@ -43,11 +43,18 @@ class CategoryStore(context: Context) {
         null
     }
 
+    /** Takes effect at once for every [load]; the file follows in the background (sliders save many times a second). */
     fun save(config: DrawerConfig) {
-        try {
-            file.writeText(json.encodeToString(DrawerConfig.serializer(), config))
-        } catch (_: Exception) {
-            // Ignore write errors on full storage
+        current = config
+        writer.execute {
+            if (current !== config) return@execute // a newer save is already queued
+            runCatching {
+                // write aside, then swap, so a crash half-way can't leave a broken file
+                val tmp = File(file.path + ".tmp")
+                tmp.writeText(json.encodeToString(DrawerConfig.serializer(), config))
+                if (file.exists()) file.renameTo(previous)
+                tmp.renameTo(file)
+            }
         }
     }
 
@@ -96,5 +103,10 @@ class CategoryStore(context: Context) {
             dash = dash + DashItem("w${w.id}", w.groupId, widgetId = w.id, x = x, y = y, w = w.span, h = w.rows)
         }
         return c.copy(dash = dash, widgets = emptyList())
+    }
+
+    private companion object {
+        @Volatile var current: DrawerConfig? = null
+        val writer: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
     }
 }

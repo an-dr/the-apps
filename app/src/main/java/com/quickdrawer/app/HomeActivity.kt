@@ -145,7 +145,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        visible = true
+        shown = this
         Widgets.startListening(this)
     }
 
@@ -156,7 +156,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        visible = false
+        if (shown === this) shown = null
         Widgets.stopListening(this)
         // leaving normally counts as a healthy run
         main.removeCallbacks(markHealthy)
@@ -178,8 +178,8 @@ class HomeActivity : ComponentActivity() {
 
     companion object {
         /** On screen, possibly with the drawer over it. */
-        @Volatile var visible = false
-            private set
+        val visible: Boolean get() = shown != null
+        private var shown: HomeActivity? = null
     }
 
     @Deprecated("Widget bind/configure use the classic result API")

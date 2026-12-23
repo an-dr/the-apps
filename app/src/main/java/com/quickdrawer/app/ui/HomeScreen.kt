@@ -201,6 +201,9 @@ fun HomeScreen(
     val onLaunchNow by rememberUpdatedState(onLaunch)
     val appOfNow by rememberUpdatedState(appOf)
     val openDrawerNow by rememberUpdatedState(onOpenDrawer)
+    val removeBelow by rememberUpdatedState(statusTop + removeH)
+    val iconPx by rememberUpdatedState(with(density) { config.iconSize.dp.toPx() })
+    val navNow by rememberUpdatedState(navBottom)
 
     /** The layout including the dragged item, which isn't part of it yet when it comes from the drawer. */
     fun carrying(d: Drag): HomeLayout = layoutNow.let { if (it[d.item.id] != null) it else it.copy(items = it.items + d.item) }
@@ -218,7 +221,7 @@ fun HomeScreen(
     }
 
     fun targetFor(d: Drag): DropTarget? {
-        if (d.at.y < statusTop + removeH) return DropTarget.Remove
+        if (d.at.y < removeBelow) return DropTarget.Remove
         val c = d.center
         val onDock = c.y >= geoNow.dock.top && d.item.w == 1 && d.item.h == 1 && !d.item.isWidget
         val page = if (onDock) DOCK else pager.currentPage
@@ -227,7 +230,7 @@ fun HomeScreen(
         val y = if (onDock) 0 else ((c.y - d.size.height / 2 - geoNow.grid.top) / geoNow.cellH).roundToInt().coerceIn(0, layoutNow.rows - d.item.h)
         if (d.item.isApp) layoutNow.itemAt(page, x, y)?.takeIf { it.id != d.item.id && !it.isWidget }?.let { other ->
             // over the icon itself = folder; beside it = push it aside
-            if ((geoNow.rect(other).center - c).getDistance() < with(density) { config.iconSize.dp.toPx() } * 0.5f) return DropTarget.Merge(other.id)
+            if ((geoNow.rect(other).center - c).getDistance() < iconPx * 0.5f) return DropTarget.Merge(other.id)
         }
         return DropTarget.Cell(page, x, y)
     }
@@ -305,13 +308,17 @@ fun HomeScreen(
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val start = down.position
 
-            // follow the finger until it lifts, keeping the events to ourselves
-            suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.follow(onMove: (Offset, Offset, Long) -> Unit) {
+            // the strip at the very bottom belongs to Android's own home and recents gestures
+            if (start.y > size.height - navNow) return@awaitEachGesture
+
+            // Follow the finger until it lifts, keeping the events to ourselves. False = the system took the gesture away.
+            suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.follow(onMove: (Offset, Offset, Long) -> Unit): Boolean {
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: return false
+                    val cancelled = ch.isConsumed
                     ev.changes.forEach { it.consume() }
-                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!ch.pressed) break
+                    if (!ch.pressed) return !cancelled
                     onMove(ch.position, ch.position - ch.previousPosition, ch.uptimeMillis)
                 }
             }
@@ -324,7 +331,7 @@ fun HomeScreen(
                     val bottom = abs(start.y - r.bottom) < handle && start.x > r.left - handle && start.x < r.right + handle
                     if (right || bottom) {
                         down.consume()
-                        follow { p, _, _ ->
+                        val done = follow { p, _, _ ->
                             val w = if (right) ((p.x - r.left) / geoNow.cellW).roundToInt() else item.w
                             val h = if (bottom) ((p.y - r.top) / geoNow.cellH).roundToInt() else item.h
                             val now = preview?.get(id) ?: item
@@ -333,7 +340,7 @@ fun HomeScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
-                        preview?.let(onLayoutNow)
+                        if (done) preview?.let(onLayoutNow)
                         preview = null
                         return@awaitEachGesture
                     }
@@ -349,7 +356,7 @@ fun HomeScreen(
             val longPress = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
                     val ch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                    if (ch == null || !ch.pressed) { lifted = ch != null; break }
+                    if (ch == null || !ch.pressed) { lifted = ch != null && !ch.isConsumed; break }
                     if ((ch.position - start).getDistance() > viewConfiguration.touchSlop) { moved = ch.position - start; break }
                 }
             } == null
@@ -392,7 +399,7 @@ fun HomeScreen(
                     }
                     if (hit.isApp) appMenu = hit
                     val locked = layoutNow.locked
-                    follow { p, _, _ ->
+                    val finished = follow { p, _, _ ->
                         val d = drag
                         if (d != null) drag = d.copy(at = p)
                         else if (!locked && (p - start).getDistance() > 12.dp.toPx()) {
@@ -407,7 +414,8 @@ fun HomeScreen(
                         }
                     }
                     val d = drag
-                    if (d != null) drop(d)
+                    if (!finished) { drag = null; preview = null; target = null }
+                    else if (d != null) drop(d)
                     else if (!locked && hit.isWidget) resizing = hit.id
                     else if (hit.isFolder) folderMenu = hit
                 }
@@ -466,7 +474,7 @@ fun HomeScreen(
                 )
         ) {
             if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp))) {
-                WidgetView(item.widgetId, w - 8.dp, h - 8.dp) { widgetViews[item.widgetId] = it }
+                WidgetView(item.widgetId, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[item.widgetId] = it }
             } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id)
         }
     }

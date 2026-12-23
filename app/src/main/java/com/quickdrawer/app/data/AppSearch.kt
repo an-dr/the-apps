@@ -36,11 +36,12 @@ class AppSearch(apps: List<AppEntry>) {
 
     /** Lower-case plain-Latin words, so "kosik" finds "Košík" and, on Android 10+, Latin letters find Cyrillic names. */
     private class Words : (String) -> List<String> {
-        private val latin = if (android.os.Build.VERSION.SDK_INT >= 29)
+        private val latin: Any? = if (android.os.Build.VERSION.SDK_INT >= 29)
             runCatching { android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII") }.getOrNull() else null
 
         override fun invoke(text: String): List<String> {
-            val ascii = latin?.let { t -> synchronized(t) { t.transliterate(text) } } ?: text
+            val ascii = if (android.os.Build.VERSION.SDK_INT >= 29 && latin is android.icu.text.Transliterator)
+                synchronized(latin) { latin.transliterate(text) } else text
             return Normalizer.normalize(ascii, Normalizer.Form.NFD)
                 .replace(Marks, "")
                 .lowercase()

@@ -66,6 +66,9 @@ import kotlin.math.roundToInt
 fun dashRowHeight(c: com.quickdrawer.app.data.DrawerConfig): Dp =
     (c.iconSize + c.rowSpacing + (if (c.showAppNames) (c.labelSize * 1.4f + 17).toInt() else 12)).dp
 
+/** Numbers the areas so each only cleans up after itself. */
+private var nextSlot = 0
+
 /** Where the area sits on screen, so app drags from the grid below can drop into a cell. */
 data class DashTarget(val bounds: Rect, val cellW: Float, val cellH: Float, val rows: Int)
 
@@ -104,6 +107,16 @@ fun Dashboard(
     var selected by remember { mutableStateOf<String?>(null) }
     val allRows = maxOf(rows, items.maxOfOrNull { it.y + it.h } ?: 0)
     val currentItems by rememberUpdatedState(items)
+    // Gesture handlers live longer than one composition. Calling an old callback would save an old config
+    // and undo everything changed since, so they only use these.
+    val appsNow by rememberUpdatedState(apps)
+    val onLaunchNow by rememberUpdatedState(onLaunch)
+    val onMenuNow by rememberUpdatedState(onMenu)
+    val onMenuDismissNow by rememberUpdatedState(onMenuDismiss)
+    val onUpdateNow by rememberUpdatedState(onUpdate)
+    val onUpdateAllNow by rememberUpdatedState(onUpdateAll)
+    val slot = remember { nextSlot++ }
+    androidx.compose.runtime.DisposableEffect(slot) { onDispose { gestureBounds.remove(slot); drag.dashTargets.remove(slot) } }
     // live layout while an item is dragged: other items shift out of the way
     var preview by remember { mutableStateOf<List<DashItem>?>(null) }
     val previewPos = preview?.associate { it.id to (it.x to it.y) }
@@ -148,8 +161,8 @@ fun Dashboard(
                 .height(cellH * allRows)
                 .onGloballyPositioned {
                     val b = it.boundsInRoot()
-                    gestureBounds[-1] = b
-                    drag.dashTarget = if (editable) DashTarget(b, cellWpx, cellHpx, allRows) else null
+                    gestureBounds[slot] = b
+                    if (editable) drag.dashTargets[slot] = DashTarget(b, cellWpx, cellHpx, allRows) else drag.dashTargets.remove(slot)
                 }
         ) {
             // Drop hint for an app being dragged from the list
@@ -196,7 +209,7 @@ fun Dashboard(
                             }
                             .size(cellW * shownW, cellH * shownH)
                             .padding(4.dp)
-                            .pointerInput(item, editable) {
+                            .pointerInput(item, editable, cellWpx, cellHpx, allRows) {
                                 // Runs before the widget: tap on apps launches, long-press selects + drags to move
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -208,20 +221,20 @@ fun Dashboard(
                                             val ev0 = awaitPointerEvent(PointerEventPass.Initial)
                                             if (editable) ev0.changes.forEach { it.consume() }
                                             val ch = ev0.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!ch.pressed) break
+                                            if (!ch.pressed) { moved = moved || (ch.isConsumed && !editable); break } // consumed = cancelled by the system
                                             if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) { moved = true; break }
                                         }
                                         false
                                     } ?: true
                                     if (!long) {
-                                        if (!long && !moved && item.isApp && !editable) apps[item.appKey]?.let { onLaunch(it, iconBounds) }
+                                        if (!moved && item.isApp && !editable) appsNow[item.appKey]?.let { onLaunchNow(it, iconBounds) }
                                         return@awaitEachGesture
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     selected = item.id
                                     // apps get the normal app menu; it closes once the finger starts moving
                                     var menuOpen = false
-                                    if (item.isApp) apps[item.appKey]?.let { onMenu(it, iconBounds); menuOpen = true }
+                                    if (item.isApp) appsNow[item.appKey]?.let { onMenuNow(it, iconBounds); menuOpen = true }
                                     if (!editable) {
                                         // outside edit mode: menu only, nothing moves
                                         selected = null
@@ -246,7 +259,7 @@ fun Dashboard(
                                         total += d
                                         if (!dragging && total.getDistance() > menuSlop) {
                                             dragging = true
-                                            if (menuOpen) { onMenuDismiss(); menuOpen = false }
+                                            if (menuOpen) { onMenuDismissNow(); menuOpen = false }
                                         }
                                         if (!dragging) continue
                                         move += d
@@ -261,7 +274,7 @@ fun Dashboard(
                                     val result = preview
                                     preview = null
                                     move = Offset.Zero
-                                    if (dragging && result != null) onUpdateAll(result)
+                                    if (dragging && result != null) onUpdateAllNow(result)
                                     if (!dragging && !editable) selected = null
                                 }
                             }
@@ -298,7 +311,7 @@ fun Dashboard(
                         // The widget snaps cell by cell while dragging, so release always lands on the grid.
                         if (!item.isApp) {
                             val resize: Modifier.(Boolean, Boolean) -> Modifier = { horiz, vert ->
-                                pointerInput(item, horiz, vert) {
+                                pointerInput(item, horiz, vert, cellWpx, cellHpx, allRows) {
                                     detectDragGestures(
                                         onDrag = { ch, amount ->
                                             ch.consume()
@@ -311,7 +324,7 @@ fun Dashboard(
                                             }
                                         },
                                         onDragEnd = {
-                                            if (sizePreview != (item.w to item.h)) onUpdate(item.copy(w = sizePreview.first, h = sizePreview.second))
+                                            if (sizePreview != (item.w to item.h)) onUpdateNow(item.copy(w = sizePreview.first, h = sizePreview.second))
                                             grow = Offset.Zero
                                         },
                                         onDragCancel = { grow = Offset.Zero; sizePreview = item.w to item.h }
@@ -393,9 +406,10 @@ fun Dashboard(
 private fun key(k: Any, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
 
 @Composable
-internal fun WidgetView(id: Int, w: Dp, h: Dp, onView: (AppWidgetHostView) -> Unit = {}) {
+internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (AppWidgetHostView) -> Unit = {}) {
     val ctx = LocalContext.current
-    val info = remember(id) { Widgets.info(ctx, id) }
+    // looked up again on [refresh]: right after a reboot or during an update the widget can be briefly missing
+    val info = remember(id, refresh) { Widgets.info(ctx, id) }
     if (info == null) {
         Box(Modifier.fillMaxSize().background(SearchBg), contentAlignment = Alignment.Center) {
             Text("Widget unavailable", color = TextSecondary, fontSize = 12.sp)

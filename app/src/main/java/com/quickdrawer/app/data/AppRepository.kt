@@ -12,16 +12,31 @@ import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 object AppRepository {
     @Volatile
     private var cachedApps: List<AppEntry>? = null
 
+    private var cachedLocales: String? = null
+    private val loading = Mutex()
+
+    private fun locales(ctx: Context) = ctx.resources.configuration.locales.toLanguageTags()
+    private fun cached(ctx: Context) = cachedApps?.takeIf { cachedLocales == locales(ctx) }
+
+    fun isCached(ctx: Context): Boolean = cached(ctx) != null
+
     suspend fun getApps(context: Context, forceRefresh: Boolean = false): List<AppEntry> {
-        if (!forceRefresh) {
-            cachedApps?.let { return it }
+        if (!forceRefresh) cached(context)?.let { return it }
+        // the service, the drawer and the home screen can all ask at startup: load once, share the result
+        return loading.withLock {
+            if (forceRefresh) load(context) else cached(context) ?: load(context)
         }
+    }
+
+    private suspend fun load(context: Context): List<AppEntry> {
         return withContext(Dispatchers.IO) {
             val pm = context.packageManager
             val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
@@ -65,6 +80,7 @@ object AppRepository {
                 .sortedBy { it.label.lowercase() }
                 .toList()
 
+            cachedLocales = locales(context)
             cachedApps = entries
             entries
         }
