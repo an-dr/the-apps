@@ -64,9 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
@@ -152,8 +150,6 @@ fun HomeScreen(
     /** Counts up each time the user comes back from an app. */
     returns: Int,
     slide: DrawerSlide,
-    /** Blur of the home screen behind the open drawer, in pixels. */
-    blurRadius: Float,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onNotifications: () -> Unit,
     onAddWidget: (AppWidgetProviderInfo, page: Int) -> Unit
@@ -419,13 +415,14 @@ fun HomeScreen(
                 m != null && abs(m.y) > abs(m.x) && m.y < 0 -> {
                     val speed = VelocityTracker()
                     val from = start.y + m.y
+                    val travel = slide.travel.takeIf { it > 0f } ?: size.height.toFloat()
                     val finished = follow { p, _, t ->
                         speed.addPosition(t, p)
-                        slide.drag((from - p.y) / (size.height * 0.8f))
+                        slide.drag((from - p.y) / travel)
                     }
                     val v = -speed.calculateVelocity().y
                     val fast = 300.dp.toPx()
-                    slide.settle(finished && (v > fast || (slide.shown > 0.22f && v > -fast)), v / size.height)
+                    slide.settle(finished && (v > fast || (slide.shown > 0.22f && v > -fast)), v / travel)
                 }
 
                 // down: notifications
@@ -563,10 +560,8 @@ fun HomeScreen(
               Modifier.fillMaxSize().graphicsLayer {
                   val l = slide.level
                   scaleX = zoom.value * (1f - 0.07f * l); scaleY = scaleX
-                  alpha = fade.value
-                  // stepped like the wallpaper's blur: rebuilding it every frame costs smoothness
-                  val r = (blurRadius * l / 8f).roundToInt() * 8f
-                  renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && r > 0f) BlurEffect(r, r, TileMode.Decal) else null
+                  // out of the way by the time the drawer is two thirds up; fading is free, blurring all this isn't
+                  alpha = fade.value * (1f - 1.5f * l).coerceAtLeast(0f)
               }
           ) {
             HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = 2, modifier = Modifier.fillMaxSize()) { page ->

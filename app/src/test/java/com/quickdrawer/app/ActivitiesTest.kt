@@ -129,6 +129,17 @@ class ActivitiesTest {
         a.showDrawer(); go(1500); icon("Clock").performClick(); go(2500); assertFalse(a.drawerOpen) // the app never opened
     }
 
+    @Test fun drawerShowsFromTheFirstPixelsAndStartsOverNextTime() {
+        val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 200)).get()
+        val screen = Phone.ctx.resources.displayMetrics.heightPixels
+        val root = ui.onAllNodes(isRoot()).onFirst(); val x = 400f; val y = screen * 0.8f
+        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; go(100)
+        assertTrue("the panel is still hidden", icon("Notes").fetchSemanticsNode().positionInRoot.y < screen + 200)
+        root.performTouchInput { for (i in 1..10) moveTo(Offset(x, y - 120f - 80f * i), 16); up() }; go(1500); assertTrue(a.drawerOpen)
+        icon("Social").performClick(); go(); assertTrue(has("Chat"))
+        a.hideDrawer(); go(1500); a.showDrawer(); go(1500); assertTrue(has("Notes"))
+    }
+
     @Test fun toggleAndAppIconUseTheHomeScreensDrawer() {
         val a = home(HomeLayout(seeded = true)).get()
         fun toggle(action: String) { Robolectric.buildActivity(ToggleActivity::class.java, Intent(action)).create(); go(1200) }

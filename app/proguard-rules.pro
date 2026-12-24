@@ -1,3 +1,5 @@
+# Crash reports stay readable; shrinking and optimizing is what makes the app fast
+-dontobfuscate
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {

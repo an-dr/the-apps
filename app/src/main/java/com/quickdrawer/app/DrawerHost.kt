@@ -50,6 +50,8 @@ class DrawerSlide {
     var open by mutableStateOf(false)
         private set
     val level: Float get() = shown * (1f - pulledAway)
+    /** Pixels between closed and open: from the panel's top edge touching the bottom of the screen to its place. */
+    var travel = 0f
 
     fun drag(to: Float) {
         job?.cancel()
@@ -64,7 +66,7 @@ class DrawerSlide {
         job?.cancel()
         val s = scope ?: return if (open) shown = 1f else snapClosed()
         job = s.launch {
-            animate(shown, if (open) 1f else 0f, velocity, spring(dampingRatio = 1f, stiffness = 420f)) { v, _ -> shown = v.coerceIn(0f, 1f) }
+            animate(shown, if (open) 1f else 0f, velocity, spring(dampingRatio = 1f, stiffness = 650f)) { v, _ -> shown = v.coerceIn(0f, 1f) }
             if (!open) snapClosed()
         }
     }
@@ -107,7 +109,8 @@ fun DrawerHost(
     onClosing: () -> Unit = {},
     closeSignal: Int = 0,
     hosted: Boolean = false,
-    active: Boolean = true
+    active: () -> Boolean = { true },
+    resetSignal: Int = 0
 ) {
     val store = remember { CategoryStore(activity.applicationContext) }
     val change: (DrawerConfig) -> Unit = { new ->
@@ -158,6 +161,7 @@ fun DrawerHost(
             backup != null
         },
         hosted = hosted,
-        active = active
+        active = active,
+        resetSignal = resetSignal
     )
 }

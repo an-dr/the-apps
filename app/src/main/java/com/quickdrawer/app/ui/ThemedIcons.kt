@@ -129,7 +129,9 @@ fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
     return remember(key) { { a ->
         // an update can bring a new icon under the same key
         cache[a.key()]?.takeIf { it.icon === a.icon && it.paused == a.paused }?.rendered
-            ?: withState(renderIcon(a, cfg, accent), a).also { cache[a.key()] = CachedIcon(a.icon, a.paused, it) }
+            ?: withState(renderIcon(a, cfg, accent), a).also {
+                it.prepareToDraw() // uploaded to the GPU ahead of the first frame that shows it
+                cache[a.key()] = CachedIcon(a.icon, a.paused, it) }
     } }
 }
 

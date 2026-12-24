@@ -23,7 +23,7 @@ jobs:
           gradle-version: 8.11.1
           cache-read-only: false
       - name: Unit tests
-        run: gradle testDebugUnitTest koverVerifyDebug lintDebug --continue
+        run: gradle testDebugUnitTest koverVerifyDebug lintDebug assembleRelease --continue
       - name: Failed tests
         if: always()
         run: |

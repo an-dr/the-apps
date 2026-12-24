@@ -46,7 +46,7 @@ class HomeScreenTest : ScreenTest() {
             val scope = rememberCoroutineScope()
             SideEffect { slide.scope = scope }
             HomeScreen(
-                apps, config, layout, { layout = it }, homePresses, returns, slide, 40f,
+                apps, config, layout, { layout = it }, homePresses, returns, slide,
                 { a, _ -> launched += a.label }, { notifications++ }, { i, p -> widget = i to p }
             )
         }
