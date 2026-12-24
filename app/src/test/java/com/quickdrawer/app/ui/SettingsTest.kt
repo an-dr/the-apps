@@ -125,8 +125,8 @@ class SettingsTest : DrawerTest() {
     @Test fun anyColourAtAll() {
         settings("Colours"); tap("Accent"); tap("Custom")
         icon("Hue").performScrollTo().performTouchInput { down(centerLeft); moveTo(Offset(width / 3f, centerY)); up() }; settle(200)
-        icon("Saturation and brightness").performScrollTo().performTouchInput { click(topRight - Offset(1f, -1f)) }; settle(200)
-        assertTrue("%x".format(config.accentColor), config.accentColor and 0x00FF00 > 0x00F000 && config.accentColor and 0xFF0000 < 0x100000)
+        icon("Saturation and brightness").performScrollTo().performTouchInput { click(centerRight - Offset(2f, 0f)) }; settle(200)
+        assertTrue("%x".format(config.accentColor), config.accentColor and 0x00FF00 > 0x007000 && config.accentColor and 0xFF0000 < 0x100000)
         assertEquals(0xFFAABBCC, parseColour("abc")); assertEquals(0xFF7AA2F7, parseColour("#7aa2F7")); assertNull(parseColour("12")); assertNull(parseColour("zzzzzz"))
     }
 
