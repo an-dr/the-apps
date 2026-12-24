@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.lifecycleScope
+import com.quickdrawer.app.data.margins
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
 import com.quickdrawer.app.data.BackgroundMode
@@ -164,7 +165,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                     LaunchedEffect(Unit) {
                         snapshotFlow { slide.shown > 0f }.drop(1).collect { if (!it) session++ }
                     }
-                    val top = WindowInsets.systemBars.getTop(LocalDensity.current) + with(LocalDensity.current) { config.marginV.dp.toPx() }
+                    val top = WindowInsets.systemBars.getTop(LocalDensity.current) + with(LocalDensity.current) { config.margins(androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE).top.dp.toPx() }
                     if (ready) DrawerSlot(slide, top) {
                             DrawerHost(
                                 activity = this@HomeActivity,

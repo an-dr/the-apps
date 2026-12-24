@@ -110,6 +110,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.Velocity
 import com.quickdrawer.app.data.BorderStyle
+import com.quickdrawer.app.data.margins
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -541,9 +542,10 @@ fun DrawerScreen(
         // in landscape the camera is at the side
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
         val dir = LocalLayoutDirection.current
-        val mH = config.marginH.dp
-        val mTop = config.marginV.dp
-        val mBottom = (if (config.marginBottom < 0) config.marginV else config.marginBottom).dp
+        val margins = config.margins(LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+        val mH = margins.side.dp
+        val mTop = margins.top.dp
+        val mBottom = margins.bottom.dp
         // The drawer always sits inside the status/navigation bars; margins are added on top.
         val padStart = bars.calculateStartPadding(dir) + mH
         val padEnd = bars.calculateEndPadding(dir) + mH
@@ -675,7 +677,6 @@ fun DrawerScreen(
                     val paneW = screen.screenWidthDp.dp - padStart - padEnd - 24.dp - if (vertical) 66.dp else 0.dp
                     fun usedRows(catId: String) = config.dash.filter { it.groupId == catId }.maxOfOrNull { it.y + it.h } ?: 0
                     fun allRows(catId: String) = maxOf(config.dashRowsFor(catId), usedRows(catId))
-                    fun sideW(catId: String) = minOf(dashRowHeight(config) * allRows(catId) + 8.dp, paneW * 0.5f)
                     val clockwise = rememberTurn() == Turn.RIGHT
                     val dashSideNow = dashSide(config.dashAtBottomFor(selectedCategoryId))
                     val sideArea: @Composable (Side) -> Unit = { side ->
@@ -687,7 +688,7 @@ fun DrawerScreen(
                                     .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
                             },
                             label = "side"
-                        ) { id -> if (id != null) SideArea(side, if (config.dashTinted) config.dashStyle else com.quickdrawer.app.data.DashStyle.NONE, sideW(id), config.iconSize.dp + 10.dp) { cell, scroll ->
+                        ) { id -> if (id != null) SideArea(side, if (config.dashTinted) config.dashStyle else com.quickdrawer.app.data.DashStyle.NONE, stripWidth(config, allRows(id), paneW), config.iconSize.dp + 10.dp) { cell, scroll ->
                             dashBlock(id, com.quickdrawer.app.data.DashStrip(clockwise, allRows(id)), cell, scroll)
                         } }
                     }
@@ -889,8 +890,7 @@ fun DrawerScreen(
                                 rowSpacing = config.rowSpacing.dp,
                                 columns = when {
                                     LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE -> config.columnsPortrait
-                                    // beside the widgets there is less room; the icons stay about as far apart
-                                    beside && showDash && config.columnsLandscape > 0 -> (config.columnsLandscape * (1f - (sideW(catId) + 12.dp) / paneW)).roundToInt().coerceAtLeast(2)
+                                    beside && showDash -> columnsBeside(config, allRows(catId), paneW)
                                     else -> config.columnsLandscape
                                 },
                                 hiddenKey = openFolderId?.let { "folder:$it" },

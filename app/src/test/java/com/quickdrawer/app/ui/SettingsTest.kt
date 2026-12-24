@@ -14,6 +14,8 @@ import androidx.compose.ui.geometry.Offset
 import com.quickdrawer.app.HomeRole
 import com.quickdrawer.app.Phone
 import com.quickdrawer.app.WorkProfile
+import com.quickdrawer.app.data.Margins
+import com.quickdrawer.app.data.margins
 import com.quickdrawer.app.data.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -168,6 +170,14 @@ class SettingsTest : DrawerTest() {
         assertTrue(kotlin.math.abs(rows[0][2][0] - rows[1][2][0]) > 25f) // pink and purple both have a row
         assertTrue(rows.all { r -> r.zipWithNext().all { (a, b) -> a[2] > b[2] } }) // light to dark
         assertEquals(30, WallpaperColours.fromWallpaper(listOf(0xFF2060C0.toInt()))!!.size)
+    }
+
+    @Test fun landscapeHasItsOwnMargins() {
+        config = config.copy(marginV = 96, marginH = 14, marginBottom = 10)
+        settings("Panel & background"); assertEquals(config.margins(false), config.margins(true))
+        toggle("Own margins in landscape"); assertEquals(Margins(14, 24, 10), config.marginsLandscape)
+        slide(3, 60f); slide(4, 12f); slide(5, 8f); assertEquals(Margins(60, 12, 8), config.margins(true)); assertEquals(Margins(14, 96, 10), config.margins(false))
+        toggle("Own margins in landscape"); assertNull(config.marginsLandscape)
     }
 
     @Test fun panelAndAnimationPages() {
