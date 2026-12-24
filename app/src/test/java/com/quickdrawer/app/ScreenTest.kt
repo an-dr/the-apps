@@ -29,7 +29,9 @@ import org.robolectric.Shadows.shadowOf
 /** Base for tests that show a screen and touch it like a finger would. */
 @RunWith(AndroidJUnit4::class)
 abstract class ScreenTest {
-    val ui = createAndroidComposeRule<ComponentActivity>()
+    // this dispatcher returns to the main thread after background work, as on a phone; the default one does not
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    val ui = createAndroidComposeRule<ComponentActivity>(kotlinx.coroutines.test.StandardTestDispatcher())
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
         override fun before() {

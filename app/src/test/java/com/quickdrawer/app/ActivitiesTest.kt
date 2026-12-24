@@ -38,7 +38,8 @@ import org.robolectric.annotation.Config
 /** The real drawer and home screen windows, with apps installed on the simulated phone. */
 @RunWith(AndroidJUnit4::class)
 class ActivitiesTest {
-    private val ui = createEmptyComposeRule()
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private val ui = createEmptyComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
     @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
         override fun before() { Phone.reset(); Phone.installSome(); Phone.pass(2000) }
     }).around(ui)
