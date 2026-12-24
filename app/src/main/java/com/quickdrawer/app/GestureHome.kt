@@ -13,14 +13,14 @@ import androidx.compose.ui.geometry.Rect
  * "home" intent, where the app's icon is ("gesture_nav_contract_v1", since Android 11). Without an answer the
  * window just goes to the middle of the screen. Phones may leave this out; then there is nothing to answer.
  */
-class GestureHome private constructor(val app: ComponentName, val user: UserHandle, private val callback: Message) {
+class GestureHome private constructor(val app: ComponentName, val user: UserHandle, private val question: Message) {
     /** [icon] is in screen pixels. */
     fun closeInto(icon: Rect) {
         val answer = Message.obtain().apply {
-            copyFrom(callback)
+            copyFrom(question)
             data = Bundle().apply { putParcelable("gesture_nav_contract_icon_position", RectF(icon.left, icon.top, icon.right, icon.bottom)) }
         }
-        runCatching { callback.replyTo.send(answer) }
+        runCatching { question.replyTo.send(answer) }
     }
 
     companion object {
