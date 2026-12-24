@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
@@ -101,6 +102,7 @@ import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeLayout.Companion.DOCK
+import com.quickdrawer.app.data.TileShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -151,7 +153,8 @@ fun HomeScreen(
     onLaunch: (AppEntry, Rect?) -> Unit,
     onNotifications: () -> Unit,
     onSettings: () -> Unit,
-    onAddWidget: (AppWidgetProviderInfo, page: Int) -> Unit
+    /** The last one is the widget to stack it on, if any. */
+    onAddWidget: (AppWidgetProviderInfo, page: Int, stack: String?) -> Unit
 ) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
@@ -177,6 +180,13 @@ fun HomeScreen(
     var screenMenu by remember { mutableStateOf<Offset?>(null) }
     var openFolder by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
+    /** Widget that gets the next picked one stacked on it. */
+    var stackOn by remember { mutableStateOf<String?>(null) }
+    /** Stack being swiped, and how far, in widths. */
+    var turning by remember { mutableStateOf<String?>(null) }
+    val turned = remember { Animatable(0f) }
+    /** Where the apps inside enlarged folders are, by "folder/app". */
+    val spots = remember { mutableMapOf<String, Rect>() }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
     // leaving for an app and coming back: the whole screen zooms and fades a little
     val zoom = remember { Animatable(1f) }
@@ -229,11 +239,11 @@ fun HomeScreen(
         if (l == null) Toast.makeText(ctx, "No room there", Toast.LENGTH_SHORT).show() else onLayoutNow(l.compact())
     }
     fun remove(item: HomeItem) {
-        if (item.isWidget) Widgets.delete(ctx, item.widgetId)
+        item.widgetIds.forEach { Widgets.delete(ctx, it) }
         commit(layoutNow.remove(item.id))
     }
-    fun launchFrom(app: AppEntry, id: String) {
-        onLaunchNow(app, iconBounds[id])
+    fun launchFrom(app: AppEntry, id: String, from: Rect? = iconBounds[id]) {
+        onLaunchNow(app, from)
         if (!animateNow) return
         launching = id
         scope.launch { zoom.animateTo(1.1f, tween(260)) }
@@ -245,22 +255,37 @@ fun HomeScreen(
             fade.animateTo(1f)
         }
     }
-    fun open(item: HomeItem) {
-        if (item.isFolder) openFolder = item.id
+    /** The app under the finger in an enlarged folder. */
+    fun appAt(item: HomeItem, at: Offset?): Pair<AppEntry, Rect>? = if (at == null || !item.isTile) null else item.folderApps.firstNotNullOfOrNull { k ->
+        val app = appOfNow(k)
+        val r = app?.let { spots["${item.id}/${it.key()}"] }
+        // a bit of room around it counts too
+        if (app != null && r != null && r.inflate(r.width * 0.12f).contains(at)) app to r else null
+    }
+    fun open(item: HomeItem, at: Offset? = null) {
+        val inside = if (item.isFolder) appAt(item, at) else null
+        if (inside != null) launchFrom(inside.first, item.id, inside.second)
+        else if (item.isFolder) openFolder = item.id
         else if (item.isApp) appOfNow(item.appKey)?.let { launchFrom(it, item.id) }
     }
 
     fun targetFor(d: Drag): DropTarget? {
         if (d.at.y < removeBelow) return DropTarget.Remove
         val c = d.center
-        val onDock = c.y >= geoNow.dock.top && d.item.w == 1 && d.item.h == 1 && !d.item.isWidget
+        val onDock = c.y >= geoNow.dock.top && !d.item.isWidget
         val page = if (onDock) DOCK else pager.currentPage
         val x = if (onDock) ((c.x - geoNow.dock.left) / geoNow.slotW).toInt().coerceIn(0, layoutNow.dockSlots - 1)
             else ((c.x - d.size.width / 2 - geoNow.grid.left) / geoNow.cellW).roundToInt().coerceIn(0, layoutNow.cols - d.item.w)
         val y = if (onDock) 0 else ((c.y - d.size.height / 2 - geoNow.grid.top) / geoNow.cellH).roundToInt().coerceIn(0, layoutNow.rows - d.item.h)
         if (d.item.isApp) layoutNow.itemAt(page, x, y)?.takeIf { it.id != d.item.id && !it.isWidget }?.let { other ->
             // over the icon itself = folder; beside it = push it aside
-            if ((geoNow.rect(other).center - c).getDistance() < iconPx * 0.5f) return DropTarget.Merge(other.id)
+            val near = if (other.isTile) geoNow.rect(other).minDimension * 0.35f else iconPx * 0.5f
+            if ((geoNow.rect(other).center - c).getDistance() < near) return DropTarget.Merge(other.id)
+        }
+        // widget on the middle of another widget = stack
+        if (d.item.isWidget) geoNow.hit(c, pager.currentPage)?.takeIf { it.id != d.item.id && it.isWidget }?.let { other ->
+            val r = geoNow.rect(other)
+            if ((r.center - c).getDistance() < r.minDimension * 0.25f) return DropTarget.Merge(other.id)
         }
         return DropTarget.Cell(page, x, y)
     }
@@ -404,7 +429,7 @@ fun HomeScreen(
 
             val m = moved
             when {
-                lifted -> if (hit != null && !hit.isWidget) open(hit)
+                lifted -> if (hit != null && !hit.isWidget) open(hit, start)
 
                 // up: the drawer comes with the finger; it can be pushed back before letting go
                 // (a list inside a widget keeps its own scrolling)
@@ -427,6 +452,32 @@ fun HomeScreen(
                 m != null && abs(m.y) > abs(m.x) -> {
                     var opened = false
                     follow { p, _, _ -> if (!opened && p.y - start.y > 24.dp.toPx()) { opened = true; notificationsNow() } }
+                }
+
+                // sideways on a stack of widgets: the next or previous one
+                m != null && hit != null && hit.stack.size > 1 -> {
+                    val speed = VelocityTracker()
+                    val width = geoNow.rect(hit).width
+                    var dx = m.x
+                    turning = hit.id
+                    val finished = follow { p, d, t ->
+                        speed.addPosition(t, p); dx += d.x
+                        scope.launch { turned.snapTo((dx / width).coerceIn(-1f, 1f)) }
+                    }
+                    val v = speed.calculateVelocity().x
+                    val fast = 350.dp.toPx()
+                    val step = when {
+                        !finished -> 0
+                        v < -fast || (dx < -width * 0.35f && v < fast) -> 1
+                        v > fast || (dx > width * 0.35f && v > -fast) -> -1
+                        else -> 0
+                    }
+                    scope.launch {
+                        turned.animateTo(-step.toFloat(), spring(stiffness = 600f))
+                        if (step != 0) onLayoutNow(layoutNow.turnStack(hit.id, step))
+                        turned.snapTo(0f)
+                        turning = null
+                    }
                 }
 
                 m != null -> {
@@ -462,10 +513,10 @@ fun HomeScreen(
                             appMenu = null; widgetMenu = null
                             val r = geoNow.rect(hit)
                             // widgets are carried as a picture; some can't be drawn that way and travel as a plain block
-                            val picture = widgetViews[hit.widgetId]?.let { v -> runCatching { v.drawToBitmap().asImageBitmap() }.getOrNull() }
+                            val picture = if (!hit.isWidget) null else widgetViews[hit.widgetId]?.let { v -> runCatching { v.drawToBitmap().asImageBitmap() }.getOrNull() }
                             // between dock and grid the cell size differs, so carry apps at the grid's
-                            val size = if (hit.isWidget) r.size else Size(geoNow.cellW, geoNow.cellH)
-                            val grab = if (hit.isWidget) start - r.topLeft else Offset(size.width / 2, size.height / 2) + (start - r.center)
+                            val size = if (hit.isWidget || hit.isTile) r.size else Size(geoNow.cellW, geoNow.cellH)
+                            val grab = if (hit.isWidget || hit.isTile) start - r.topLeft else Offset(size.width / 2, size.height / 2) + (start - r.center)
                             drag = Drag(hit, size, grab, p, picture)
                         }
                     }
@@ -503,13 +554,21 @@ fun HomeScreen(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp)
         ) {
-            val icon = Modifier
+            val place = Modifier
                 .onGloballyPositioned { iconBounds[item.id] = it.boundsInWindow() }
                 .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX }
-                .size(config.iconSize.dp)
+            val icon = place.size(config.iconSize.dp)
             val app = if (item.isApp) appOf(item.appKey) else null
+            val inside = item.folderApps.mapNotNull(appOf)
             when {
-                item.isFolder -> FolderIcon(item.folderApps.mapNotNull(appOf), config.iconSize.dp, iconFor, null, folderLook, icon)
+                item.isTile && item.isFolder -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    FolderTile(inside, item.shape, config, folderLook, iconFor, { a -> Modifier.onGloballyPositioned { spots["${item.id}/${a.key()}"] = it.boundsInWindow() } }, place)
+                }
+                item.isTile && app != null -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    AppTile(app, item.shape, config, iconFor(app), place)
+                }
+                item.isFolder -> FolderIcon(inside, config.iconSize.dp, iconFor, null, if (item.shape == null) folderLook else folderLook.copy(shape = tileShape(item.shape, config, config.iconSize.dp)), icon)
+                app != null && item.shape != null -> AppTile(app, item.shape, config, iconFor(app), icon)
                 app != null -> Image(iconFor(app), null, icon)
                 // still loading, or the app is unavailable right now
                 else -> Box(icon.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)))
@@ -547,7 +606,9 @@ fun HomeScreen(
                 )
         ) {
             if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp))) {
-                WidgetView(item.widgetId, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[item.widgetId] = it }
+                val view: @Composable (Int) -> Unit = { id -> WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it } }
+                if (item.stack.size > 1) WidgetStack(item.stack, item.widgetId, { if (turning == item.id) turned.value else 0f }, widget = view)
+                else view(item.widgetId)
             } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id)
         }
     }
@@ -638,6 +699,8 @@ fun HomeScreen(
                 app = app, icon = iconFor(app), anchor = iconBounds[item.id], categories = emptyList(), currentGroupId = "",
                 border = drawerBorderFor(config), onMoveTo = null, onEdit = {}, onHide = {}, onSelect = {}, onSplit = null,
                 onRemoveFromHome = if (layout.locked) null else { { remove(item) } },
+                onResize = if (layout.locked || item.page == DOCK) null else { { resizing = item.id } },
+                shape = item.shape, onShape = if (layout.locked) null else { { onLayout(layout.replace(item.copy(shape = it))) } },
                 onDismiss = { appMenu = null }
             )
         }
@@ -646,14 +709,24 @@ fun HomeScreen(
                 item.widgetId, geo.rect(item), drawerBorderFor(config),
                 // letting go after the long press already showed the frame; closing the menu uncovers it
                 onResize = if (layout.locked) null else { { resizing = item.id } },
-                onRemove = if (layout.locked) null else { { resizing = null; remove(item) } },
+                onRemove = if (layout.locked) null else { {
+                    resizing = null
+                    Widgets.delete(ctx, item.widgetId)
+                    onLayout(layout.dropFront(item.id).compact())
+                } },
+                onStack = if (layout.locked) null else { { resizing = null; stackOn = item.id; picking = true } },
+                onUnstack = if (layout.locked || item.stack.size < 2) null else { { resizing = null; onLayout(layout.unstack(item.id, "w${item.widgetId}-${UUID.randomUUID()}")) } },
                 onDismiss = { widgetMenu = null }
             )
         }
         folderMenu?.let { item ->
             HomePopup(geo.rect(item).center, { folderMenu = null }) {
                 HomeMenuItem(Icons.Rounded.FolderOpen, "Open folder") { folderMenu = null; openFolder = item.id }
-                if (!layout.locked) HomeMenuItem(Icons.Rounded.Close, "Remove from home screen") { folderMenu = null; remove(item) }
+                if (!layout.locked) {
+                    ShapeRow(item.shape) { folderMenu = null; onLayout(layout.replace(item.copy(shape = it))) }
+                    if (item.page != DOCK) HomeMenuItem(Icons.Rounded.OpenInFull, "Resize") { folderMenu = null; resizing = item.id }
+                    HomeMenuItem(Icons.Rounded.Close, "Remove from home screen") { folderMenu = null; remove(item) }
+                }
             }
         }
         screenMenu?.let { at ->
@@ -666,7 +739,7 @@ fun HomeScreen(
                 HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; onSettings() }
             }
         }
-        if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage) }, onDismiss = { picking = false })
+        if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage, stackOn); stackOn = null }, onDismiss = { picking = false; stackOn = null })
         layout.items.firstOrNull { it.id == openFolder && it.isFolder }?.let { f ->
             FolderDialog(
                 folder = FolderItem(FolderDef(f.id, f.folderName, "", f.folderApps), f.folderApps.mapNotNull(appOf)),
@@ -679,7 +752,10 @@ fun HomeScreen(
                 },
                 onRename = { onLayout(layout.replace(f.copy(folderName = it))) },
                 origin = iconBounds[f.id], border = drawerBorderFor(config), anchored = config.folderAnchored,
-                tileCornerFraction = folderLook.cornerFraction,
+                tileCornerFraction = when (f.shape) {
+                    TileShape.CIRCLE -> 0.5f; TileShape.ROUNDED -> 0.26f; TileShape.SQUARE -> 0.07f; null -> folderLook.cornerFraction
+                },
+                starts = if (f.isTile) f.folderApps.mapNotNull(appOf).mapNotNull { a -> spots["${f.id}/${a.key()}"]?.let { a.key() to it } }.toMap() else emptyMap(),
                 icons = FolderIconsStyle(config.iconSize.dp, config.labelSize, config.labelLines, config.folderColumns, config.showAppNames),
                 onDismiss = { openFolder = null }
             )

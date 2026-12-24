@@ -1,0 +1,109 @@
+package com.quickdrawer.app.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.view.inspector.WindowInspector
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.quickdrawer.app.DrawerSlide
+import com.quickdrawer.app.HomeRole
+import com.quickdrawer.app.Phone
+import com.quickdrawer.app.data.*
+import org.junit.Test
+import java.io.File
+
+/** Pictures of the main screens in build/screenshots, to look at after changing how something looks. */
+class ScreenshotsTest : DrawerTest() {
+    private val labels = listOf("Maps", "Notes", "Clock", "Radio", "Bank", "Mail", "Photos", "Music", "Chess")
+
+    /** A coloured icon with a simple symbol; no real app's. */
+    private fun app(i: Int, name: String) = Phone.entry(name).let { e ->
+        val hue = i * 40f
+        val colour = Color.HSVToColor(floatArrayOf(hue, 0.7f, 0.85f))
+        val full = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        Canvas(full).run {
+            drawColor(colour)
+            when (i % 3) { 0 -> drawCircle(96f, 96f, 40f, white); 1 -> drawRoundRect(56f, 56f, 136f, 136f, 16f, 16f, white); else -> { save(); rotate(45f, 96f, 96f); drawRect(64f, 64f, 128f, 128f, white); restore() } }
+        }
+        val round = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { b ->
+            Canvas(b).drawCircle(96f, 96f, 96f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = android.graphics.BitmapShader(full, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP) })
+        }
+        e.copy(icon = round.asImageBitmap(), fullIcon = full.asImageBitmap(), glyph = IconGlyph.glyph(android.graphics.drawable.ColorDrawable(colour), full, 192).asImageBitmap(), mainColour = colour)
+    }
+
+    /** Everything on screen, window over window. */
+    private fun shoot(name: String) = ui.runOnUiThread {
+        Phone.layOutWindows()
+        val screen = Phone.ctx.resources.displayMetrics
+        val picture = Bitmap.createBitmap(screen.widthPixels, screen.heightPixels, Bitmap.Config.ARGB_8888)
+        val c = Canvas(picture)
+        WindowInspector.getGlobalWindowViews().forEach { v ->
+            val at = v.layoutParams as? android.view.WindowManager.LayoutParams
+            c.save(); c.translate((at?.x ?: 0).toFloat(), (at?.y ?: 0).toFloat()); v.draw(c); c.restore()
+        }
+        val small = Bitmap.createScaledBitmap(picture, picture.width * 6 / 10, picture.height * 6 / 10, true)
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    }
+
+    private fun page(t: String) { val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[0]; n.performScrollTo(); n.performClick(); settle() }
+
+    @Test fun settings() {
+        HomeRole.setEnabled(Phone.ctx, true); WallpaperColours.load(Phone.ctx)
+        apps = labels.mapIndexed { i, n -> app(i, n) }
+        config = config.copy(marginV = 60, marginH = 12, tabPosition = TabPosition.BOTTOM, folders = listOf(FolderDef("f", "Trip", "all", apps.take(4).map { it.key() })))
+        open(); shoot("drawer"); tapIcon("More"); tap("Settings"); shoot("settings")
+        page("Icons"); shoot("icons"); page("Customise"); topText("Symbol").performScrollTo(); shoot("icons-custom"); tapIcon("Back")
+        page("Colours"); tap("Accent"); shoot("colours-fixed"); tap("Wallpaper"); shoot("colours-wallpaper"); tap("Custom"); shoot("colours-custom"); tapIcon("Back")
+        page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); shoot("panel")
+    }
+
+    @Test fun homeScreen() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }
+        val keys = all.map { it.key() }
+        fun a(n: String, x: Int, y: Int, w: Int = 1, h: Int = 1, s: TileShape? = null, page: Int = 0) = HomeItem(n, page, x, y, w, h, appKey = "com.${n.lowercase()}/com.${n.lowercase()}.Main", shape = s)
+        val layout = HomeLayout(items = listOf(
+            a("Maps", 0, 0, 2, 2), HomeItem("f1", x = 2, w = 2, h = 2, folderName = "Trip", folderApps = keys, shape = TileShape.CIRCLE),
+            a("Notes", 0, 2, 2, 1, TileShape.CIRCLE), HomeItem("f2", x = 2, y = 2, w = 2, h = 1, folderName = "Daily", folderApps = keys.take(3)),
+            a("Radio", 0, 3, 2, 2, TileShape.CIRCLE), a("Bank", 2, 3, 1, 2, TileShape.ROUNDED), a("Mail", 3, 3), a("Photos", 3, 4, s = TileShape.SQUARE),
+            a("Clock", 0, 5), HomeItem("f3", x = 1, y = 5, folderName = "Small", folderApps = keys.take(4)),
+            a("Music", 0, 0, page = HomeLayout.DOCK), a("Chess", 1, 0, page = HomeLayout.DOCK)
+        ))
+        val slide = DrawerSlide()
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF35506B), androidx.compose.ui.graphics.Color(0xFF7A4B63))))) {
+                HomeScreen(all, config.copy(iconSize = 52), layout, {}, 0, 1, slide, { _, _ -> }, {}, {}, { _, _, _ -> })
+            }
+        }
+        settle(1500); byHand(); shoot("home")
+        press(icon("Maps")); shoot("home-menu")
+    }
+
+    @Test fun homeScreenThemed() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }
+        val layout = HomeLayout(items = listOf(
+            HomeItem("a", w = 2, h = 2, appKey = all[0].key()), HomeItem("b", x = 2, w = 2, h = 1, appKey = all[1].key(), shape = TileShape.ROUNDED),
+            HomeItem("c", x = 2, y = 1, w = 2, h = 1, folderName = "Trip", folderApps = all.map { it.key() }, shape = TileShape.CIRCLE),
+            HomeItem("d", y = 2, w = 4, h = 2, folderName = "All", folderApps = all.map { it.key() }), HomeItem("e", y = 4, w = 2, h = 2, appKey = all[4].key(), shape = TileShape.SQUARE)
+        ))
+        WallpaperColours.load(Phone.ctx)
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) {
+                HomeScreen(all, IconPresets.first { it.name == "Wallpaper" }.apply(config).copy(iconSize = 52), layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> })
+            }
+        }
+        settle(1500); byHand(); shoot("home-themed")
+    }
+}

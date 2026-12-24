@@ -468,7 +468,7 @@ private fun HomeIconsPage(c: DrawerConfig, home: HomeLayout, apps: List<AppEntry
 
 @Composable
 private fun ColoursPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
-    Card("Colours") {
+    Card("Main colours") {
         ColourRow("Accent", c.accentColor) { set(c.copy(accentColor = it)) }
         ColourRow("Panel", c.panelColor) { set(c.copy(panelColor = it)) }
         LabeledSlider("Panel opacity", "${(c.panelOpacity * 100).roundToInt()}%", c.panelOpacity, 0.3f..1f) { set(c.copy(panelOpacity = it)) }

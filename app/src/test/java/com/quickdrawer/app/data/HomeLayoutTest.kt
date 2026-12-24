@@ -75,6 +75,29 @@ class HomeLayoutTest {
         assertEquals(listOf("p"), l.withoutWork().items.map { it.id })
     }
 
+    @Test fun enlargingPushesNeighboursAsideAndStaysOnTheGrid() {
+        val l = empty.copy(items = listOf(app("a"), app("b", 1), app("c", 0, 1)))
+        val big = l.resize("a", 2, 2)!!
+        assertValid(big); assertEquals(3, big.items.size); assertTrue(big["a"]!!.isTile)
+        assertNull(l.resize("b", 4, 1)); assertNull(l.resize("a", 0, 1)); assertNull(l.resize("x", 1, 1))
+        val docked = big.move("a", HomeLayout.DOCK, 1, 0)!!
+        assertEquals(1 to 1, docked["a"]!!.let { it.w to it.h })
+        val full = empty.copy(items = (0 until 24).map { app("a$it", it % 4, it / 4) }); assertNull(full.resize("a0", 2, 2))
+    }
+
+    @Test fun widgetsStackTurnAndComeApart() {
+        val l = empty.copy(items = listOf(HomeItem("w", w = 2, h = 2, widgetId = 5), HomeItem("v", x = 2, w = 2, widgetId = 6), app("a", 0, 4)))
+        val s = l.merge("v", "w")!!
+        assertEquals(listOf(5, 6), s["w"]!!.widgetIds); assertEquals(5, s["w"]!!.widgetId); assertNull(s["v"])
+        assertNull(l.merge("a", "w")); assertNull(l.merge("w", "a")); assertNull(l.merge("w", "w"))
+        val three = s.stackOn("w", 7); assertEquals(7, three["w"]!!.widgetId)
+        assertEquals(listOf(5, 6, 7, 5), (1..4).runningFold(three) { x, _ -> x.turnStack("w", 1) }.drop(1).map { it["w"]!!.widgetId })
+        assertEquals(6, three.turnStack("w", -1)["w"]!!.widgetId); assertEquals(l, l.turnStack("w", 1))
+        val apart = s.unstack("w", "n"); assertValid(apart)
+        assertEquals(6 to 5, apart["w"]!!.widgetId to apart["n"]!!.widgetId); assertTrue(apart["w"]!!.stack.isEmpty())
+        assertNull(apart.dropFront("w")["w"]); assertEquals(l, l.unstack("a", "n"))
+    }
+
     @Test fun compactDropsEmptyPagesAndKeepsDock() {
         val l = empty.copy(items = listOf(app("a", page = 1), app("b", page = 3), app("d", page = HomeLayout.DOCK))).compact()
         assertEquals(listOf(0, 1, -1), l.items.map { it.page })

@@ -1,5 +1,6 @@
 package com.quickdrawer.app.data
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -76,20 +77,32 @@ object AppRepository {
         return if (found.isEmpty() && paused) cachedApps.orEmpty().filter { it.work == user }.map { it.copy(paused = true) } else found
     }
 
+    /** The same app with its icon at [px] pixels, loaded from the app itself. Call in the background. */
+    fun large(context: Context, app: AppEntry, px: Int): AppEntry? = runCatching {
+        val component = ComponentName(app.packageName, app.activityName)
+        val la = context.getSystemService(LauncherApps::class.java)
+        val found = if (app.work == null) null else la.getActivityList(app.packageName, app.work).firstOrNull { it.componentName == component }
+        val info = found?.applicationInfo ?: context.packageManager.getApplicationInfo(app.packageName, 0)
+        entry(app.packageName, app.activityName, info, app.work, app.paused, { app.label }, {
+            // the densest icon there is, scaled down rather than up
+            found?.getIcon(android.util.DisplayMetrics.DENSITY_XXXHIGH) ?: context.packageManager.getActivityIcon(component)
+        }, px)
+    }.getOrNull()
+
     private fun entry(
         pkg: String, activity: String, info: ApplicationInfo, work: UserHandle?, paused: Boolean,
-        label: () -> CharSequence?, icon: () -> Drawable
+        label: () -> CharSequence?, icon: () -> Drawable, size: Int = 128
     ): AppEntry? = try {
         val drawable = icon()
-        val full = fullBleed(drawable, 128)
+        val full = fullBleed(drawable, size)
         AppEntry(
             packageName = pkg,
             activityName = activity,
             label = label()?.toString()?.trim().orEmpty().ifEmpty { pkg },
             defaultCategoryId = mapAndroidCategory(info.category),
-            icon = drawable.toBitmap(width = 128, height = 128).asImageBitmap(),
+            icon = drawable.toBitmap(width = size, height = size).asImageBitmap(),
             fullIcon = full.asImageBitmap(),
-            glyph = IconGlyph.glyph(drawable, full, 128).asImageBitmap(),
+            glyph = IconGlyph.glyph(drawable, full, size).asImageBitmap(),
             mainColour = IconGlyph.mainColour(full),
             work = work,
             paused = paused || info.flags and ApplicationInfo.FLAG_SUSPENDED != 0

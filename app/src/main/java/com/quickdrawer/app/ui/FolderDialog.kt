@@ -140,6 +140,8 @@ fun FolderDialog(
     anchored: Boolean = true,
     tileCornerFraction: Float = 0.28f,
     icons: FolderIconsStyle = FolderIconsStyle(),
+    /** Where the apps are inside the closed folder, if it shows them in its own way. */
+    starts: Map<String, Rect> = emptyMap(),
     onDismiss: () -> Unit
 ) {
     var name by remember(folder.folder.id) { mutableStateOf(folder.folder.name) }
@@ -286,8 +288,9 @@ fun FolderDialog(
         if (!showReal && tile != null) {
             folder.apps.forEachIndexed { i, app ->
                 val f = finalIcon[app.key()] ?: return@forEachIndexed
-                val start = previewRect(tile, i, look.style, folder.apps.size)
-                val inPreview = i < previewCount(look.style)
+                val own = starts[app.key()]
+                val start = own ?: previewRect(tile, i, look.style, folder.apps.size)
+                val inPreview = own != null || (starts.isEmpty() && i < previewCount(look.style))
                 Image(
                     bitmap = iconFor(app),
                     contentDescription = null,
