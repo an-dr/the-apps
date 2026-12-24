@@ -81,7 +81,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxHeapSize = "4g"
-            it.testLogging { events("started", "failed") } // names the test that hangs, if one does
+            it.testLogging { events("started", "failed", "standard_error") } // names the test that hangs, if one does
             it.dependsOn(simulatedAndroid)
             it.systemProperty("robolectric.offline", "true")
             it.systemProperty("robolectric.dependency.dir", simulatedAndroidDir.get().asFile.path)
