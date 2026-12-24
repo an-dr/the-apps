@@ -134,7 +134,9 @@ class ActivitiesTest {
         a.showDrawer(); until("apps shown") { has("Notes") }; a.hideDrawer(); go(1500)
         val screen = Phone.ctx.resources.displayMetrics.heightPixels
         val root = ui.onAllNodes(isRoot()).onFirst(); val x = 400f; val y = screen * 0.8f
-        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; until("drawer coming up") { has("Notes") }
+        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; val sl = org.robolectric.util.ReflectionHelpers.getField<DrawerSlide>(a, "slide")
+        fun p(t: String) = println("DBG $t shown ${sl.shown} open ${sl.open} travel ${sl.travel} has ${has("Notes")} all ${ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("d") { it.config.any { c -> c.key.name == "ContentDescription" } }).fetchSemanticsNodes().size}")
+        p("after"); go(50); p("50"); go(50); p("100"); go(500); p("600"); until("drawer coming up") { has("Notes") }
         assertTrue("the panel is still hidden", icon("Notes").fetchSemanticsNode().positionInRoot.y < screen + 200)
         root.performTouchInput { for (i in 1..10) moveTo(Offset(x, y - 120f - 80f * i), 16); up() }; go(1500); assertTrue(a.drawerOpen)
         icon("Social").performClick(); go(); assertTrue(has("Chat"))

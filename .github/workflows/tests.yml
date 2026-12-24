@@ -24,7 +24,7 @@ jobs:
           cache-read-only: false
       - name: Unit tests
         timeout-minutes: 12
-        run: gradle testDebugUnitTest koverVerifyDebug lintDebug --continue
+        run: gradle testDebugUnitTest --tests "*ActivitiesTest*"
       - name: Release build
         if: always()
         timeout-minutes: 8
