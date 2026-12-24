@@ -291,7 +291,8 @@ private fun DrawerSlot(slide: DrawerSlide, panelTop: Float, content: @Composable
             .graphicsLayer {
                 // the empty margin above the panel doesn't count: the panel shows from the first pixel of the swipe
                 slide.travel = (size.height - panelTop).coerceAtLeast(size.height / 4f)
-                translationY = (1f - slide.shown) * slide.travel
+                // closed, it waits entirely off screen: its transparent margin would cover the dock and take its touches
+                translationY = if (slide.shown > 0f) (1f - slide.shown) * slide.travel else size.height
                 compositingStrategy = if (slide.shown < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 alpha = if (slide.shown > 0f) 1f else 0f
             }
