@@ -71,10 +71,10 @@ abstract class ScreenTest {
 
     private fun act(what: String?, action: (SemanticsNode) -> Unit) {
         ui.runOnUiThread {
-            val found = Phone.composeRoots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }.lastOrNull { n ->
+            val found = Phone.composeRoots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }.filter { n ->
                 val texts = n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
                 if (what == null) SemanticsActions.SetText in n.config else what in texts && SemanticsActions.OnClick in n.config
-            }
+            }.let { if (what == null) it.firstOrNull() else it.lastOrNull() }
             action(found ?: throw AssertionError("Not in the dialog: $what"))
         }
         settle()
@@ -99,7 +99,6 @@ abstract class ScreenTest {
     fun waitFor(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 8000
         while (!ok()) {
-            if (System.currentTimeMillis() > end) Phone.dumpWorkers()
             if (System.currentTimeMillis() > end) throw AssertionError("Never happened: $what, on screen: ${screenText()}")
             Thread.sleep(10); settle(20)
         }

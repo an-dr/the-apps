@@ -134,12 +134,14 @@ object Phone {
     /** The simulator forgets to lay out dialogs whose content changed; a real phone does it before the next frame. */
     fun layOutWindows() {
         if (android.os.Build.VERSION.SDK_INT < 29) return
+        val screen = ctx.resources.displayMetrics
+        fun spec(wanted: Int, max: Int) =
+            if (wanted > 0) View.MeasureSpec.makeMeasureSpec(wanted, View.MeasureSpec.EXACTLY)
+            else View.MeasureSpec.makeMeasureSpec(max, if (wanted == ViewGroup.LayoutParams.MATCH_PARENT) View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST)
         WindowInspector.getGlobalWindowViews().forEach { v ->
-            if (v.width > 0 && v.isLayoutRequested) {
-                val exact = View.MeasureSpec.EXACTLY
-                v.measure(View.MeasureSpec.makeMeasureSpec(v.width, exact), View.MeasureSpec.makeMeasureSpec(v.height, exact))
-                v.layout(v.left, v.top, v.right, v.bottom)
-            }
+            if (!v.isLayoutRequested) return@forEach
+            v.measure(spec(v.layoutParams.width, screen.widthPixels), spec(v.layoutParams.height, screen.heightPixels))
+            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         }
         composeRoots().forEach { it.measureAndLayoutForTest() }
     }
@@ -151,7 +153,6 @@ object Phone {
         return WindowInspector.getGlobalWindowViews().flatMap(::find)
     }
 
-    fun dumpWorkers() = Thread.getAllStackTraces().filterKeys { it.name.startsWith("DefaultDisp") }.forEach { (t, s) -> println("DBG ${t.name} ${t.state} ${s.take(14).joinToString(" < ") { it.toString().substringAfterLast("/") }}") }
 
     /** Waits for work on another thread. */
     fun until(what: String, ok: () -> Boolean) {

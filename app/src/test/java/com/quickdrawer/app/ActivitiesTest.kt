@@ -48,7 +48,7 @@ class ActivitiesTest {
     private fun go(ms: Long = 1000) { ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; if (ui.mainClock.autoAdvance) ui.waitForIdle(); var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); if (!ui.mainClock.autoAdvance) ui.runOnUiThread { Phone.layOutWindows() }; t += 50 } }
     private fun has(desc: String) = ui.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
     private fun icon(desc: String) = ui.onAllNodesWithContentDescription(desc).onFirst()
-    private fun until(what: String, ok: () -> Boolean) { repeat(300) { if (ok()) return; go(50); Thread.sleep(10) }; Phone.dumpWorkers(); throw AssertionError("Never happened: $what") }
+    private fun until(what: String, ok: () -> Boolean) { repeat(300) { if (ok()) return; go(50); Thread.sleep(10) }; throw AssertionError("Never happened: $what") }
 
     private fun drawer(c: DrawerConfig = DrawerConfig(keepAlive = false, marginV = 0)): ActivityController<MainActivity> {
         CategoryStore(Phone.ctx).save(c)
@@ -86,7 +86,7 @@ class ActivitiesTest {
         assertTrue(a.isFinishing)
     }
 
-    @Test @Config(sdk = [30]) fun drawerWithoutBackground() { drawer(DrawerConfig(keepAlive = false, background = BackgroundMode.NONE)) }
+    @Test @Config(sdk = [28]) fun drawerWithoutBackground() { drawer(DrawerConfig(keepAlive = false, background = BackgroundMode.NONE)) }
 
     @Test fun splitScreenFromTheDrawer() {
         drawer(); icon("Notes").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()

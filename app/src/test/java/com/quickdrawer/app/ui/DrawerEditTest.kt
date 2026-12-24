@@ -219,6 +219,6 @@ class DrawerEditTest : DrawerTest() {
         type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
         press(icon("Media")); tap("Add widget"); waitFor("listed") { shows("1") }; tap("Maps"); tap("Maps"); tapIcon("Back")
-        tapIcon("Ungrouped"); println("DBG pk " + runCatching { com.quickdrawer.app.Widgets.manager(Phone.ctx).getInstalledProvidersForPackage("com.maps", null).size }); press(icon("Maps")); println("DBG menu ${screenText()}"); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
+        tapIcon("Ungrouped"); press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }

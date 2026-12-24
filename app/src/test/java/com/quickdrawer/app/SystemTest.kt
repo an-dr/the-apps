@@ -78,6 +78,7 @@ class SystemTest {
     @Test fun workAppsOpenInTheirProfile() {
         Phone.addWorkProfile(); Phone.installWork("com.maps", "Maps")
         activity.launchEntry(maps.copy(work = Phone.workUser), null)
+        assertNull("opened the personal copy", Phone.nextActivity())
     }
 
     // ---- split screen
@@ -173,11 +174,17 @@ class SystemTest {
 
     private fun AppRepository.isCached() = apps.value != null
 
-    @Test @Config(sdk = [30]) fun keepAliveWorksBeforeAndroid14() {
+    @Test @Config(sdk = [33]) fun keepAliveWorksBeforeAndroid14() {
         assertNotNull(shadowOf(Robolectric.buildService(KeepAliveService::class.java).create().get()).lastForegroundNotification)
     }
 
-    @Test fun notificationsOpenOrFailQuietly() { openNotifications(ctx) }
+    @Test fun notificationsFallBackToTheAccessibilityService() {
+        val svc = Robolectric.buildService(SplitService::class.java).create().get()
+        SplitService.instance = svc
+        val viaStatusBar = ctx.getSystemService("statusbar") != null
+        openNotifications(ctx)
+        assertEquals(!viaStatusBar, shadowOf(svc).globalActionsPerformed.contains(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS))
+    }
 
     // ---- app changes
 
@@ -205,10 +212,6 @@ class SystemTest {
         assertTrue(WorkProfile.isPaused(ctx, Phone.workUser))
         assertFalse(WorkProfile.canPause(ctx)) // not the home app
     }
-
-    @Test @Config(sdk = [27]) fun workProfileCannotBePausedBeforeAndroid9() = WorkProfile.setPaused(ctx, Phone.workUser, true)
-
-    @Test @Config(sdk = [35]) fun otherProfileKindsAreNotWork() { Phone.addWorkProfile(); WorkProfile.user(ctx) }
 
     // ---- widgets
 

@@ -21,10 +21,12 @@ jobs:
         with:
           gradle-version: 8.11.1
           cache-read-only: false
-      - uses: actions/cache@v4
+      # the Android versions the tests simulate
+      - uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-4.15.1
+          key: robolectric-4.15.1-${{ github.run_id }}
+          restore-keys: robolectric-4.15.1
       - name: Unit tests
         run: gradle testDebugUnitTest --continue
       - name: Failed tests
@@ -47,3 +49,8 @@ jobs:
       - name: Coverage
         if: always()
         run: gradle koverXmlReportDebug --continue -x testDebugUnitTest || gradle koverXmlReportDebug --continue; python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml --missed
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.15.1-${{ github.run_id }}
