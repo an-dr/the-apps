@@ -99,12 +99,44 @@ class DragState {
     var dashHover by mutableStateOf<Pair<Int, Int>?>(null)
     val tabBounds = mutableStateMapOf<String, Rect>()
 
+    /** The app list, for icons dragged out of the widget area: where it is and what lies under a point of it. */
+    var listBounds: Rect? = null
+    var itemAt: ((Offset) -> GridItem?)? = null
+    /** The area the icon came from scrolls with the list; scrolling it away would end the drag. */
+    var holdScroll = false
+
     fun reset() {
+        holdScroll = false
         item = null
         hoverTabId = null
         mergeKey = null
         overSplit = false
         dashHover = null
+    }
+}
+
+/** The middle of an icon: dropping here makes a folder, dropping beside it doesn't. */
+private fun mergeArea(r: Rect) = Rect(
+    r.left + r.width * 0.25f, r.top + r.height * 0.1f,
+    r.right - r.width * 0.25f, r.bottom - r.height * 0.3f
+)
+
+/** Edit mode: whether an app is selected, on the corner of its icon. */
+@Composable
+internal fun SelectMark(on: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .offset(x = 4.dp, y = (-4).dp)
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(if (on) Accent else Color.Black.copy(alpha = 0.45f))
+            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+    ) {
+        if (on) androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Rounded.Check, null,
+            tint = Color.Black, modifier = Modifier.size(14.dp)
+        )
     }
 }
 
@@ -256,6 +288,14 @@ fun AppGrid(
     val currentOnSplit by rememberUpdatedState(onDropSplit)
     val currentOnDash by rememberUpdatedState(onDropToDash)
     val currentItems by rememberUpdatedState(items)
+    androidx.compose.runtime.DisposableEffect(drag) {
+        val find: (Offset) -> GridItem? = { p ->
+            itemBounds.entries.firstOrNull { mergeArea(it.value).contains(p) }?.let { e -> currentItems.firstOrNull { it.key == e.key } }
+        }
+        drag.itemAt = find
+        // while groups change there are two lists; the new one has already taken over
+        onDispose { if (drag.itemAt === find) drag.itemAt = null }
+    }
     val currentOnDragHome by rememberUpdatedState(onDragHome)
     val currentOnDragHomeEnd by rememberUpdatedState(onDragHomeEnd)
 
@@ -274,7 +314,7 @@ fun AppGrid(
                 val overDash = drag.dashTarget?.bounds?.contains(drag.pointer) == true
                 val overSplit = drag.splitZone?.contains(drag.pointer) == true
                 val speed = when {
-                    overDash || overSplit || y < b.top || y > b.bottom -> 0f
+                    drag.holdScroll || overDash || overSplit || y < b.top || y > b.bottom -> 0f
                     y < b.top + edgePx -> -((b.top + edgePx - y) / edgePx).coerceIn(0f, 1.5f)
                     y > b.bottom - edgePx -> ((y - (b.bottom - edgePx)) / edgePx).coerceIn(0f, 1.5f)
                     else -> 0f
@@ -291,7 +331,7 @@ fun AppGrid(
         contentPadding = PaddingValues(horizontal = PaneBleed, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(rowSpacing),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxSize().bleed().onGloballyPositioned { gridBounds = it.boundsInRoot() }
+        modifier = Modifier.fillMaxSize().bleed().onGloballyPositioned { gridBounds = it.boundsInRoot(); drag.listBounds = gridBounds }
     ) {
         if (header != null) item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
         items(items = order, key = { it.key }) { item ->
@@ -412,12 +452,7 @@ fun AppGrid(
                                     lastSwap = null
                                     return@detectDragGesturesAfterLongPress
                                 }
-                                val r = target.value
-                                val centre = Rect(
-                                    r.left + r.width * 0.25f, r.top + r.height * 0.1f,
-                                    r.right - r.width * 0.25f, r.bottom - r.height * 0.3f
-                                )
-                                if (item is AppItem && centre.contains(p)) {
+                                if (item is AppItem && mergeArea(target.value).contains(p)) {
                                     if (drag.mergeKey != target.key) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     drag.mergeKey = target.key
                                 } else {
@@ -509,23 +544,7 @@ fun AppGrid(
                             colorFilter = iconFilter,
                             modifier = iconMod.size(iconSize).graphicsLayer { scaleX = selScale; scaleY = selScale }.clip(iconShape)
                         )
-                        if (selectMode) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 4.dp, y = (-4).dp)
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSel) Accent else Color.Black.copy(alpha = 0.45f))
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                            ) {
-                                if (isSel) androidx.compose.material3.Icon(
-                                    androidx.compose.material.icons.Icons.Rounded.Check, null,
-                                    tint = Color.Black, modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
+                        if (selectMode) SelectMark(isSel, Modifier.align(Alignment.TopEnd))
                     }
                     is FolderItem -> FolderIcon(item.apps, iconSize, iconFor, iconFilter, folderLook, iconMod)
                 }

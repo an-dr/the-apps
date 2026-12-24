@@ -180,6 +180,16 @@ class ActivitiesTest {
         assertEquals(listOf("com.notes/com.notes.Main"), HomeStore.layout.items.map { it.appKey }); assertFalse(a.drawerOpen)
     }
 
+    @Test fun favouritesAreDraggedOutOfTheDrawerToo() {
+        val dash = listOf(com.quickdrawer.app.data.DashItem("a", "all", appKey = "com.notes/com.notes.Main"))
+        val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 0, dash = dash)).get(); a.showDrawer(); go(1500); until("apps shown") { has("Notes") }
+        icon("Notes").performTouchInput { down(center); advanceEventTime(700); move() }; go(100)
+        icon("Notes").performTouchInput { for (i in 1..12) moveTo(center + Offset(8f * i, 60f * i), 16) }; go(600)
+        icon("Notes").performTouchInput { up() }; go(1500)
+        assertEquals(listOf("com.notes/com.notes.Main"), HomeStore.layout.items.map { it.appKey }); assertFalse(a.drawerOpen)
+        assertEquals(dash, CategoryStore(Phone.ctx).load().dash) // the drawer keeps its own
+    }
+
     @Test fun launchesFromTheHomeScreenWithBlur() {
         val a = home(HomeLayout(seeded = true, items = listOf(HomeItem("m", appKey = "com.notes/com.notes.Main"))), DrawerConfig(keepAlive = false, background = BackgroundMode.BLUR, customLabels = mapOf("com.notes/com.notes.Main" to "Atlas"))).get()
         until("icon shown") { has("Atlas") }

@@ -179,6 +179,35 @@ class DrawerEditTest : DrawerTest() {
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle()
     }
 
+    @Test fun favouritesGoAnywhereOtherIconsGo() {
+        withDash(); open(); editMode()
+        fun again() { config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes"), x = 2)), folders = emptyList(), appOverrides = emptyMap()); settle() }
+        again(); carry(icon("Notes"), centre(icon("Social")))
+        assertEquals("social", config.appOverrides["com.notes"]); assertTrue(config.dash.isEmpty())
+        again(); carry(icon("Notes"), centre(icon("Radio")))
+        assertEquals(listOf(key("Radio"), key("Notes")), config.folders.single().apps); assertTrue(config.dash.isEmpty())
+        again(); val low = Offset(centre(icon("Radio")).x, ui.activity.window.decorView.height - 500f)
+        carry(icon("Notes"), low); assertTrue(config.dash.isEmpty() && config.folders.isEmpty()); assertTrue(showsIcon("Notes"))
+        again(); val before = config; carry(icon("Notes"), centre(text("Edit"))); assertEquals(before, config)
+        // out and back in: an ordinary move inside the area
+        val at = icon("Notes").fetchSemanticsNode().boundsInRoot; val back = cell(1, 1); val out = centre(icon("Radio"))
+        icon("Notes").performTouchInput { down(center); advanceEventTime(700); move(); glide(center, out - at.topLeft); glide(out - at.topLeft, back - at.topLeft); up() }; settle()
+        assertEquals(1 to 1, config.dash.single().let { it.x to it.y })
+    }
+
+    @Test fun favouritesCanBeSelected() {
+        withDash(); open(); editMode(); tapIcon("Notes"); tapIcon("Maps"); assertShows("2 selected"); assertTrue(launched.isEmpty())
+        tapIcon("Move to group"); tap("Media")
+        assertEquals("media" to "media", config.appOverrides["com.notes"] to config.appOverrides["com.maps"]); assertEquals(listOf("w"), config.dash.map { it.id })
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Clock"), x = 2))); settle(); editMode(); tapIcon("Clock"); tapIcon("Bank")
+        carry(icon("Clock"), centre(icon("Radio"))); assertEquals(setOf(key("Radio"), key("Clock"), key("Bank")), config.folders.single().apps.toSet()); assertTrue(config.dash.isEmpty())
+    }
+
+    @Test fun menuMovesAFavouriteWithoutLeavingACopy() {
+        withDash(); open(); press(icon("Notes")); tap("Move to group"); tap("Media")
+        assertEquals("media", config.appOverrides["com.notes"]); assertEquals(listOf("w"), config.dash.map { it.id })
+    }
+
     @Test fun widgetMenuInEditMode() {
         withDash(); open(); editMode()
         fun tapWidget() = tapIcon("Widget")

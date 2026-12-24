@@ -3,6 +3,7 @@ package com.quickdrawer.app.ui
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import android.appwidget.AppWidgetHostView
@@ -106,6 +107,16 @@ fun Dashboard(
     onMenu: (AppEntry, Rect?) -> Unit = { _, _ -> },
     onMenuDismiss: () -> Unit = {},
     menuBorder: androidx.compose.foundation.BorderStroke? = null,
+    /** The area scrolls together with the app list. */
+    scrolls: Boolean = false,
+    /** Edit mode: apps selected by tapping them, here as in the list. */
+    picked: Set<String> = emptySet(),
+    onPick: (AppItem) -> Unit = {},
+    /** Edit mode: an app was dropped on a tab, on something in the app list, or (both null) on the list itself. */
+    onDropOut: (AppItem, tab: String?, target: GridItem?) -> Unit = { _, _, _ -> },
+    /** Outside edit mode: an app is being dragged out to the home screen (null = not possible). */
+    onDragHome: (() -> Unit)? = null,
+    onDragHomeEnd: () -> Unit = {},
     onRemove: (DashItem) -> Unit
 ) {
     val density = LocalDensity.current
@@ -122,6 +133,10 @@ fun Dashboard(
     val onMenuNow by rememberUpdatedState(onMenu)
     val onMenuDismissNow by rememberUpdatedState(onMenuDismiss)
     val onUpdateNow by rememberUpdatedState(onUpdate)
+    val onPickNow by rememberUpdatedState(onPick)
+    val onDropOutNow by rememberUpdatedState(onDropOut)
+    val onDragHomeNow by rememberUpdatedState(onDragHome)
+    val onDragHomeEndNow by rememberUpdatedState(onDragHomeEnd)
     val onUpdateAllNow by rememberUpdatedState(onUpdateAll)
     val slot = remember { nextSlot++ }
     androidx.compose.runtime.DisposableEffect(slot) { onDispose { gestureBounds.remove(slot); drag.dashTargets.remove(slot) } }
@@ -207,6 +222,9 @@ fun Dashboard(
             items.forEach { item ->
                 key(item.id) {
                     var move by remember { mutableStateOf(Offset.Zero) }
+                    /** Being dragged outside the area: the floating icon shows it instead. */
+                    var away by remember { mutableStateOf(false) }
+                    var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
                     var grow by remember { mutableStateOf(Offset.Zero) }
                     // snapped size shown while resizing; committed on release
                     var sizePreview by remember(item.w, item.h) { mutableStateOf(item.w to item.h) }
@@ -225,9 +243,10 @@ fun Dashboard(
                             .graphicsLayer {
                                 translationX = move.x; translationY = move.y
                                 scaleX = lift; scaleY = lift
+                                alpha = if (away) 0f else 1f
                             }
                             .size(cellW * shownW, cellH * shownH)
-                            .onGloballyPositioned { itemBounds = it.boundsInWindow() }
+                            .onGloballyPositioned { itemBounds = it.boundsInWindow(); coords = it }
                             .padding(4.dp)
                             .pointerInput(item, editable, cellWpx, cellHpx, allRows) {
                                 // Runs before the widget: tap on apps launches, long-press selects + drags to move
@@ -235,6 +254,7 @@ fun Dashboard(
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                     // edit mode: widgets and apps here don't get touches, only our move / menu handling
                                     if (editable) down.consume()
+                                    val start = coords?.localToRoot(down.position) ?: down.position
                                     var moved = false
                                     val long = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                                         while (true) {
@@ -250,6 +270,7 @@ fun Dashboard(
                                     } ?: true
                                     if (!long) {
                                         if (!moved && item.isApp && !editable) appsNow[item.appKey]?.let { onLaunchNow(it, iconBounds) }
+                                        if (!moved && item.isApp && editable) appsNow[item.appKey]?.let { onPickNow(AppItem(it)) }
                                         // edit mode: a tap on a widget is enough to get its menu
                                         if (!moved && !item.isApp && editable) { selected = item.id; widgetMenu = item.id to itemBounds }
                                         return@awaitEachGesture
@@ -261,13 +282,35 @@ fun Dashboard(
                                     if (item.isApp) { appsNow[item.appKey]?.let { onMenuNow(it, iconBounds); menuOpen = true } }
                                     else if (editable) { widgetMenu = item.id to itemBounds; menuOpen = true }
                                     if (!editable) {
-                                        // outside edit mode: menu only, nothing moves
+                                        // Outside edit mode nothing moves in the drawer, but like any app icon
+                                        // it can be dragged out to the home screen
                                         selected = null
-                                        while (true) {
-                                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                            ev.changes.forEach { it.consume() }
-                                            if (!ch.pressed) break
+                                        val home = com.quickdrawer.app.HomeDrag
+                                        var travelled = Offset.Zero
+                                        var toHome = false
+                                        var dropped = false
+                                        try {
+                                            while (true) {
+                                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                val taken = ch.isConsumed
+                                                ev.changes.forEach { it.consume() }
+                                                if (!ch.pressed) { dropped = !taken; break }
+                                                travelled += ch.position - ch.previousPosition
+                                                if (toHome) home.move(start + travelled)
+                                                else if (item.isApp && item.appKey in appsNow && onDragHomeNow != null && home.possible && travelled.getDistance() > 28.dp.toPx()) {
+                                                    toHome = true
+                                                    onMenuDismissNow()
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    home.state = com.quickdrawer.app.HomeDrag.State(item.appKey, start + travelled)
+                                                    onDragHomeNow?.invoke()
+                                                }
+                                            }
+                                        } finally {
+                                            if (toHome) {
+                                                home.end(if (dropped) com.quickdrawer.app.HomeDrag.Phase.DROPPED else com.quickdrawer.app.HomeDrag.Phase.CANCELLED)
+                                                onDragHomeEndNow()
+                                            }
                                         }
                                         return@awaitEachGesture
                                     }
@@ -275,31 +318,59 @@ fun Dashboard(
                                     var total = Offset.Zero
                                     var dragging = false
                                     var lastCell = item.x to item.y
-                                    while (true) {
-                                        val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                        ev.changes.forEach { it.consume() }
-                                        if (!ch.pressed) break
-                                        val d = ch.position - ch.previousPosition
-                                        total += d
-                                        if (!dragging && total.getDistance() > menuSlop) {
-                                            dragging = true
-                                            if (menuOpen) { if (item.isApp) onMenuDismissNow() else widgetMenu = null; menuOpen = false }
+                                    val app = if (item.isApp) appsNow[item.appKey]?.let(::AppItem) else null
+                                    var target: GridItem? = null
+                                    var dropped = false
+                                    try {
+                                        while (true) {
+                                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                            val taken = ch.isConsumed
+                                            ev.changes.forEach { it.consume() }
+                                            if (!ch.pressed) { dropped = !taken; break }
+                                            val d = ch.position - ch.previousPosition
+                                            total += d
+                                            if (!dragging && total.getDistance() > menuSlop) {
+                                                dragging = true
+                                                if (menuOpen) { if (item.isApp) onMenuDismissNow() else widgetMenu = null; menuOpen = false }
+                                            }
+                                            if (!dragging) continue
+                                            move += d
+                                            val p = start + total
+                                            // an app that leaves the area is dragged like one from the list; widgets stay
+                                            if (app != null && drag.dashTargets[slot]?.bounds?.contains(p) == false) {
+                                                if (!away) { away = true; preview = null; lastCell = -1 to -1; drag.holdScroll = scrolls }
+                                                drag.pointer = p
+                                                if (drag.item == null) drag.item = app
+                                                val tab = drag.tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
+                                                target = if (tab == null && drag.listBounds?.contains(p) == true) drag.itemAt?.invoke(p) else null
+                                                if ((tab != null && tab != drag.hoverTabId) || (target != null && target.key != drag.mergeKey))
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                drag.hoverTabId = tab
+                                                drag.mergeKey = target?.key
+                                                continue
+                                            }
+                                            if (away) { away = false; target = null; drag.reset() }
+                                            val cell = (item.x + move.x / cellWpx).roundToInt().coerceIn(0, DashGrid.COLS - item.w) to
+                                                (item.y + move.y / cellHpx).roundToInt().coerceIn(0, allRows - 1)
+                                            if (cell != lastCell) {
+                                                lastCell = cell
+                                                preview = if (cell == (item.x to item.y)) null
+                                                    else DashGrid.reflow(currentItems, item.id, cell.first, cell.second, allRows)
+                                            }
                                         }
-                                        if (!dragging) continue
-                                        move += d
-                                        val cell = (item.x + move.x / cellWpx).roundToInt().coerceIn(0, DashGrid.COLS - item.w) to
-                                            (item.y + move.y / cellHpx).roundToInt().coerceIn(0, allRows - 1)
-                                        if (cell != lastCell) {
-                                            lastCell = cell
-                                            preview = if (cell == (item.x to item.y)) null
-                                                else DashGrid.reflow(currentItems, item.id, cell.first, cell.second, allRows)
-                                        }
+                                        val result = preview
+                                        val tab = drag.hoverTabId
+                                        if (away && app != null) {
+                                            val onList = drag.listBounds?.contains(drag.pointer) == true
+                                            // anywhere else (title, buttons) it goes back where it was
+                                            if (dropped && (tab != null || onList)) { selected = null; onDropOutNow(app, tab, target) }
+                                        } else if (dropped && dragging && result != null) onUpdateAllNow(result)
+                                    } finally {
+                                        preview = null
+                                        move = Offset.Zero
+                                        if (away) { away = false; drag.reset() }
                                     }
-                                    val result = preview
-                                    preview = null
-                                    move = Offset.Zero
-                                    if (dragging && result != null) onUpdateAllNow(result)
                                     if (!dragging && !editable) selected = null
                                 }
                             }
@@ -312,9 +383,10 @@ fun Dashboard(
                                     onClick {
                                         val app = appsNow[item.appKey]
                                         if (!item.isApp) { selected = item.id; widgetMenu = item.id to itemBounds }
-                                        else if (app != null) if (editable) onMenuNow(app, iconBounds) else onLaunchNow(app, iconBounds)
+                                        else if (app != null) if (editable) onPickNow(AppItem(app)) else onLaunchNow(app, iconBounds)
                                         true
                                     }
+                                    if (item.isApp) onLongClick("Menu") { appsNow[item.appKey]?.let { onMenuNow(it, iconBounds) }; true }
                                 } else Modifier
                             )
                             .then(if (isSel) Modifier.border(2.dp, Accent, RoundedCornerShape(18.dp)) else Modifier)
@@ -322,19 +394,24 @@ fun Dashboard(
                     ) {
                         if (item.isApp) {
                             val app = apps[item.appKey]
-                            if (app != null) Image(
-                                iconFor(app), null,
-                                Modifier
-                                    .align(Alignment.Center)
-                                    .size(iconSize)
-                                    .onGloballyPositioned { iconBounds = it.boundsInWindow() }
-                            )
+                            if (app != null) Box(Modifier.align(Alignment.Center)) {
+                                val on = item.appKey in picked
+                                val shrink by animateFloatAsState(if (on) 0.86f else 1f, label = "picked")
+                                Image(
+                                    iconFor(app), null,
+                                    Modifier
+                                        .size(iconSize)
+                                        .onGloballyPositioned { iconBounds = it.boundsInWindow() }
+                                        .graphicsLayer { scaleX = shrink; scaleY = shrink }
+                                )
+                                if (editable) SelectMark(on, Modifier.align(Alignment.TopEnd))
+                            }
                         } else {
                             if (liveWidgets) WidgetView(item.widgetId, cellW * shownW, cellH * shownH)
                             else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(TextSecondary.copy(alpha = 0.3f)))
                         }
                     }
-                    if (isSel) {
+                    if (isSel && !away) {
                         // remove
                         Box(
                             Modifier
