@@ -39,6 +39,7 @@ class HomeScreenTest : ScreenTest() {
     private val slide = DrawerSlide()
     private val launched = mutableListOf<String>()
     private var notifications = 0
+    private var settingsOpened = 0
     private var widget: Pair<AppWidgetProviderInfo, Int>? = null
 
     private fun open() {
@@ -46,8 +47,8 @@ class HomeScreenTest : ScreenTest() {
             val scope = rememberCoroutineScope()
             SideEffect { slide.scope = scope }
             HomeScreen(
-                apps, config, layout, { layout = it }, homePresses, returns, slide, 40f,
-                { a, _ -> launched += a.label }, { notifications++ }, { i, p -> widget = i to p }
+                apps, config, layout, { layout = it }, homePresses, returns, slide,
+                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p -> widget = i to p }
             )
         }
         settle(800)
@@ -150,7 +151,7 @@ class HomeScreenTest : ScreenTest() {
         Phone.install("com.maps", "Maps"); Phone.offerWidget(Phone.widget("com.maps", "Traffic")); open()
         val free = Offset(size.width / 2, size.height / 2)
         hold(free); topText("Wallpaper").performTouchInput { click() }; go(); assertNotNull(Phone.nextActivity())
-        hold(free); topText("Home settings").performTouchInput { click() }; go(); assertShows("Lock layout"); topText("Done").performTouchInput { click() }; go()
+        hold(free); topText("Home settings").performTouchInput { click() }; go(); assertEquals(1, settingsOpened)
         hold(free); topText("Add widget").performTouchInput { click() }; go()
         searchWidgets("Traffic"); topText("Traffic").performTouchInput { click() }; go()
         assertEquals(0, widget!!.second)

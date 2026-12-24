@@ -41,12 +41,10 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,9 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
@@ -152,10 +148,9 @@ fun HomeScreen(
     /** Counts up each time the user comes back from an app. */
     returns: Int,
     slide: DrawerSlide,
-    /** Blur of the home screen behind the open drawer, in pixels. */
-    blurRadius: Float,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onNotifications: () -> Unit,
+    onSettings: () -> Unit,
     onAddWidget: (AppWidgetProviderInfo, page: Int) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -182,7 +177,6 @@ fun HomeScreen(
     var screenMenu by remember { mutableStateOf<Offset?>(null) }
     var openFolder by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
     // leaving for an app and coming back: the whole screen zooms and fades a little
     val zoom = remember { Animatable(1f) }
@@ -338,7 +332,7 @@ fun HomeScreen(
 
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
-        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false; settings = false
+        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false
         pager.animateScrollToPage(0)
     }
     // a folder that dissolved (one app left) must not count as open any more
@@ -419,13 +413,14 @@ fun HomeScreen(
                 m != null && abs(m.y) > abs(m.x) && m.y < 0 -> {
                     val speed = VelocityTracker()
                     val from = start.y + m.y
+                    val travel = slide.travel.takeIf { it > 0f } ?: size.height.toFloat()
                     val finished = follow { p, _, t ->
                         speed.addPosition(t, p)
-                        slide.drag((from - p.y) / (size.height * 0.8f))
+                        slide.drag((from - p.y) / travel)
                     }
                     val v = -speed.calculateVelocity().y
                     val fast = 300.dp.toPx()
-                    slide.settle(finished && (v > fast || (slide.shown > 0.22f && v > -fast)), v / size.height)
+                    slide.settle(finished && (v > fast || (slide.shown > 0.22f && v > -fast)), v / travel)
                 }
 
                 // down: notifications
@@ -563,10 +558,8 @@ fun HomeScreen(
               Modifier.fillMaxSize().graphicsLayer {
                   val l = slide.level
                   scaleX = zoom.value * (1f - 0.07f * l); scaleY = scaleX
-                  alpha = fade.value
-                  // stepped like the wallpaper's blur: rebuilding it every frame costs smoothness
-                  val r = (blurRadius * l / 8f).roundToInt() * 8f
-                  renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && r > 0f) BlurEffect(r, r, TileMode.Decal) else null
+                  // out of the way by the time the drawer is two thirds up; fading is free, blurring all this isn't
+                  alpha = fade.value * (1f - 1.5f * l).coerceAtLeast(0f)
               }
           ) {
             HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = 2, modifier = Modifier.fillMaxSize()) { page ->
@@ -670,17 +663,10 @@ fun HomeScreen(
                     screenMenu = null
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }
                 }
-                HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; settings = true }
+                HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; onSettings() }
             }
         }
         if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage) }, onDismiss = { picking = false })
-        if (settings) AlertDialog(
-            onDismissRequest = { settings = false },
-            containerColor = DialogBg, titleContentColor = TextPrimary, textContentColor = TextSecondary,
-            title = { Text("Home settings") },
-            text = { Column { HomeLayoutControls(layout, onLayout); Text("More in the drawer: ⋮ → Settings → System.", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) } },
-            confirmButton = { TextButton(onClick = { settings = false }) { Text("Done", color = Accent) } }
-        )
         layout.items.firstOrNull { it.id == openFolder && it.isFolder }?.let { f ->
             FolderDialog(
                 folder = FolderItem(FolderDef(f.id, f.folderName, "", f.folderApps), f.folderApps.mapNotNull(appOf)),

@@ -38,31 +38,30 @@ object AppRepository {
     suspend fun getApps(context: Context, forceRefresh: Boolean = false): List<AppEntry> {
         if (!forceRefresh) cached(context)?.let { return it }
         // the service, the drawer and the home screen can all ask at startup: load once, share the result
-        return loading.withLock {
-            if (forceRefresh) load(context) else cached(context) ?: load(context)
+        // (all of it in the background, so the lock never waits for a busy screen)
+        return withContext(Dispatchers.IO) {
+            loading.withLock { if (forceRefresh) load(context) else cached(context) ?: load(context) }
         }
     }
 
-    private suspend fun load(context: Context): List<AppEntry> {
-        return withContext(Dispatchers.IO) {
-            val pm = context.packageManager
-            val mainIntent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+    private fun load(context: Context): List<AppEntry> {
+        val pm = context.packageManager
+        val mainIntent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
 
-            @Suppress("DEPRECATION")
-            val personal = pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
-                .filter { it.activityInfo.packageName != context.packageName }
-                .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
-                .mapNotNull { i ->
-                    val a = i.activityInfo
-                    entry(a.packageName, a.name, a.applicationInfo, null, false, { i.loadLabel(pm) }, { i.loadIcon(pm) })
-                }
+        @Suppress("DEPRECATION")
+        val personal = pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
+            .filter { it.activityInfo.packageName != context.packageName }
+            .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
+            .mapNotNull { i ->
+                val a = i.activityInfo
+                entry(a.packageName, a.name, a.applicationInfo, null, false, { i.loadLabel(pm) }, { i.loadIcon(pm) })
+            }
 
-            val entries = (personal + workApps(context)).sortedBy { it.label.lowercase() }
-            cachedLocales = locales(context)
-            cachedApps = entries
-            _apps.value = entries
-            entries
-        }
+        val entries = (personal + workApps(context)).sortedBy { it.label.lowercase() }
+        cachedLocales = locales(context)
+        cachedApps = entries
+        _apps.value = entries
+        return entries
     }
 
     private fun workApps(context: Context): List<AppEntry> {

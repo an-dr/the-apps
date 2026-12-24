@@ -238,7 +238,9 @@ fun AppGrid(
     onDragHome: ((AppItem) -> Unit)? = null,
     onDragHomeEnd: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
-    footer: (@Composable () -> Unit)? = null
+    footer: (@Composable () -> Unit)? = null,
+    /** Scrolls back to the top when it changes. */
+    resetSignal: Int = 0
 ) {
     var order by remember(items) { mutableStateOf(items) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
@@ -259,6 +261,7 @@ fun AppGrid(
 
     // Auto-scroll while dragging near the top/bottom edge; faster the closer the finger is to the edge
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    androidx.compose.runtime.LaunchedEffect(resetSignal) { if (resetSignal > 0) gridState.scrollToItem(0) }
     var gridBounds by remember { mutableStateOf<Rect?>(null) }
     val dragging = drag.item != null
     val edgePx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }

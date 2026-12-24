@@ -23,7 +23,12 @@ jobs:
           gradle-version: 8.11.1
           cache-read-only: false
       - name: Unit tests
+        timeout-minutes: 12
         run: gradle testDebugUnitTest koverVerifyDebug lintDebug --continue
+      - name: Release build
+        if: always()
+        timeout-minutes: 8
+        run: gradle assembleRelease
       - name: Failed tests
         if: always()
         run: |

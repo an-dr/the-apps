@@ -23,7 +23,7 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(AndroidJUnit4::class)
 class RepositoryTest {
     @Before fun start() = Phone.reset()
-    private fun load(force: Boolean = false) = runBlocking { AppRepository.getApps(Phone.ctx, force) }
+    private fun load(force: Boolean = false) = Phone.watched { runBlocking { AppRepository.getApps(Phone.ctx, force) } }
 
     @Test fun listsAppsByNameWithTheirGroup() {
         Phone.installSome()

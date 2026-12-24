@@ -133,7 +133,8 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun groupMenuEditsAndCreatesGroups() {
         open(); byHand(); press(icon("Social")); tap("Edit group"); assertShows("Delete group")
-        pressInDialog("music"); typeThen("People", "Save")
+        pressInDialog("music"); pressInDialog("Own colour"); pressInDialog("Colour #30A46C"); typeThen("People", "Save")
+        assertEquals(0xFF30A46C, config.categories.first { it.id == "social" }.color)
         assertEquals("People", config.categories.first { it.id == "social" }.name)
         press(icon("Media")); tap("New group"); pressInDialog("Create")
         val made = config.categories.last()

@@ -160,6 +160,16 @@ object Phone {
         throw AssertionError("Never happened: $what")
     }
 
+    /** For a test that can wait forever: after 30 seconds, says what every thread is doing and ends the run. */
+    fun <T> watched(work: () -> T): T {
+        val dog = kotlin.concurrent.thread(isDaemon = true) {
+            try { Thread.sleep(30_000) } catch (_: InterruptedException) { return@thread }
+            Thread.getAllStackTraces().filter { it.value.size > 3 }.forEach { (t, s) -> System.err.println("STUCK ${t.name} ${t.state}\n" + s.take(45).joinToString("\n") { "STUCK     $it" }) }
+            Runtime.getRuntime().halt(3)
+        }
+        return try { work() } finally { dog.interrupt() }
+    }
+
     fun nextActivity(): Intent? = shadowOf(ctx as android.app.Application).nextStartedActivity
     fun file(name: String) = File(ctx.filesDir, name)
 }

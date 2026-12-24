@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.WindowManager
 import android.provider.MediaStore
 import android.provider.Telephony
 import android.widget.Toast
@@ -39,7 +38,12 @@ import androidx.lifecycle.lifecycleScope
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
 import com.quickdrawer.app.data.BackgroundMode
+import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.CategoryStore
+import com.quickdrawer.app.ui.AppItem
+import com.quickdrawer.app.ui.PreviewGroup
+import com.quickdrawer.app.ui.SettingsDialog
+import com.quickdrawer.app.ui.SettingsPage
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
@@ -48,7 +52,16 @@ import com.quickdrawer.app.data.styled
 import com.quickdrawer.app.ui.HomeScreen
 import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -93,11 +106,12 @@ class HomeActivity : ComponentActivity() {
                     apps.map { a -> config.customLabels[a.key()]?.let { a.copy(label = it) } ?: a }
                 }
                 val blurSupported = rememberBlurSupported(this)
+                var settings by remember { mutableStateOf(false) }
                 val layout = HomeStore.layout
                 val blur = config.background == BackgroundMode.BLUR && blurSupported
                 LaunchedEffect(blur, config.blurRadius) {
-                    // stepped: every change makes the system rebuild the wallpaper blur
-                    snapshotFlow { (slide.level * 12).roundToInt() / 12f }.collect { setWallpaperBlur(if (blur) (config.blurRadius * it).toInt() else 0) }
+                    // stepped: every change makes the system blur the wallpaper again
+                    snapshotFlow { (slide.level * 20).roundToInt() / 20f }.collect { setWallpaperBlur(if (blur) (config.blurRadius * it).toInt() else 0) }
                 }
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
@@ -108,32 +122,36 @@ class HomeActivity : ComponentActivity() {
                         homePresses = homePresses,
                         returns = returns,
                         slide = slide,
-                        blurRadius = if (blur) config.blurRadius.toFloat() else 0f,
                         onLaunch = { app, from -> launchEntry(app, from.takeIf { config.inAppAnimations }) },
                         onNotifications = { openNotifications(this@HomeActivity) },
+                        onSettings = { settings = true },
                         onAddWidget = ::addWidget
+                    )
+                    if (settings) SettingsDialog(
+                        config = config, blurSupported = blurSupported, appVersion = BuildConfig.VERSION_NAME, start = SettingsPage.HOME_LAYOUT,
+                        onExport = { exportBackup(this@HomeActivity, config) },
+                        onImport = { text -> importBackup(this@HomeActivity, text) { saveConfig(this@HomeActivity, config, it) { c -> config = c } } },
+                        onConfigChange = { saveConfig(this@HomeActivity, config, it) { c -> config = c } },
+                        onDismiss = { settings = false },
+                        previewGroup = remember(named) { PreviewGroup(CategoryIds.ALL, named.map(::AppItem)) }, allApps = named
                     )
                     val dim = if (config.background == BackgroundMode.NONE) 0f else config.dimAmount
                     Box(Modifier.fillMaxSize().drawBehind { if (slide.level > 0f) drawRect(Color.Black, alpha = dim * slide.level) })
 
                     // Built in advance and kept below the screen, so it's there from the first movement of the finger
                     var ready by remember { mutableStateOf(false) }
-                    LaunchedEffect(apps.isNotEmpty()) { if (apps.isNotEmpty()) { delay(600); ready = true } }
-                    val onScreen by remember { derivedStateOf { slide.shown > 0f } }
-                    // After it closed, start over with a fresh one (first group, no search), once things are calm
-                    var used by remember { mutableStateOf(false) }
-                    var session by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(onScreen) {
-                        if (onScreen) used = true
-                        else if (used) { delay(250); used = false; session++ }
+                    LaunchedEffect(apps.isNotEmpty()) {
+                        if (apps.isEmpty()) return@LaunchedEffect
+                        withTimeoutOrNull(600) { snapshotFlow { slide.shown > 0f }.first { it } }
+                        ready = true
                     }
-                    if (ready || onScreen) key(session) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { translationY = (1f - slide.shown) * size.height }
-                                .then(if (onScreen) Modifier else Modifier.clearAndSetSemantics {})
-                        ) {
+                    // After it closed, it starts over (first group, no search) for the next time
+                    var session by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { slide.shown > 0f }.drop(1).collect { if (!it) session++ }
+                    }
+                    val top = WindowInsets.systemBars.getTop(LocalDensity.current) + with(LocalDensity.current) { config.marginV.dp.toPx() }
+                    if (ready) DrawerSlot(slide, top) {
                             DrawerHost(
                                 activity = this@HomeActivity,
                                 widgetAdder = widgetAdder,
@@ -152,9 +170,9 @@ class HomeActivity : ComponentActivity() {
                                 onDismiss = { slide.settle(false) },
                                 onDismissProgress = { slide.pulledAway = it },
                                 hosted = true,
-                                active = slide.open
+                                active = { slide.open },
+                                resetSignal = session
                             )
-                        }
                     }
                 }
             }
@@ -175,11 +193,12 @@ class HomeActivity : ComponentActivity() {
     private fun setWallpaperBlur(radius: Int) {
         if (Build.VERSION.SDK_INT < 31 || radius == wallpaperBlur) return
         wallpaperBlur = radius
-        if (radius > 0) window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND) else window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        window.attributes = window.attributes.apply { blurBehindRadius = radius }
+        // unlike "blur behind" this doesn't lay the window out again on every step
+        window.setBackgroundBlurRadius(radius)
     }
 
     private fun reloadConfig() {
+        com.quickdrawer.app.ui.WallpaperColours.load(this)
         config = CategoryStore(applicationContext).load()
         applyColors(config)
     }
@@ -257,4 +276,26 @@ class HomeActivity : ComponentActivity() {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
         widgetAdder.onResult(requestCode, resultCode)
     }
+}
+
+/**
+ * Where the drawer waits below the screen and slides from. Only the layer moves with the finger; nothing inside
+ * is composed, laid out or drawn again.
+ */
+@Composable
+private fun DrawerSlot(slide: DrawerSlide, panelTop: Float, content: @Composable () -> Unit) {
+    val onScreen by remember { derivedStateOf { slide.shown > 0f } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                // the empty margin above the panel doesn't count: the panel shows from the first pixel of the swipe
+                slide.travel = (size.height - panelTop).coerceAtLeast(size.height / 4f)
+                // closed, it waits entirely off screen: its transparent margin would cover the dock and take its touches
+                translationY = if (slide.shown > 0f) (1f - slide.shown) * slide.travel else size.height
+                compositingStrategy = if (slide.shown < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                alpha = if (slide.shown > 0f) 1f else 0f
+            }
+            .then(if (onScreen) Modifier else Modifier.clearAndSetSemantics {})
+    ) { content() }
 }

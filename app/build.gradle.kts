@@ -49,8 +49,10 @@ android {
     }
 
     buildTypes {
+        // this is what gets installed: a debuggable build runs Compose several times slower
         release {
             isMinifyEnabled = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -79,6 +81,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxHeapSize = "4g"
+            it.testLogging { events("started", "failed", "standard_error") } // names the test that hangs, if one does
             it.dependsOn(simulatedAndroid)
             it.systemProperty("robolectric.offline", "true")
             it.systemProperty("robolectric.dependency.dir", simulatedAndroidDir.get().asFile.path)

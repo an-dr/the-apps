@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.grid.items
@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.CategoryDef
+
+private const val DefaultGroupColour = 0xFF7AA2F7
 
 /**
  * Create (existing == null) or edit a group. Name may be left empty: the tab then shows only its icon.
@@ -63,7 +65,7 @@ fun GroupEditDialog(
         textContentColor = TextSecondary,
         title = { Text(if (existing == null) "New Group" else "Edit Group") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -72,33 +74,8 @@ fun GroupEditDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
-                Text("Colour:", fontSize = 12.sp, color = TextSecondary)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    // "Theme" = no custom colour
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(SearchBg)
-                            .border(if (color == null) 2.dp else 1.dp, if (color == null) TextPrimary else TextSecondary.copy(alpha = 0.3f), CircleShape)
-                            .clickable { color = null }
-                    ) { Text("A", color = TextSecondary, fontSize = 11.sp) }
-                    GroupColors.forEach { c ->
-                        Box(
-                            Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color(c))
-                                .border(if (color == c) 2.dp else 0.dp, TextPrimary, CircleShape)
-                                .clickable { color = c }
-                        )
-                    }
-                }
+                Segments(listOf("Theme colour", "Own colour"), if (color == null) 0 else 1) { color = if (it == 0) null else color ?: DefaultGroupColour }
+                color?.let { ColourPicker(it) { c -> color = c } }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = iconQuery,
@@ -108,13 +85,13 @@ fun GroupEditDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                val iconTint = color?.let { Color(it) } ?: Accent
+                val iconTint = color?.let(::colourOf) ?: Accent
                 val keys = SelectableIconKeys.filter { iconQuery.isBlank() || it.contains(iconQuery.trim().lowercase()) }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(40.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.height(220.dp)
+                    modifier = Modifier.height(180.dp)
                 ) {
                     items(keys) { key ->
                         val isSelected = key == selectedIcon
@@ -129,7 +106,7 @@ fun GroupEditDialog(
                             Icon(
                                 iconForKey(key),
                                 contentDescription = key,
-                                tint = if (isSelected) iconTint else (color?.let { Color(it).copy(alpha = 0.8f) } ?: TextSecondary),
+                                tint = if (isSelected) iconTint else (color?.let { colourOf(it).copy(alpha = 0.8f) } ?: TextSecondary),
                                 modifier = Modifier.size(20.dp)
                             )
                         }

@@ -29,7 +29,7 @@ jobs:
 
       - name: Build APK
         # stops here if a test fails or less than 95% of the lines are tested (see app/build.gradle.kts)
-        run: gradle testDebugUnitTest koverXmlReportDebug koverVerifyDebug lintDebug assembleDebug --stacktrace
+        run: gradle testDebugUnitTest koverXmlReportDebug koverVerifyDebug lintDebug assembleRelease --stacktrace
 
       - name: Coverage
         run: python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml
@@ -39,7 +39,7 @@ jobs:
         run: |
           . ./version.properties
           echo "name=${MAJOR}.${MINOR}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/debug/app-debug.apk "TheApps-${MAJOR}.${MINOR}.${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "TheApps-${MAJOR}.${MINOR}.${GITHUB_RUN_NUMBER}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

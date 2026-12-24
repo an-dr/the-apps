@@ -129,12 +129,40 @@ class ActivitiesTest {
         a.showDrawer(); go(1500); icon("Clock").performClick(); go(2500); assertFalse(a.drawerOpen) // the app never opened
     }
 
+    @Test fun theWaitingDrawerLeavesTheDockAlone() {
+        val a = home(HomeLayout(seeded = true, items = listOf(HomeItem("n", HomeLayout.DOCK, appKey = "com.notes/com.notes.Main"))), DrawerConfig(keepAlive = false, marginV = 200)).get()
+        a.showDrawer(); until("apps shown") { has("Clock") }; a.hideDrawer(); go(1500)
+        val at = icon("Notes").fetchSemanticsNode().boundsInRoot.center
+        ui.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; go(300)
+        assertEquals("com.notes.Main", shadowOf(a).nextStartedActivity?.component?.className)
+    }
+
+    @Test fun drawerShowsFromTheFirstPixelsAndStartsOverNextTime() {
+        val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 200)).get()
+        a.showDrawer(); until("apps shown") { has("Notes") }; a.hideDrawer(); go(1500)
+        val screen = Phone.ctx.resources.displayMetrics.heightPixels
+        val root = ui.onAllNodes(isRoot()).onFirst(); val x = 400f; val y = screen * 0.8f
+        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; until("drawer coming up") { has("Notes") }
+        assertTrue("the panel is still hidden", icon("Notes").fetchSemanticsNode().positionInRoot.y < screen + 200)
+        root.performTouchInput { for (i in 1..10) moveTo(Offset(x, y - 120f - 80f * i), 16); up() }; go(1500); assertTrue(a.drawerOpen)
+        icon("Social").performClick(); go(); assertTrue(has("Chat"))
+        a.hideDrawer(); go(1500); a.showDrawer(); go(1500); assertTrue(has("Notes"))
+    }
+
     @Test fun toggleAndAppIconUseTheHomeScreensDrawer() {
         val a = home(HomeLayout(seeded = true)).get()
         fun toggle(action: String) { Robolectric.buildActivity(ToggleActivity::class.java, Intent(action)).create(); go(1200) }
         toggle(ToggleActivity.ACTION_TOGGLE); assertTrue(a.drawerOpen); toggle(ToggleActivity.ACTION_TOGGLE); assertFalse(a.drawerOpen)
         toggle(ToggleActivity.ACTION_OPEN); assertTrue(a.drawerOpen); toggle(ToggleActivity.ACTION_CLOSE); assertFalse(a.drawerOpen)
         assertTrue(Robolectric.buildActivity(MainActivity::class.java).create().get().isFinishing); go(1200); assertTrue(a.drawerOpen)
+    }
+
+    @Test fun homeScreenOpensItsOwnSettings() {
+        home(HomeLayout(seeded = true)); val free = Offset(400f, 700f)
+        ui.onAllNodes(isRoot()).onFirst().performTouchInput { down(free); advanceEventTime(700); move(); up() }; go()
+        ui.onAllNodesWithText("Home settings").onLast().performClick(); go()
+        ui.onAllNodesWithText("Lock layout").onLast().performClick(); go(300); assertTrue(HomeStore.layout.locked)
+        icon("Back").performClick(); go(); assertTrue(ui.onAllNodesWithText("Lock layout").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun homeButton() {

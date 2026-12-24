@@ -13,16 +13,6 @@ object DrawerColors {
     var panel by mutableStateOf(Color(0xFF161922))
 }
 
-val PanelSwatches: List<Long> = listOf(
-    0xFF161922, // navy (default)
-    0xFF000000, // AMOLED black
-    0xFF1E1E1E, // graphite
-    0xFF1E1628, // plum
-    0xFF14201B, // forest
-    0xFF2A1A16, // espresso
-    0xFFF3F4F8, // light
-)
-
 private val isLight: Boolean get() = DrawerColors.panel.luminance() > 0.5f
 
 internal val Accent: Color get() = DrawerColors.accent

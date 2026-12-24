@@ -177,7 +177,9 @@ fun DrawerScreen(
     /** Inside the home screen, which slides it in and out itself. */
     hosted: Boolean = false,
     /** Hosted and waiting off screen: must not react to Back. */
-    active: Boolean = true
+    active: () -> Boolean = { true },
+    /** Counts up when a hosted drawer has closed: back to the first group, without search or edit mode. */
+    resetSignal: Int = 0
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
@@ -794,6 +796,7 @@ fun DrawerScreen(
                                     )
                             ) {
                             AppGrid(
+                                resetSignal = resetSignal,
                                 header = if (!config.widgetsPinned && showDash && !dashBottom) dashBlock else null,
                                 footer = if (!config.widgetsPinned && showDash && dashBottom) dashBlock else null,
                                 onDropToDash = { a, x, y ->
@@ -943,9 +946,15 @@ fun DrawerScreen(
         }
     }
 
-    BackHandler(enabled = active, onBack = animatedDismiss)
-    BackHandler(enabled = active && selectMode, onBack = exitSelect)
-    BackHandler(enabled = active && searchOpen) { searchOpen = false }
+    DrawerBack(active, selectMode, searchOpen, onDismiss = animatedDismiss, onLeaveEdit = exitSelect, onCloseSearch = { searchOpen = false })
+    LaunchedEffect(resetSignal) {
+        if (resetSignal == 0) return@LaunchedEffect
+        exitSelect(); searchOpen = false; showSettings = false; showMovePicker = false; showAddCategory = false
+        appForMenu = null; appToRename = null; groupMenuFor = null; categoryToManage = null; widgetPickerFor = null; openFolderId = null
+        drag.reset(); draggingHome = false; pullPx = 0f; dismissPx = 0f
+        swipeFlag[0] = false
+        selectedCategoryId = config.categories.firstOrNull()?.id ?: CategoryIds.ALL
+    }
 
     if (showMovePicker) {
         AlertDialog(
@@ -1236,4 +1245,13 @@ private fun SelectionBar(
         IconButton(onClick = onHide, enabled = enabled) { Icon(Icons.Rounded.VisibilityOff, "Hide", tint = if (enabled) TextPrimary else TextSecondary) }
         IconButton(onClick = onUninstall, enabled = enabled) { Icon(Icons.Rounded.Delete, "Uninstall", tint = if (enabled) TextPrimary else TextSecondary) }
     }
+}
+
+/** Apart from the drawer itself, so that opening and closing doesn't recompose all of it. */
+@Composable
+private fun DrawerBack(active: () -> Boolean, editing: Boolean, searching: Boolean, onDismiss: () -> Unit, onLeaveEdit: () -> Unit, onCloseSearch: () -> Unit) {
+    val on = active()
+    BackHandler(enabled = on, onBack = onDismiss)
+    BackHandler(enabled = on && editing, onBack = onLeaveEdit)
+    BackHandler(enabled = on && searching, onBack = onCloseSearch)
 }
