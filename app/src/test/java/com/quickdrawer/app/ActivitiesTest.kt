@@ -185,7 +185,7 @@ class ActivitiesTest {
         Phone.offerWidget(Phone.widget("com.notes", "List", 250, 40))
         fun add() { icon("Notes").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go(); ui.onAllNodesWithText("Add widget to home screen").onLast().performClick(); go(); ui.onAllNodesWithText("List").onLast().performClick(); go(1500) }
         val h = home(HomeLayout(seeded = true)); val a = h.get(); a.showDrawer(); go(1500); until("apps shown") { has("Notes") }
-        add(); assertFalse(a.drawerOpen); assertEquals(4 to 1, HomeStore.layout.items.single().let { it.w to it.h })
+        add(); assertFalse("${HomeStore.layout.items}, menu ${ui.onAllNodesWithText("App info").fetchSemanticsNodes().size}, dialog ${ui.onAllNodesWithText("List").fetchSemanticsNodes().size}", a.drawerOpen); assertEquals(4 to 1, HomeStore.layout.items.single().let { it.w to it.h })
         h.pause().stop(); drawer(); add(); assertEquals(2, HomeStore.layout.items.size)
     }
 

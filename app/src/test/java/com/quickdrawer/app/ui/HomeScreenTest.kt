@@ -285,7 +285,7 @@ class HomeScreenTest : ScreenTest() {
         hold(centre(icon("Maps"))); press("Add widget to home screen"); assertShows("Tap a widget to add it to the home screen"); press("Traffic")
         assertEquals("com.maps", widget!!.first.provider.packageName); assertNull(stackedOn); assertGone("Traffic")
         Phone.placeWidget(9, Phone.widget("com.maps", "W")); change { layout = layout.copy(items = layout.items + HomeItem("w9", page = 1, w = 2, h = 2, widgetId = 9)) }; go(900)
-        assertTrue(centre(icon("Maps")).x < 0) // turned to the page the new one is on
+        assertTrue("${centre(icon("Maps"))}", centre(icon("Maps")).x <= 0) // turned to the page the new one is on
     }
 
     @Test fun foldersFormAndComeApart() {

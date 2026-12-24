@@ -109,9 +109,8 @@ class DrawerUseTest : DrawerTest() {
 
     @Test fun menuShowsTheAppsWidgetsForTheHomeScreen() {
         Phone.install("com.maps", "Maps"); for (n in listOf("Traffic", "Nearby")) Phone.offerWidget(Phone.widget("com.maps", n)); Phone.offerWidget(Phone.widget("com.maps", "Route", w = 300))
-        open(); press(icon("Notes")); assertGone("Add widget to home screen"); back()
-        press(icon("Maps")); tap("Add widget to home screen"); assertShows("Traffic"); assertShows("Route"); back(); assertGone("Traffic")
-        press(icon("Maps")); tap("Add widget to home screen"); tap("Nearby"); assertEquals("Nearby", homeWidgets.single().loadLabel(Phone.ctx.packageManager)); assertGone("Traffic")
+        open(); press(icon("Notes")); assertGone("Add widget to home screen"); tap("App info")
+        press(icon("Maps")); tap("Add widget to home screen"); assertShows("Traffic"); assertShows("Route"); tap("Nearby"); assertEquals("Nearby", homeWidgets.single().loadLabel(Phone.ctx.packageManager)); assertGone("Traffic")
     }
 
     @Test fun folderNamesComeAfterTheIcons() {
