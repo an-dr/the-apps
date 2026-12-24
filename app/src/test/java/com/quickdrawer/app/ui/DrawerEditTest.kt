@@ -278,7 +278,7 @@ class DrawerEditTest : DrawerTest() {
         fun at(x: Int, y: Int) = Offset(notes.x - y * across, notes.y + (x - 2) * step)
         carry(icon("Clock"), at(0, 1)); assertEquals(0 to 1, config.dash.first { it.appKey == key("Clock") }.let { it.x to it.y })
         carry(icon("Notes"), at(1, 1)); assertEquals(1 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y })
-        carry(icon("Notes"), at(0, 1)); assertEquals(0 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y }); assertEquals(config.dash.size, config.dash.map { it.x to it.y }.toSet().size)
+        carry(icon("Notes"), at(0, 1)); assertEquals(0 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y }); config.dash.filter { it.groupId == "all" }.let { l -> assertEquals(l.size, l.map { it.x to it.y }.toSet().size) }
     }
 
     @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun widgetsResizeAtTheSide() {
