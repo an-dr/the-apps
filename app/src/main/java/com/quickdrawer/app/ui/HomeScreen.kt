@@ -130,7 +130,10 @@ private sealed interface DropTarget {
 }
 
 /** An item in the air: where the finger is, and where on the item it grabbed. */
-private data class Drag(val item: HomeItem, val size: Size, val grab: Offset, val at: Offset, val picture: ImageBitmap?) {
+private data class Drag(val item: HomeItem, val size: Size, val grab: Offset, val at: Offset, val picture: ImageBitmap?,
+    /** Folder the app is being taken out of. */
+    val folder: String? = null
+) {
     val center: Offset get() = at - grab + Offset(size.width / 2, size.height / 2)
 }
 
@@ -233,7 +236,10 @@ fun HomeScreen(
     val navNow by rememberUpdatedState(navBottom)
 
     /** The layout including the dragged item, which isn't part of it yet when it comes from the drawer. */
-    fun carrying(d: Drag): HomeLayout = layoutNow.let { if (it[d.item.id] != null) it else it.copy(items = it.items + d.item) }
+    fun carrying(d: Drag): HomeLayout = layoutNow.let { l ->
+        val base = if (d.folder != null) l.without(d.folder, d.item.appKey) else l
+        if (base[d.item.id] != null) base else base.copy(items = base.items + d.item)
+    }
 
     fun commit(l: HomeLayout?) {
         if (l == null) Toast.makeText(ctx, "No room there", Toast.LENGTH_SHORT).show() else onLayoutNow(l.compact())
@@ -294,8 +300,9 @@ fun HomeScreen(
         landing = d.item.id to d.at - d.grab
         popped = null
         when (val t = targetFor(d)) {
-            DropTarget.Remove -> remove(d.item)
-            is DropTarget.Merge -> { popped = t.id; commit(carrying(d).merge(d.item.id, t.id)) }
+            DropTarget.Remove -> if (d.folder != null) commit(carrying(d).remove(d.item.id)) else remove(d.item)
+            // dropped back on its own folder: nothing changes
+            is DropTarget.Merge -> if (t.id != d.folder) { popped = t.id; commit(carrying(d).merge(d.item.id, t.id)) }
             is DropTarget.Cell -> commit(carrying(d).move(d.item.id, t.page, t.x, t.y))
             null -> Unit
         }
@@ -337,7 +344,7 @@ fun HomeScreen(
             if (s == null) return@collect
             val size = Size(geoNow.cellW, geoNow.cellH)
             val d = drag?.copy(at = s.at) ?: Drag(
-                HomeItem(UUID.randomUUID().toString(), page = FROM_DRAWER, appKey = s.appKey), size, Offset(size.width / 2, size.height / 2), s.at, null
+                HomeItem(UUID.randomUUID().toString(), page = FROM_DRAWER, appKey = s.appKey, folderName = s.folderName, folderApps = s.folderApps), size, Offset(size.width / 2, size.height / 2), s.at, null
             )
             when (s.phase) {
                 HomeDrag.Phase.MOVING -> drag = d
@@ -670,7 +677,7 @@ fun HomeScreen(
             ) {
                 Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (drag?.item?.page == FROM_DRAWER) "Cancel" else "Remove", color = Color.White, fontSize = 14.sp)
+                Text(if (drag?.item?.page == FROM_DRAWER && drag?.folder == null) "Cancel" else "Remove", color = Color.White, fontSize = 14.sp)
             }
 
             drag?.let { d ->
@@ -750,7 +757,21 @@ fun HomeScreen(
                     val key = f.folderApps.firstOrNull { appOf(it)?.key() == app.key() }
                     if (key != null && !layout.locked) onLayout(layout.takeOut(f.id, key, UUID.randomUUID().toString()))
                 },
-                onRename = { onLayout(layout.replace(f.copy(folderName = it))) },
+                dragOut = if (layout.locked) null else FolderDragOut(
+                    possible = { true },
+                    start = { app, at ->
+                        val key = f.folderApps.firstOrNull { appOfNow(it)?.key() == app.key() }
+                        val size = Size(geoNow.cellW, geoNow.cellH)
+                        if (key != null) drag = Drag(HomeItem(UUID.randomUUID().toString(), page = FROM_DRAWER, appKey = key), size, Offset(size.width / 2, size.height / 2), at, null, folder = f.id)
+                    },
+                    move = { at -> drag = drag?.copy(at = at) },
+                    end = { dropped ->
+                        val d = drag
+                        openFolder = null
+                        if (dropped && d != null) drop(d) else { drag = null; preview = null; target = null }
+                    }
+                ),
+                onRename = { onLayoutNow(layoutNow.replace(f.copy(folderName = it))) },
                 origin = iconBounds[f.id], border = drawerBorderFor(config), anchored = config.folderAnchored,
                 tileCornerFraction = when (f.shape) {
                     TileShape.CIRCLE -> 0.5f; TileShape.ROUNDED -> 0.26f; TileShape.SQUARE -> 0.07f; null -> folderLook.cornerFraction

@@ -122,6 +122,24 @@ class HomeScreenTest : ScreenTest() {
         assertTrue(layout.items.none { it.isFolder })
     }
 
+    @Test fun appsAreDraggedOutOfAFolder() {
+        fun k(n: String) = "com.${n.lowercase()}/com.${n.lowercase()}.Main"
+        val trip = HomeItem("f", folderName = "Trip", folderApps = listOf(k("Maps"), k("Notes"), k("Bank")))
+        layout = layout.copy(items = listOf(trip, item("Clock", 0, page = HomeLayout.DOCK))); open()
+        fun out(n: String, to: Offset) {
+            touch { click(centre(icon("Folder Trip"))) }
+            val o = icon(n).fetchSemanticsNode().boundsInRoot
+            icon(n).performTouchInput { down(center); advanceEventTime(700); move() }; go(50)
+            icon(n).performTouchInput { glide(center, to - o.topLeft) }; go(500)
+            icon(n).performTouchInput { up() }; go(900)
+        }
+        val tile = centre(icon("Folder Trip")); val free = Offset(size.width / 2, size.height / 2)
+        out("Maps", tile); assertEquals(trip, layout["f"]) // back on its own folder
+        out("Maps", free); assertEquals(listOf(k("Notes"), k("Bank")), layout["f"]!!.folderApps); assertTrue(layout.items.any { it.appKey == k("Maps") && it.y > 0 })
+        out("Bank", Offset(size.width / 2, 10f)); assertTrue(layout.items.none { it.isFolder || it.appKey == k("Bank") }); assertEquals(k("Notes"), layout["f"]!!.appKey)
+        change { layout = HomeLayout(locked = true, items = listOf(trip)) }; out("Maps", free); assertEquals(listOf(trip), layout.items)
+    }
+
     @Test fun folderLaunchesAndIsRemoved() {
         layout = layout.copy(items = listOf(HomeItem("f", folderName = "Trip", folderApps = listOf("com.maps/com.maps.Main", "com.notes/com.notes.Main")))); open()
         touch { click(centre(icon("Folder Trip"))) }; icon("Notes").performTouchInput { click() }; go(); assertEquals(listOf("Notes"), launched)

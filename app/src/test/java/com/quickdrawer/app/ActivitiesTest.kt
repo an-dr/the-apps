@@ -180,6 +180,23 @@ class ActivitiesTest {
         assertEquals(listOf("com.notes/com.notes.Main"), HomeStore.layout.items.map { it.appKey }); assertFalse(a.drawerOpen)
     }
 
+    @Test fun foldersAndTheirAppsAreDraggedOutOfTheDrawer() {
+        val apps = listOf("com.notes/com.notes.Main", "com.clock/com.clock.Main")
+        val trip = com.quickdrawer.app.data.FolderDef("f", "Trip", "all", apps)
+        val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 0, folders = listOf(trip))).get()
+        fun drawer() { a.showDrawer(); go(1500); until("folder shown") { ui.onAllNodesWithText("Trip").fetchSemanticsNodes().isNotEmpty() } }
+        fun out(n: () -> androidx.compose.ui.test.SemanticsNodeInteraction, by: Float) {
+            n().performTouchInput { down(center); advanceEventTime(700); move() }; go(100)
+            n().performTouchInput { for (i in 1..12) moveTo(center + Offset(8f * i, by * i), 16) }; go(600)
+            n().performTouchInput { up() }; go(1500)
+        }
+        drawer(); out({ ui.onAllNodesWithText("Trip").onLast() }, 40f)
+        assertEquals("Trip" to apps, HomeStore.layout.items.single().let { it.folderName to it.folderApps }); assertFalse(a.drawerOpen)
+        drawer(); ui.onAllNodesWithText("Trip").onLast().performClick(); go(); out({ ui.onAllNodesWithContentDescription("Notes").onLast() }, 70f)
+        assertEquals(2, HomeStore.layout.items.size); assertEquals(apps[0], HomeStore.layout.items.last().appKey); assertFalse(a.drawerOpen)
+        assertEquals(listOf(trip), CategoryStore(Phone.ctx).load().folders) // the drawer keeps its own
+    }
+
     @Test fun favouritesAreDraggedOutOfTheDrawerToo() {
         val dash = listOf(com.quickdrawer.app.data.DashItem("a", "all", appKey = "com.notes/com.notes.Main"))
         val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 0, dash = dash)).get(); a.showDrawer(); go(1500); until("apps shown") { has("Notes") }

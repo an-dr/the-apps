@@ -340,14 +340,10 @@ fun Dashboard(
                                             // an app that leaves the area is dragged like one from the list; widgets stay
                                             if (app != null && drag.dashTargets[slot]?.bounds?.contains(p) == false) {
                                                 if (!away) { away = true; preview = null; lastCell = -1 to -1; drag.holdScroll = scrolls }
-                                                drag.pointer = p
+                                                val before = drag.over
+                                                target = drag.hover(p)
                                                 if (drag.item == null) drag.item = app
-                                                val tab = drag.tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
-                                                target = if (tab == null && drag.listBounds?.contains(p) == true) drag.itemAt?.invoke(p) else null
-                                                if ((tab != null && tab != drag.hoverTabId) || (target != null && target.key != drag.mergeKey))
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                drag.hoverTabId = tab
-                                                drag.mergeKey = target?.key
+                                                if (drag.over != null && drag.over != before) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 continue
                                             }
                                             if (away) { away = false; target = null; drag.reset() }
@@ -362,9 +358,8 @@ fun Dashboard(
                                         val result = preview
                                         val tab = drag.hoverTabId
                                         if (away && app != null) {
-                                            val onList = drag.listBounds?.contains(drag.pointer) == true
                                             // anywhere else (title, buttons) it goes back where it was
-                                            if (dropped && (tab != null || onList)) { selected = null; onDropOutNow(app, tab, target) }
+                                            if (dropped && (tab != null || drag.overList)) { selected = null; onDropOutNow(app, tab, target) }
                                         } else if (dropped && dragging && result != null) onUpdateAllNow(result)
                                     } finally {
                                         preview = null

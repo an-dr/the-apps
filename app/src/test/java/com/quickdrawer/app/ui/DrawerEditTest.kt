@@ -129,6 +129,19 @@ class DrawerEditTest : DrawerTest() {
         }
     }
 
+    @Test fun appsAreDraggedOutOfAFolder() {
+        withDash(); val dash = config.dash.filter { !it.isApp }; open(); editMode()
+        fun folder() { config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", listOf(key("Maps"), key("Notes"), key("Clock")))), dash = dash, appOverrides = emptyMap()); settle(); press(text("Trip")); assertTrue(showsIcon("Maps")) }
+        val radio = centre(icon("Radio")); val area = cell(3, 1); val list = Offset(radio.x, ui.activity.window.decorView.height - 500f)
+        folder(); carry(icon("Maps"), centre(icon("Media")))
+        assertEquals("media", config.appOverrides["com.maps"]); assertEquals(2, config.folders.single().apps.size)
+        folder(); carry(icon("Maps"), area); assertEquals(3 to 1, config.dash.single { it.isApp }.let { it.x to it.y }); assertEquals(2, config.folders.single().apps.size)
+        folder(); carry(icon("Maps"), list); assertEquals(2, config.folders.single().apps.size); assertTrue(showsIcon("Maps")); assertFalse(showsIcon("Notes"))
+        folder(); val before = config; carry(icon("Maps"), centre(icon("Done"))); assertEquals(before, config); assertFalse(showsIcon("Maps"))
+        val tile = centre(text("Trip")) - Offset(0f, 40f); folder(); carry(icon("Maps"), tile); assertEquals(before, config)
+        val bank = centre(icon("Bank")); folder(); carry(icon("Maps"), bank); assertEquals(listOf(key("Bank"), key("Maps")), config.folders.first { it.id != "f" }.apps)
+    }
+
     // ---- groups
 
     @Test fun groupMenuEditsAndCreatesGroups() {
@@ -188,7 +201,7 @@ class DrawerEditTest : DrawerTest() {
         assertEquals(listOf(key("Radio"), key("Notes")), config.folders.single().apps); assertTrue(config.dash.isEmpty())
         again(); val low = Offset(centre(icon("Radio")).x, ui.activity.window.decorView.height - 500f)
         carry(icon("Notes"), low); assertTrue(config.dash.isEmpty() && config.folders.isEmpty()); assertTrue(showsIcon("Notes"))
-        again(); val before = config; carry(icon("Notes"), centre(text("Edit"))); assertEquals(before, config)
+        again(); val before = config; carry(icon("Notes"), centre(icon("Done"))); assertEquals(before, config)
         // out and back in: an ordinary move inside the area
         val at = icon("Notes").fetchSemanticsNode().boundsInRoot; val back = cell(1, 1); val out = centre(icon("Radio"))
         icon("Notes").performTouchInput { down(center); advanceEventTime(700); move(); glide(center, out - at.topLeft); glide(out - at.topLeft, back - at.topLeft); up() }; settle()

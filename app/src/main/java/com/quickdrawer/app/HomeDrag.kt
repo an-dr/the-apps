@@ -7,12 +7,16 @@ import androidx.compose.ui.geometry.Offset
 import com.quickdrawer.app.data.HomeStore
 
 /**
- * An app being dragged out of the drawer onto the home screen underneath. The finger stays with the drawer's
+ * An app or folder being dragged out of the drawer onto the home screen underneath. The finger stays with the drawer's
  * window, so the drawer turns invisible and reports the movement here; the home screen draws and drops the app.
  */
 object HomeDrag {
     enum class Phase { MOVING, DROPPED, CANCELLED }
-    data class State(val appKey: String, val at: Offset, val phase: Phase = Phase.MOVING)
+    /** Either [appKey] or, for a folder, its name and apps. */
+    data class State(
+        val appKey: String, val at: Offset, val phase: Phase = Phase.MOVING,
+        val folderName: String = "", val folderApps: List<String> = emptyList()
+    )
 
     var state by mutableStateOf<State?>(null)
 

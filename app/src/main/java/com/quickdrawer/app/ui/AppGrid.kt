@@ -105,6 +105,23 @@ class DragState {
     /** The area the icon came from scrolls with the list; scrolling it away would end the drag. */
     var holdScroll = false
 
+    /** Moves the dragged app to [p] and marks what it would land on; returns the item of the list, if it's one. */
+    fun hover(p: Offset): GridItem? {
+        pointer = p
+        val area = dashTarget?.takeIf { it.bounds.contains(p) }
+        dashHover = area?.let {
+            ((p.x - it.bounds.left) / it.cellW).toInt().coerceIn(0, com.quickdrawer.app.data.DashGrid.COLS - 1) to
+                ((p.y - it.bounds.top) / it.cellH).toInt().coerceIn(0, it.rows - 1)
+        }
+        hoverTabId = if (area != null) null else tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
+        val item = if (area == null && hoverTabId == null && overList) itemAt?.invoke(p) else null
+        mergeKey = item?.key
+        return item
+    }
+    val overList: Boolean get() = listBounds?.contains(pointer) == true
+    /** Changes whenever the target does; a reason to tick. */
+    val over: Any? get() = dashHover ?: hoverTabId ?: mergeKey
+
     fun reset() {
         holdScroll = false
         item = null
@@ -266,8 +283,8 @@ fun AppGrid(
     onMerge: (AppItem, GridItem) -> Unit,
     onDropSplit: (AppItem) -> Unit = {},
     onDropToDash: (AppItem, Int, Int) -> Unit = { _, _, _ -> },
-    /** Outside edit mode: an app is being dragged out to the home screen (null = not possible). */
-    onDragHome: ((AppItem) -> Unit)? = null,
+    /** Outside edit mode: an app or folder is being dragged out to the home screen (null = not possible). */
+    onDragHome: (() -> Unit)? = null,
     onDragHomeEnd: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
@@ -403,15 +420,18 @@ fun AppGrid(
                                 change.consume()
                                 if (!movable) {
                                     // nothing moves inside the drawer, but a clear drag takes the app out to the home screen
-                                    if (item !is AppItem || (!toHome && (currentOnDragHome == null || !home.possible))) return@detectDragGesturesAfterLongPress
+                                    if (!toHome && (currentOnDragHome == null || !home.possible)) return@detectDragGesturesAfterLongPress
                                     travelled += amount
                                     if (toHome) home.move(start + travelled)
                                     else if (travelled.getDistance() > 28.dp.toPx()) {
                                         toHome = true
                                         currentOnMenuDismiss()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        home.state = com.quickdrawer.app.HomeDrag.State(item.key, start + travelled)
-                                        currentOnDragHome?.invoke(item)
+                                        home.state = when (item) {
+                                            is AppItem -> com.quickdrawer.app.HomeDrag.State(item.key, start + travelled)
+                                            is FolderItem -> com.quickdrawer.app.HomeDrag.State("", start + travelled, folderName = item.label, folderApps = item.apps.map { it.key() })
+                                        }
+                                        currentOnDragHome?.invoke()
                                     }
                                     return@detectDragGesturesAfterLongPress
                                 }

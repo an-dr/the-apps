@@ -7,10 +7,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,12 +119,20 @@ data class FolderIconsStyle(
     val showNames: Boolean = true
 )
 
+/** Dragging an app out of an open folder. The folder disappears, but stays until [end] because the finger is on it. */
+class FolderDragOut(
+    val possible: () -> Boolean,
+    val start: (AppEntry, Offset) -> Unit,
+    val move: (Offset) -> Unit,
+    /** False if the system took the gesture away. */
+    val end: (dropped: Boolean) -> Unit
+)
+
 /**
  * Open folder. The folder tile (same shape and colour) grows into the card while each app icon travels from its
  * spot in the tile to its place in the grid; reversed on close. Every per-frame value is read in the draw/layer
  * phase, so the animation doesn't recompose or relayout.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderDialog(
     folder: FolderItem,
@@ -133,7 +141,12 @@ fun FolderDialog(
     iconShape: Shape,
     look: FolderLook,
     onLaunch: (AppEntry) -> Unit,
+    /** Long-press released in place, unless there is a menu. */
     onRemoveApp: (AppEntry) -> Unit,
+    /** Shows the app's menu on a long-press; null = none here. */
+    onMenu: ((AppEntry) -> Unit)? = null,
+    onMenuDismiss: () -> Unit = {},
+    dragOut: FolderDragOut? = null,
     onRename: (String) -> Unit,
     origin: Rect?,
     border: BorderStroke?,
@@ -171,6 +184,14 @@ fun FolderDialog(
     }
     BackHandler(onBack = close)
 
+    var out by remember { mutableStateOf(false) }
+    val presence by androidx.compose.animation.core.animateFloatAsState(if (out) 0f else 1f, tween(120), label = "folderOut")
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val menuNow by androidx.compose.runtime.rememberUpdatedState(onMenu)
+    val menuDismissNow by androidx.compose.runtime.rememberUpdatedState(onMenuDismiss)
+    val removeNow by androidx.compose.runtime.rememberUpdatedState(onRemoveApp)
+    val dragNow by androidx.compose.runtime.rememberUpdatedState(dragOut)
+
     // Only flips twice per open/close, so this is the only per-animation recomposition
     val settled by remember { derivedStateOf { progress.value >= 0.999f } }
     val showReal = settled && !closing
@@ -185,6 +206,7 @@ fun FolderDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer { alpha = presence }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close)
     ) {
         // Scrim + growing tile/background, all drawn from the animation value at draw time
@@ -251,13 +273,57 @@ fun FolderDialog(
                 modifier = Modifier.heightIn(max = 420.dp)
             ) {
                 items(folder.apps.size, key = { folder.apps[it].key() }) { i ->
-                    val app = folder.apps[i]
+                    val app = folder.apps.getOrNull(i) ?: return@items
                     val k = app.key()
+                    var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+                    var held by remember { mutableStateOf(false) }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .combinedClickable(onClick = { saveName(); onLaunch(app) }, onLongClick = { onRemoveApp(app) })
+                            .onGloballyPositioned { coords = it }
+                            .pointerInput(k) {
+                                var at = Offset.Zero
+                                var travelled = Offset.Zero
+                                var carrying = false
+                                fun finish(dropped: Boolean) {
+                                    if (carrying) { carrying = false; dragNow?.end?.invoke(dropped); out = false }
+                                    scope.launch { kotlinx.coroutines.delay(80); held = false }
+                                }
+                                try {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { p ->
+                                            at = coords?.localToRoot(p) ?: p
+                                            travelled = Offset.Zero
+                                            held = true
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                            menuNow?.invoke(app)
+                                        },
+                                        onDrag = { change, by ->
+                                            change.consume()
+                                            travelled += by
+                                            val d = dragNow
+                                            if (carrying) d?.move?.invoke(at + travelled)
+                                            else if (d != null && travelled.getDistance() > 28.dp.toPx() && d.possible()) {
+                                                carrying = true; out = true
+                                                menuDismissNow(); saveName()
+                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                                d.start(app, at + travelled)
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (!carrying && menuNow == null && travelled.getDistance() < 12.dp.toPx()) removeNow(app)
+                                            finish(true)
+                                        },
+                                        onDragCancel = { finish(false) }
+                                    )
+                                } finally { finish(false) }
+                            }
+                            .clickable {
+                                // a long-press released without the slightest movement ends up here
+                                if (held) { held = false; if (menuNow == null) removeNow(app) }
+                                else { saveName(); onLaunch(app) }
+                            }
                             .padding(6.dp)
                     ) {
                         Image(

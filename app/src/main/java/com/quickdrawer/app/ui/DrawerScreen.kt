@@ -332,6 +332,17 @@ fun DrawerScreen(
         }
     }
 
+    /** Puts an app in the widget area of a group, at a cell or the nearest free one. */
+    fun dropToArea(a: AppItem, catId: String, x: Int, y: Int) {
+        val inGroup = config.dash.filter { it.groupId == catId }
+        val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRowsFor(catId), (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
+            x to y else com.quickdrawer.app.data.DashGrid.place(inGroup, 1, 1, config.dashRowsFor(catId))
+        onConfigChange(config.copy(
+            dash = dashWithout(setOf(a.key)) + com.quickdrawer.app.data.DashItem("a${UUID.randomUUID().toString().take(6)}", catId, appKey = a.key, x = px, y = py),
+            folders = foldersWithout(setOf(a.key))
+        ))
+    }
+
     /** Search the store for [query]; blank just opens the store. */
     val openPlayStore: (String) -> Unit = { query ->
         val intent = (if (query.isBlank()) context.packageManager.getLaunchIntentForPackage("com.android.vending") else null)
@@ -823,15 +834,7 @@ fun DrawerScreen(
                                 resetSignal = resetSignal,
                                 header = if (!config.widgetsPinned && showDash && !dashBottom) dashBlock else null,
                                 footer = if (!config.widgetsPinned && showDash && dashBottom) dashBlock else null,
-                                onDropToDash = { a, x, y ->
-                                    val inGroup = config.dash.filter { it.groupId == catId }
-                                    val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRowsFor(catId), (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
-                                        x to y else com.quickdrawer.app.data.DashGrid.place(inGroup, 1, 1, config.dashRowsFor(catId))
-                                    onConfigChange(config.copy(
-                                        dash = config.dash + com.quickdrawer.app.data.DashItem("a${UUID.randomUUID().toString().take(6)}", catId, appKey = a.key, x = px, y = py),
-                                        folders = foldersWithout(setOf(a.key))
-                                    ))
-                                },
+                                onDropToDash = { a, x, y -> dropToArea(a, catId, x, y) },
                                 items = list,
                                 showNames = config.showAppNames,
                                 anim = anim,
@@ -1122,9 +1125,41 @@ fun DrawerScreen(
                 iconFilter = iconFilter,
                 iconShape = appIconShape,
                 onLaunch = { launchIfNormal(it, null) },
-                onRemoveApp = remove@{ app ->
-                    // like everywhere else, things only move in edit mode; otherwise a long-press is the app menu
-                    if (!selectMode) { appMenuAnchor = null; appForMenu = app; return@remove }
+                // like everywhere else, things only move in edit mode; otherwise a long-press is the app menu
+                onMenu = if (selectMode) null else { app -> appMenuAnchor = null; appForMenu = app },
+                onMenuDismiss = { appForMenu = null },
+                dragOut = FolderDragOut(
+                    possible = { selectMode || com.quickdrawer.app.HomeDrag.possible },
+                    start = { app, at ->
+                        if (selectMode) { drag.item = AppItem(app); drag.hover(at) }
+                        else {
+                            com.quickdrawer.app.HomeDrag.state = com.quickdrawer.app.HomeDrag.State(app.key(), at)
+                            draggingHome = true; onDismissProgress(1f)
+                        }
+                    },
+                    move = { at -> if (draggingHome) com.quickdrawer.app.HomeDrag.move(at) else drag.hover(at) },
+                    end = { dropped ->
+                        openFolderId = null
+                        if (draggingHome) {
+                            com.quickdrawer.app.HomeDrag.end(if (dropped) com.quickdrawer.app.HomeDrag.Phase.DROPPED else com.quickdrawer.app.HomeDrag.Phase.CANCELLED)
+                            onDismiss()
+                        } else {
+                            val app = drag.item as? AppItem
+                            val target = if (app != null) drag.hover(drag.pointer) else null
+                            val cell = drag.dashHover
+                            val tab = drag.hoverTabId
+                            if (dropped && app != null) when {
+                                cell != null -> dropToArea(app, selectedCategoryId, cell.first, cell.second)
+                                tab != null -> moveAppTo(app.app, tab)
+                                target?.key == "folder:$fid" -> Unit // back where it came from
+                                target != null -> merge(app, target, selectedCategoryId)
+                                drag.overList -> moveAppTo(app.app, selectedCategoryId)
+                            }
+                            drag.reset()
+                        }
+                    }
+                ),
+                onRemoveApp = { app ->
                     val remaining = foldersWithout(setOf(app.key()))
                     onConfigChange(config.copy(folders = remaining))
                     if (remaining.none { it.id == fid }) openFolderId = null
