@@ -81,6 +81,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -211,6 +212,8 @@ fun HomeScreen(
     var turning by remember { mutableStateOf<String?>(null) }
     val turned = remember { Animatable(0f) }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
+    /** Where in its cells each icon is. Unlike [iconBounds] this knows nothing of zooming, swiping or gliding. */
+    val iconInCells = remember { mutableMapOf<String, Rect>() }
     /** The pictures enlarged or reshaped icons are drawn from. */
     val tileIcons = remember { mutableMapOf<String, ImageBitmap>() }
     // leaving for an app and coming back: the whole screen zooms and fades a little
@@ -452,8 +455,7 @@ fun HomeScreen(
         icons.onLanded = { closingInto = null }
         icons.find = { app, user, widget ->
             fun AppEntry.isIt() = packageName == app.packageName && (work ?: android.os.Process.myUserHandle()) == user
-            val view = Rect(Offset.Zero, Size(screen.width.toFloat(), screen.height.toFloat()))
-            val here = layoutNow.items.filter { !it.isWidget && (it.page == DOCK || it.page == pager.currentPage) && iconBounds[it.id]?.let { b -> !b.isEmpty && view.overlaps(b) } == true }
+            val here = layoutNow.items.filter { !it.isWidget && (it.page == DOCK || it.page == pager.currentPage) && it.id in iconInCells }
                 .sortedBy { if (it.id == openedFrom) 0 else if (it.isApp) 1 else 2 }
             // opened from a widget: back into that one
             val own = if (widget == null) null else layoutNow.items.firstOrNull { it.widgetId == widget && it.page == pager.currentPage }
@@ -466,7 +468,8 @@ fun HomeScreen(
                 val inside = item.appKeys.mapNotNull(appOfNow)
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
                 if (i < 0) null else {
-                    val box = iconBounds[item.id]!!
+                    // where it is at rest: right now the screen is still zoomed, as it was left for the app
+                    val box = iconInCells.getValue(item.id).translate(geoNow.rect(item).topLeft)
                     closingInto = item.id
                     settled = true
                     // exactly what is there, as it takes its place until it has landed
@@ -716,7 +719,8 @@ fun HomeScreen(
 
     // an open folder that lets something shine through must not show its own closed icon
     val seeThrough = openFolder?.takeIf { config.openFolder.opacity < 1f && drag == null }
-    val face: @Composable (HomeItem, Boolean, Boolean) -> Unit = { item, named, merging ->
+    val face: @Composable (HomeItem, Boolean, Boolean, Boolean) -> Unit = { item, named, merging, inAir ->
+        val cells = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
         val name = if (item.isFolder) item.folderName else appOf(item.appKey)?.label.orEmpty()
         val scale by animateFloatAsState(
             when {
@@ -732,10 +736,14 @@ fun HomeScreen(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp)
+            modifier = Modifier.fillMaxSize().onPlaced { cells[0] = it }.padding(horizontal = 2.dp)
         ) {
             val place = Modifier
-                .onGloballyPositioned { iconBounds[item.id] = it.boundsInWindow() }
+                .onGloballyPositioned {
+                    iconBounds[item.id] = it.boundsInWindow()
+                    // the one under the finger while dragging isn't in any cells
+                    if (!inAir) cells[0]?.takeIf { c -> c.isAttached }?.let { c -> iconInCells[item.id] = Rect(c.localPositionOf(it, Offset.Zero), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+                }
                 .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = if (item.id == seeThrough || item.id == closingInto || (item.id == launching && item.isApp && config.opening == com.quickdrawer.app.data.AppOpening.GROW)) 0f else morphs.shows(item.id) }
             val icon = place.size(config.iconSize.dp).formingFolder(folderLook) { forming }
                 .graphicsLayer { val s = 1f - (1f - FORMING_ICON) * forming; scaleX = s; scaleY = s }
@@ -791,7 +799,7 @@ fun HomeScreen(
                 val view: @Composable (Int) -> Unit = { id -> WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it } }
                 if (item.stack.size > 1) WidgetStack(item.stack, item.widgetId, { if (turning == item.id) turned.value else 0f }, widget = view)
                 else view(item.widgetId)
-            } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id)
+            } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id, false)
         }
     }
 
@@ -869,7 +877,7 @@ fun HomeScreen(
                         .size(sz)
                         .graphicsLayer { scaleX = lift.value; scaleY = scaleX; alpha = 0.92f }
                 ) {
-                    if (!d.item.isWidget) face(d.item, false, false)
+                    if (!d.item.isWidget) face(d.item, false, false, true)
                     else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)))
                     else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
                 }

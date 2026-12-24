@@ -281,6 +281,18 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(4, launched.size)
     }
 
+    @Test fun closingAppsAimForTheIconAtRest() {
+        fun at(n: String) = icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), android.os.Process.myUserHandle())!!.at
+        layout = layout.copy(items = layout.items + HomeItem("f", y = 4, w = 2, h = 2, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
+        open(); val all = listOf("Maps", "Clock", "Radio"); val rest = all.associateWith(::at); change { icons.landed() }
+        for (b in com.quickdrawer.app.data.LaunchBackdrop.entries) {
+            config = config.copy(launchBackdrop = b)
+            touch { click(centre(icon("Maps"))) } // the screen is zoomed and stays like that while the app is open
+            for (n in all) assertEquals("$n, $b", rest[n], at(n))
+            change { icons.landed(); returns++ }; go(1500)
+        }
+    }
+
     @Test fun appsOpenedFromAWidgetCloseIntoIt() {
         Phone.placeWidget(5, Phone.widget("com.maps", "W")); layout = layout.copy(items = layout.items + HomeItem("w", y = 2, w = 2, h = 2, widgetId = 5)); open()
         fun from(widget: Int?, pkg: String = "com.maps") = icons.closing(android.content.ComponentName(pkg, "$pkg.Main"), android.os.Process.myUserHandle(), widget)
