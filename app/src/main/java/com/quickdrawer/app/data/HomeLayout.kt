@@ -45,6 +45,8 @@ data class HomeLayout(
     val showLabels: Boolean = true,
     /** Nothing can be moved, resized or removed by accident. */
     val locked: Boolean = false,
+    /** Icons and widgets turn upright with the phone, each in its place. */
+    val turns: Boolean = true,
     /** Icon look of the home screen; null = the same as the drawer. */
     val icons: IconLook? = null,
     /** The dock has been filled with the phone's default apps once. */

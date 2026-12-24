@@ -303,7 +303,7 @@ fun Dashboard(
                                                     toHome = true
                                                     onMenuDismissNow()
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    home.state = com.quickdrawer.app.HomeDrag.State(item.appKey, start + travelled)
+                                                    home.begin(com.quickdrawer.app.HomeDrag.State(item.appKey, start + travelled))
                                                     onDragHomeNow?.invoke()
                                                 }
                                             }
@@ -518,7 +518,7 @@ fun Dashboard(
 private fun key(k: Any, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
 
 @Composable
-internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (AppWidgetHostView) -> Unit = {}) {
+internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, quarter: Int = 0, onView: (android.view.View) -> Unit = {}) {
     val ctx = LocalContext.current
     // looked up again on [refresh]: right after a reboot or during an update the widget can be briefly missing
     val info = remember(id, refresh) { Widgets.info(ctx, id) }
@@ -529,8 +529,17 @@ internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (Ap
         return
     }
     AndroidView(
-        factory = { c -> Widgets.createView(c, id, info).apply { setPadding(0, 0, 0, 0); onView(this) } },
-        update = { v -> v.reportSize(w.value, h.value) },
+        factory = { c ->
+            TurnedFrame(c).apply {
+                addView(Widgets.createView(c, id, info).apply { setPadding(0, 0, 0, 0) })
+                turn(quarter, animate = false)
+                onView(this)
+            }
+        },
+        update = { f ->
+            f.turn(quarter, animate = true)
+            (f.getChildAt(0) as AppWidgetHostView).run { if (quarter == 0) reportSize(w.value, h.value) else reportSize(h.value, w.value) }
+        },
         modifier = Modifier.fillMaxSize()
     )
 }

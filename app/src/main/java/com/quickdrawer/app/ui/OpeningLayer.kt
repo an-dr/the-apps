@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 
 /** Draws the sheet an opening app grows out of. It goes over everything else in the window. */
 @Composable
-fun OpeningLayer(opener: AppOpener, apps: List<AppEntry>) {
+fun OpeningLayer(opener: AppOpener, apps: List<AppEntry>, quarter: Int = 0) {
     val s = opener.sheet ?: return
     key(s) {
         val ctx = LocalContext.current
@@ -61,16 +61,16 @@ fun OpeningLayer(opener: AppOpener, apps: List<AppEntry>) {
             // an icon starts as itself; over a widget it comes in as the sheet grows
             val start = if (s.app != null) s.from.minDimension else s.from.minDimension.coerceAtMost(48.dp.toPx())
             val corner = if (s.app == null) 20.dp.toPx() else s.from.minDimension * if (s.look.iconShape == IconShape.CIRCLE) 0.5f else 0.27f
-            openingSheet(s.style, s.from, corner, t.value, colour, icon, start, s.app != null)
+            openingSheet(s.style, s.from, corner, t.value, colour, icon, start, s.app != null, quarter * 90f)
         }
     }
 }
 
 /** One moment ([p] from 0 to 1) of an app opening; the settings preview draws the same. */
-internal fun DrawScope.openingSheet(style: AppOpening, from: Rect, fromCorner: Float, p: Float, colour: Color, icon: ImageBitmap?, iconStart: Float = from.minDimension, iconStays: Boolean = true) {
+internal fun DrawScope.openingSheet(style: AppOpening, from: Rect, fromCorner: Float, p: Float, colour: Color, icon: ImageBitmap?, iconStart: Float = from.minDimension, iconStays: Boolean = true, turn: Float = 0f) {
     val iconEnd = size.width * 0.23f
     fun icon(at: Offset, side: Float, alpha: Float) = icon?.let {
-        withTransform({ translate(at.x - side / 2, at.y - side / 2); scale(side / it.width, side / it.height, Offset.Zero) }) { drawImage(it, alpha = alpha.coerceIn(0f, 1f)) }
+        withTransform({ rotate(turn, at); translate(at.x - side / 2, at.y - side / 2); scale(side / it.width, side / it.height, Offset.Zero) }) { drawImage(it, alpha = alpha.coerceIn(0f, 1f)) }
     }
     if (style == AppOpening.REVEAL) {
         val reach = from.minDimension / 2 + (size.getDistanceTo(from.center) - from.minDimension / 2) * p

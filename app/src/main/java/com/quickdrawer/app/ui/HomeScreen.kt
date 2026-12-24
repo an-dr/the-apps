@@ -1,6 +1,5 @@
 package com.quickdrawer.app.ui
 
-import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.os.SystemClock
@@ -45,7 +44,6 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -180,7 +178,9 @@ fun HomeScreen(
     onSettings: () -> Unit,
     /** The last one is the widget to stack it on, if any. */
     onAddWidget: (AppWidgetProviderInfo, page: Int, stack: String?) -> Unit,
-    icons: HomeIcons = remember { HomeIcons() }
+    icons: HomeIcons = remember { HomeIcons() },
+    /** Quarter turns everything on it is turned by, in its place, to be upright. */
+    quarter: Int = 0
 ) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
@@ -194,6 +194,8 @@ fun HomeScreen(
     val appOf: (String) -> AppEntry? = { byKey[it] ?: if (com.quickdrawer.app.data.isShortcut(it)) null else byPackage[com.quickdrawer.app.data.ownerOf(it)] }
 
     var screen by remember { mutableStateOf(IntSize.Zero) }
+    val turn = animateFloatAsState(quarter * 90f, if (config.inAppAnimations) spring(dampingRatio = 0.8f, stiffness = 260f) else snap(), label = "turn")
+    val quarterNow by rememberUpdatedState(quarter)
     var drag by remember { mutableStateOf<Drag?>(null) }
     /** Layout as it would be if the finger let go now, shown while dragging or resizing. */
     var preview by remember { mutableStateOf<HomeLayout?>(null) }
@@ -239,7 +241,7 @@ fun HomeScreen(
     var popped by remember { mutableStateOf<String?>(null) }
     /** Items already seen; others grow in. */
     val known = remember { layout.items.mapTo(HashSet()) { it.id } }
-    val widgetViews = remember { mutableMapOf<Int, AppWidgetHostView>() }
+    val widgetViews = remember { mutableMapOf<Int, View>() }
 
     val shown = preview ?: layout
     val pageCount = maxOf(shown.pages, layout.pages) + if (drag != null) 1 else 0
@@ -260,16 +262,23 @@ fun HomeScreen(
         }
     }
 
-    /** Where the apps of a folder are in its closed icon [box]; null for those that aren't shown. */
-    fun spotsIn(item: HomeItem, box: Rect): List<Rect?> {
+    /** Where the apps of a folder are in its closed, upright icon [box]; null for those that aren't shown. */
+    fun spotsUpright(item: HomeItem, box: Rect): List<Rect?> {
         val n = item.folderApps.mapNotNull(appOf).size
         if (!item.isTile) return List(n) { previewRect(box, it, folderLook.style, n) }
         val plan = folderPlan(item, n, config, box.width, box.height, density.density)
         return List(n) { plan.spot(it)?.translate(box.topLeft) }
     }
     /** The background of a folder within [box], which is wider or taller than it for some enlarged ones. */
-    fun plateIn(item: HomeItem, box: Rect): Rect =
+    fun plateUpright(item: HomeItem, box: Rect): Rect =
         if (item.isTile) folderPlan(item, item.folderApps.size, config, box.width, box.height, density.density).plate.translate(box.topLeft) else box
+    /** The same two on the screen, where the icon may be turned. */
+    fun spotsIn(item: HomeItem, box: Rect): List<Rect?> = Upright(quarterNow, box.size).let { u ->
+        spotsUpright(item, Rect(Offset.Zero, u.content)).map { it?.let(u::toScreen)?.translate(box.topLeft) }
+    }
+    fun plateIn(item: HomeItem, box: Rect): Rect = Upright(quarterNow, box.size).let { u ->
+        u.toScreen(plateUpright(item, Rect(Offset.Zero, u.content))).translate(box.topLeft)
+    }
 
     // An item that turned from an app into a folder or back: animate from what was on screen a moment ago
     val before = remember { arrayOf(layout) }
@@ -355,7 +364,8 @@ fun HomeScreen(
         val box = iconBounds[item.id]
         if (at == null || box == null || !item.isTile) return null
         val apps = item.folderApps.mapNotNull(appOfNow)
-        val large = folderPlan(item, apps.size, configNow, box.width, box.height, density.density).large
+        val upright = Upright(quarterNow, box.size)
+        val large = folderPlan(item, apps.size, configNow, upright.content.width, upright.content.height, density.density).large.map(upright::toScreen)
         // a bit of room around it counts too; the small ones open the folder
         val i = large.indexOfFirst { it.translate(box.topLeft).inflate(it.width * 0.07f).contains(at) }
         return if (i < 0) null else apps[i] to large[i].translate(box.topLeft)
@@ -469,21 +479,24 @@ fun HomeScreen(
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
                 if (i < 0) null else {
                     // where it is at rest: right now the screen is still zoomed, as it was left for the app
-                    val box = iconInCells.getValue(item.id).translate(geoNow.rect(item).topLeft)
+                    val cells = geoNow.rect(item)
+                    val upright = Upright(quarterNow, cells.size)
+                    val box = iconInCells.getValue(item.id)
+                    fun landing(at: Rect, picture: android.graphics.Bitmap) = Landing(upright.toScreen(at).translate(cells.topLeft), picture.turned(quarterNow))
                     closingInto = item.id
                     settled = true
                     // exactly what is there, as it takes its place until it has landed
                     if (item.isFolder) {
-                        val plate = plateIn(item, box)
+                        val plate = plateUpright(item, box)
                         val shape = if (item.isTile || item.shape != null) tileShape(item.shape, configNow, with(density) { plate.minDimension.toDp() }) else folderLook.shape ?: RoundedCornerShape(28)
                         // the badge sticks out a little
                         val badge = !item.isTile && folderLook.hasBadge
                         val at = if (badge) plate.inflate(with(density) { 4.dp.toPx() }) else plate
-                        Landing(at, pictureOf(at.size, density) { inset(plate.left - at.left) {
+                        landing(at, pictureOf(at.size, density) { inset(plate.left - at.left) {
                             folderPlate(Rect(Offset.Zero, size), folderLook, shape, 1f)
                             if (item.isTile) folderPlan(item, inside.size, configNow, box.width, box.height, density.density).rest?.let { folderRest(it.translate(box.topLeft - plate.topLeft)) }
                             // the first one is in front where they overlap
-                            spotsIn(item, box).withIndex().reversed().forEach { (n, r) ->
+                            spotsUpright(item, box).withIndex().reversed().forEach { (n, r) ->
                                 if (r != null && (item.isTile || n < previewCount(folderLook.style))) picture(iconFor(inside[n]), r.translate(-plate.left, -plate.top), if (item.isTile) null else folderLook.miniShape)
                             }
                             if (badge) folderBadge(inside.size)
@@ -491,7 +504,7 @@ fun HomeScreen(
                     } else {
                         val tile = tileIcons[item.id].takeIf { item.isTile || item.shape != null }
                         val at = if (tile != null && !nearlySquare(box.width / box.height)) box else box.square()
-                        Landing(at, if (tile == null) iconFor(inside[i]).asAndroidBitmap() else pictureOf(at.size, density) { appTile(inside[i], item.shape, configNow, tile) })
+                        landing(at, if (tile == null) iconFor(inside[i]).asAndroidBitmap() else pictureOf(at.size, density) { appTile(inside[i], item.shape, configNow, tile) })
                     }
                 }
             }
@@ -614,7 +627,7 @@ fun HomeScreen(
 
                 // up: the drawer comes with the finger; it can be pushed back before letting go
                 // (a list inside a widget keeps its own scrolling)
-                m != null && abs(m.y) > abs(m.x) && scrollsItself -> Unit
+                m != null && scrollsItself && (abs(m.y) > abs(m.x)) == (quarterNow == 0) -> Unit
 
                 m != null && abs(m.y) > abs(m.x) && m.y < 0 -> {
                     val speed = VelocityTracker()
@@ -736,7 +749,7 @@ fun HomeScreen(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize().onPlaced { cells[0] = it }.padding(horizontal = 2.dp)
+            modifier = Modifier.fillMaxSize().turned(quarter) { turn.value }.onPlaced { cells[0] = it }.padding(horizontal = 2.dp)
         ) {
             val place = Modifier
                 .onGloballyPositioned {
@@ -796,7 +809,7 @@ fun HomeScreen(
                 )
         ) {
             if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp))) {
-                val view: @Composable (Int) -> Unit = { id -> WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it } }
+                val view: @Composable (Int) -> Unit = { id -> WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps, quarter = quarter) { widgetViews[id] = it } }
                 if (item.stack.size > 1) WidgetStack(item.stack, item.widgetId, { if (turning == item.id) turned.value else 0f }, widget = view)
                 else view(item.widgetId)
             } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id, false)
@@ -848,7 +861,7 @@ fun HomeScreen(
             }
             shown.items.filter { it.page == DOCK }.forEach { key(it.id) { placed(it) } }
 
-            MorphLayer(morphs, iconFor) { done -> morphs = morphs - done }
+            MorphLayer(morphs, iconFor, turn = { turn.value }) { done -> morphs = morphs - done }
             // resize frame around an item
             shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { key(it.id) { ResizeFrame(geo.rect(it), pulled) } }
 
@@ -863,8 +876,8 @@ fun HomeScreen(
                     .padding(horizontal = 18.dp, vertical = 9.dp)
             ) {
                 Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (drag?.item?.page == FROM_DRAWER && drag?.folder == null) "Cancel" else "Remove", color = Color.White, fontSize = 14.sp)
+                if (quarter == 0) Spacer(Modifier.width(8.dp))
+                if (quarter == 0) Text(if (drag?.item?.page == FROM_DRAWER && drag?.folder == null) "Cancel" else "Remove", color = Color.White, fontSize = 14.sp)
             }
 
             drag?.let { d ->
@@ -939,7 +952,8 @@ fun HomeScreen(
         }
         if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage, stackOn); stackOn = null }, onDismiss = { picking = false; stackOn = null })
         layout.items.firstOrNull { it.id == openFolder && it.isFolder }?.let { f ->
-            FolderDialog(
+            val upright = Upright(quarter, Size(screen.width.toFloat(), screen.height.toFloat()))
+            val dialog: @Composable () -> Unit = { FolderDialog(
                 folder = FolderItem(FolderDef(f.id, f.folderName, "", f.folderApps), f.folderApps.mapNotNull(appOf)),
                 iconFor = iconFor, iconFilter = null, iconShape = RectangleShape, look = folderLook,
                 onLaunch = { openFolder = null; launchFrom(it, f.id) },
@@ -953,9 +967,9 @@ fun HomeScreen(
                     start = { app, at ->
                         val key = f.folderApps.firstOrNull { appOfNow(it)?.key() == app.key() }
                         val size = Size(geoNow.cellW, geoNow.cellH)
-                        if (key != null) drag = Drag(HomeItem(UUID.randomUUID().toString(), page = FROM_DRAWER, appKey = key), size, Offset(size.width / 2, size.height / 2), at, null, folder = f.id)
+                        if (key != null) drag = Drag(HomeItem(UUID.randomUUID().toString(), page = FROM_DRAWER, appKey = key), size, Offset(size.width / 2, size.height / 2), upright.toScreen(at), null, folder = f.id)
                     },
-                    move = { at -> drag = drag?.copy(at = at) },
+                    move = { at -> drag = drag?.copy(at = upright.toScreen(at)) },
                     end = { dropped ->
                         val d = drag
                         openFolder = null
@@ -963,16 +977,17 @@ fun HomeScreen(
                     }
                 ),
                 onRename = { onLayoutNow(layoutNow.replace(f.copy(folderName = it))) },
-                origin = iconBounds[f.id]?.let { plateIn(f, it) }, border = drawerBorderFor(config), view = config.openFolder,
+                origin = iconBounds[f.id]?.let { upright.toContent(plateIn(f, it)) }, border = drawerBorderFor(config), view = config.openFolder,
                 tileCornerFraction = when (f.shape) {
                     TileShape.CIRCLE -> 0.5f; TileShape.ROUNDED -> 0.26f; TileShape.SQUARE -> 0.07f; null -> folderLook.cornerFraction
                 },
                 starts = iconBounds[f.id]?.takeIf { f.isTile }?.let { box ->
-                    f.folderApps.mapNotNull(appOf).zip(spotsIn(f, box)).mapNotNull { (a, r) -> r?.let { a.key() to it } }.toMap()
+                    f.folderApps.mapNotNull(appOf).zip(spotsIn(f, box)).mapNotNull { (a, r) -> r?.let { a.key() to upright.toContent(it) } }.toMap()
                 }.orEmpty(),
                 icons = folderIcons(config),
                 onDismiss = { openFolder = null }
-            )
+            ) }
+            if (quarter == 0) dialog() else TurnedArea(quarter, dialog)
         }
     }
 }
@@ -1021,7 +1036,7 @@ private fun ResizeFrame(r: Rect, pulled: Rect?) {
 @Composable
 private fun HomePopup(at: Offset, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(1.dp)) {
-        DropdownMenu(expanded = true, onDismissRequest = onDismiss, containerColor = DialogBg, shape = RoundedCornerShape(20.dp)) { content() }
+        TurnableMenu(true, Rect(at, 1f), onDismiss, content)
     }
 }
 

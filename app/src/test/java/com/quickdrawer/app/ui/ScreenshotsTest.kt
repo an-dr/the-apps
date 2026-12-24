@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -90,12 +91,19 @@ class ScreenshotsTest : DrawerTest() {
             a("Music", 0, 0, page = HomeLayout.DOCK), a("Chess", 1, 0, page = HomeLayout.DOCK)
         ))
         val slide = DrawerSlide()
+        var quarter by androidx.compose.runtime.mutableIntStateOf(0)
         ui.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalQuarter provides quarter) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF35506B), androidx.compose.ui.graphics.Color(0xFF7A4B63))))) {
-                HomeScreen(all, config.copy(iconSize = 52), layout, {}, 0, 1, slide, { _, _ -> }, {}, {}, { _, _, _ -> })
+                HomeScreen(all, config.copy(iconSize = 52), layout, {}, 0, 1, slide, { _, _ -> }, {}, {}, { _, _, _ -> }, quarter = quarter)
+            }
             }
         }
         settle(1500); byHand(); shoot("home")
+        quarter = -1; settle(120); shoot("turning"); settle(1500); shoot("turned")
+        press(icon("Maps")); shoot("turned-menu"); topText("Resize").performClick(); settle(900); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(900)
+        ui.onNodeWithText("Small").performClick(); settle(1500); shoot("turned-folder"); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(1500)
+        quarter = 0; settle(1500)
         press(icon("Maps")); shoot("home-menu")
         topText("Resize").performClick(); settle(900); shoot("home-resize")
     }
@@ -104,15 +112,15 @@ class ScreenshotsTest : DrawerTest() {
     @Test fun flyingIconsLookLikeTheRealOnes() {
         val all = labels.mapIndexed { i, n -> app(i, n) }; val keys = all.map { it.key() }; val icons = HomeIcons()
         val plain = HomeItem("x", x = 1, y = 1, appKey = keys[0]); val folder = HomeItem("x", x = 1, y = 1, folderName = "Trip", folderApps = keys)
-        var item by androidx.compose.runtime.mutableStateOf(plain); var c by androidx.compose.runtime.mutableStateOf(config.copy(iconSize = 60))
+        var item by androidx.compose.runtime.mutableStateOf(plain); var c by androidx.compose.runtime.mutableStateOf(config.copy(iconSize = 60)); var quarter by androidx.compose.runtime.mutableIntStateOf(0)
         ui.setContent {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, HomeLayout(items = listOf(item)), {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }, icons) }
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, HomeLayout(items = listOf(item)), {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }, icons, quarter) }
         }
         settle(1500); byHand()
         val looks = listOf(c, IconPresets.first { it.name == "Pastel" || it.name == "Monochrome" }.apply(c).copy(folderStyle = com.quickdrawer.app.data.FolderStyle.GRID9), c.copy(folderStyle = com.quickdrawer.app.data.FolderStyle.STACK), c.copy(folderStyle = com.quickdrawer.app.data.FolderStyle.FIRST, iconShape = com.quickdrawer.app.data.IconShape.CIRCLE))
         val shapes = listOf(null) + TileShape.entries; val problems = mutableListOf<String>()
-        for ((n, look) in looks.withIndex()) for (base in listOf(plain, folder)) for (s in shapes) for ((w, h) in listOf(1 to 1, 2 to 2, 2 to 1)) {
-            item = base.copy(id = "$n${base.isFolder}$s$w$h", shape = s, w = w, h = h); c = look; settle(1500)
+        for (q in listOf(0, -1, 1)) for ((n, look) in looks.withIndex().filter { q == 0 || it.index == 0 }) for (base in listOf(plain, folder)) for (s in shapes) for ((w, h) in listOf(1 to 1, 2 to 2, 2 to 1)) {
+            quarter = q; item = base.copy(id = "$q$n${base.isFolder}$s$w$h", shape = s, w = w, h = h); c = look; settle(1500)
             val before = ui.runOnUiThread { capture() }
             val l = ui.runOnUiThread<com.quickdrawer.app.Landing?> { icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle()) }!!
             settle(100)
@@ -123,7 +131,7 @@ class ScreenshotsTest : DrawerTest() {
             for (y in (l.at.top.toInt() - 6)..(l.at.bottom.toInt() + 6)) for (x in (l.at.left.toInt() - 6)..(l.at.right.toInt() + 6)) {
                 total++; if (differ(before.getPixel(x, y), after.getPixel(x, y))) wrong++; if (differ(before.getPixel(x, y), hidden.getPixel(x, y))) gone++
             }
-            if (wrong > total * 0.03f || gone < total * 0.005f) problems += "look $n ${if (base.isFolder) "folder" else "app"} $s ${w}x$h: ${wrong * 100 / total}% wrong, ${gone * 100 / total}% hidden"
+            if (wrong > total * 0.03f || gone < total * 0.005f) problems += "turned $q look $n ${if (base.isFolder) "folder" else "app"} $s ${w}x$h: ${wrong * 100 / total}% wrong, ${gone * 100 / total}% hidden"
             ui.runOnUiThread { icons.landed() }; settle(100)
         }
         org.junit.Assert.assertEquals(emptyList<String>(), problems)

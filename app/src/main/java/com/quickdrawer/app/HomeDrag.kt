@@ -23,6 +23,10 @@ object HomeDrag {
     /** Only while the home screen is really behind the drawer, not when the drawer covers another app. */
     val possible: Boolean get() = HomeActivity.visible && !HomeStore.layout.locked
 
-    fun move(at: Offset) { state = state?.copy(at = at) }
+    /** From the drawer's coordinates to the home screen's: the drawer may be turned. */
+    var toHome: (Offset) -> Offset = { it }
+
+    fun begin(s: State) { state = s.copy(at = toHome(s.at)) }
+    fun move(at: Offset) { state = state?.copy(at = toHome(at)) }
     fun end(phase: Phase) { state = state?.copy(phase = phase) }
 }

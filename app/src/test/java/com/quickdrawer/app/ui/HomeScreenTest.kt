@@ -37,6 +37,7 @@ class HomeScreenTest : ScreenTest() {
     private var config by mutableStateOf(DrawerConfig(iconModelV2 = true))
     private var homePresses by mutableIntStateOf(0)
     private var returns by mutableIntStateOf(1)
+    private var quarter by mutableIntStateOf(0)
     private val slide = DrawerSlide()
     private val icons = HomeIcons()
     private val launched = mutableListOf<String>()
@@ -51,7 +52,7 @@ class HomeScreenTest : ScreenTest() {
             SideEffect { slide.scope = scope }
             HomeScreen(
                 apps, config, layout, { layout = it }, homePresses, returns, slide,
-                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }, icons
+                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }, icons, quarter
             )
         }
         settle(800)
@@ -309,6 +310,29 @@ class HomeScreenTest : ScreenTest() {
             screen().performTouchInput { up() }; go(900); assertTrue("$s", centre(icon("Bank")).x > 0)
             change { homePresses++ }; go(900)
         }
+    }
+
+    @Test fun turningKeepsEverythingInItsPlace() {
+        layout = layout.copy(items = layout.items + HomeItem("f", y = 3, w = 2, h = 1, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
+        open(); val all = listOf("Maps", "Notes", "Clock"); val cells = all.associateWith { centre(icon(it)) }
+        for (q in listOf(-1, 1)) {
+            change { quarter = q }; go(1500)
+            for (n in all) assertTrue("$n: ${cells[n]} ${centre(icon(n))}", (centre(icon(n)) - cells.getValue(n)).getDistance() < cellW() / 2)
+            val flying = icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle())!!.at
+            assertTrue("$flying", (flying.center - centre(icon("Maps"))).getDistance() < 2f); change { icons.landed() }
+            touch { click(centre(icon("Notes"))) }; assertEquals("Notes", launched.last()); change { returns++ }; go(1500)
+            hold(centre(icon("Maps"))); assertShows("Remove from home screen"); back()
+            hold(Offset(size.width * 0.4f, size.height * 0.75f)); assertShows("Widgets"); back()
+            touch { click(centre(icon("Radio"))) }; assertEquals("Radio", launched.last()); change { returns++ }; go(1500) // straight from the enlarged folder
+        }
+        carry(centre(icon("Maps")), centre(icon("Notes")) + Offset(cellW(), 0f)); assertEquals(2, layout["Maps"]!!.x)
+        change { quarter = 0 }; go(1500); assertTrue((centre(icon("Notes")) - cells.getValue("Notes")).getDistance() < 1f)
+    }
+
+    @Test fun foldersOpenUpright() {
+        layout = layout.copy(items = layout.items + HomeItem("f", y = 3, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main"))); quarter = -1
+        open(); touch { click(centre(ui.onAllNodes(androidx.compose.ui.test.hasContentDescription("Trip") or androidx.compose.ui.test.hasText("Trip"))[0])) }; go(1500)
+        assertShows("Radio"); tapIcon("Radio"); go(); assertEquals("Radio", launched.last())
     }
 
     @Test fun shortcutsBehaveLikeApps() {

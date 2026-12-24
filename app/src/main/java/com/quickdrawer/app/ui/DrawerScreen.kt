@@ -704,12 +704,9 @@ fun DrawerScreen(
                             barIcon(Icons.Rounded.Shop, "Play Store") { openPlayStore("") }
                             Box {
                                 var barMenu by remember { mutableStateOf(false) }
-                                barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true }
-                                androidx.compose.material3.DropdownMenu(
-                                    expanded = barMenu,
-                                    onDismissRequest = { barMenu = false },
-                                    containerColor = DialogBg
-                                ) {
+                                var place by remember { mutableStateOf<Rect?>(null) }
+                                Box(Modifier.onGloballyPositioned { place = it.boundsInWindow() }) { barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true } }
+                                TurnableMenu(barMenu, place, { barMenu = false }) {
                                     androidx.compose.material3.DropdownMenuItem(
                                         text = { Text(if (selectMode) "Edit mode: On" else "Edit mode: Off", color = TextPrimary) },
                                         leadingIcon = { Icon(Icons.Rounded.Checklist, null, tint = if (selectMode) Accent else TextSecondary) },
@@ -1141,7 +1138,7 @@ fun DrawerScreen(
                     start = { app, at ->
                         if (selectMode) { drag.item = AppItem(app); drag.hover(at) }
                         else {
-                            com.quickdrawer.app.HomeDrag.state = com.quickdrawer.app.HomeDrag.State(app.key(), at)
+                            com.quickdrawer.app.HomeDrag.begin(com.quickdrawer.app.HomeDrag.State(app.key(), at))
                             draggingHome = true; onDismissProgress(1f)
                         }
                     },

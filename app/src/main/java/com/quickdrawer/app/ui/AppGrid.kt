@@ -459,10 +459,10 @@ fun AppGrid(
                                         toHome = true
                                         currentOnMenuDismiss()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        home.state = when (item) {
+                                        home.begin(when (item) {
                                             is AppItem -> com.quickdrawer.app.HomeDrag.State(item.key, start + travelled)
                                             is FolderItem -> com.quickdrawer.app.HomeDrag.State("", start + travelled, folderName = item.label, folderApps = item.apps.map { it.key() })
-                                        }
+                                        })
                                         currentOnDragHome?.invoke()
                                     }
                                     return@detectDragGesturesAfterLongPress
