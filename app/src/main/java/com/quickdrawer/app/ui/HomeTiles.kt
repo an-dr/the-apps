@@ -46,7 +46,6 @@ import com.quickdrawer.app.data.IconContent
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.PlateType
 import com.quickdrawer.app.data.TileShape
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Outline of an enlarged icon or folder. A circle becomes a pill when the tile isn't square. */
@@ -75,7 +74,7 @@ private fun largeIcon(app: AppEntry, cfg: DrawerConfig, px: Int, small: ImageBit
     val ctx = LocalContext.current
     val accent = Accent.toArgb()
     val icon by produceState(small, app, cfg, px, accent) {
-        value = withContext(Dispatchers.IO) {
+        value = withContext(Background.dispatcher) {
             withState(renderIcon(AppRepository.large(ctx, app, px) ?: app, cfg, accent, px), app)
         }
     }
