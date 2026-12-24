@@ -116,6 +116,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.openFolder
@@ -536,7 +538,8 @@ fun DrawerScreen(
             enter = drawerEnter(config.animation, config.animationMs),
             exit = drawerExit(config.animation, config.animationMs)
         ) {
-        val bars = WindowInsets.systemBars.asPaddingValues()
+        // in landscape the camera is at the side
+        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
         val dir = LocalLayoutDirection.current
         val mH = config.marginH.dp
         val mTop = config.marginV.dp
@@ -771,9 +774,12 @@ fun DrawerScreen(
                             barIcon(Icons.Rounded.Shop, "Play Store") { openPlayStore("") }
                             Box {
                                 var barMenu by remember { mutableStateOf(false) }
-                                var place by remember { mutableStateOf<Rect?>(null) }
-                                Box(Modifier.onGloballyPositioned { place = it.boundsInWindow() }) { barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true } }
-                                TurnableMenu(barMenu, place, { barMenu = false }) {
+                                barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true }
+                                androidx.compose.material3.DropdownMenu(
+                                    expanded = barMenu,
+                                    onDismissRequest = { barMenu = false },
+                                    containerColor = DialogBg
+                                ) {
                                     androidx.compose.material3.DropdownMenuItem(
                                         text = { Text(if (selectMode) "Edit mode: On" else "Edit mode: Off", color = TextPrimary) },
                                         leadingIcon = { Icon(Icons.Rounded.Checklist, null, tint = if (selectMode) Accent else TextSecondary) },
@@ -1167,7 +1173,7 @@ fun DrawerScreen(
                     start = { app, at ->
                         if (selectMode) { drag.item = AppItem(app); drag.hover(at) }
                         else {
-                            com.quickdrawer.app.HomeDrag.begin(com.quickdrawer.app.HomeDrag.State(app.key(), at))
+                            com.quickdrawer.app.HomeDrag.state = com.quickdrawer.app.HomeDrag.State(app.key(), at)
                             draggingHome = true; onDismissProgress(1f)
                         }
                     },

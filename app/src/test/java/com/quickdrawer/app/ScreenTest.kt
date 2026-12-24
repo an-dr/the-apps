@@ -26,6 +26,8 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 
+const val LAND = "w891dp-h411dp-land-xhdpi"
+
 /** Base for tests that show a screen and touch it like a finger would. */
 @RunWith(AndroidJUnit4::class)
 abstract class ScreenTest {

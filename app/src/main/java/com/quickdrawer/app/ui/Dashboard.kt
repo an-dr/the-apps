@@ -85,12 +85,9 @@ enum class Side { LEFT, RIGHT }
  */
 @Composable
 internal fun dashSide(atBottom: Boolean): Side? {
-    if (androidx.compose.ui.platform.LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) return null
-    val clockwise = when (LocalQuarter.current) {
-        0 -> androidx.compose.ui.platform.LocalView.current.display?.rotation == android.view.Surface.ROTATION_270 // really rotated
-        else -> LocalQuarter.current < 0
-    }
-    return sideFor(atBottom, clockwise)
+    val turn = rememberTurn()
+    return if (androidx.compose.ui.platform.LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) null
+    else sideFor(atBottom, turn == Turn.RIGHT)
 }
 
 /** Turned [clockwise], the top of the phone is on the right. */
@@ -366,7 +363,7 @@ fun Dashboard(
                                                     toHome = true
                                                     onMenuDismissNow()
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    home.begin(com.quickdrawer.app.HomeDrag.State(item.appKey, start + travelled))
+                                                    home.state = com.quickdrawer.app.HomeDrag.State(item.appKey, start + travelled)
                                                     onDragHomeNow?.invoke()
                                                 }
                                             }
@@ -581,7 +578,7 @@ fun Dashboard(
 private fun key(k: Any, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
 
 @Composable
-internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, quarter: Int = 0, onView: (android.view.View) -> Unit = {}) {
+internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (AppWidgetHostView) -> Unit = {}) {
     val ctx = LocalContext.current
     // looked up again on [refresh]: right after a reboot or during an update the widget can be briefly missing
     val info = remember(id, refresh) { Widgets.info(ctx, id) }
@@ -592,17 +589,8 @@ internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, quarter: In
         return
     }
     AndroidView(
-        factory = { c ->
-            TurnedFrame(c).apply {
-                addView(Widgets.createView(c, id, info).apply { setPadding(0, 0, 0, 0) })
-                turn(quarter, animate = false)
-                onView(this)
-            }
-        },
-        update = { f ->
-            f.turn(quarter, animate = true)
-            (f.getChildAt(0) as AppWidgetHostView).run { if (quarter == 0) reportSize(w.value, h.value) else reportSize(h.value, w.value) }
-        },
+        factory = { c -> Widgets.createView(c, id, info).apply { setPadding(0, 0, 0, 0); onView(this) } },
+        update = { v -> v.reportSize(w.value, h.value) },
         modifier = Modifier.fillMaxSize()
     )
 }

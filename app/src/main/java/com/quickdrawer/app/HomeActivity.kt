@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.lifecycleScope
 import com.quickdrawer.app.data.AppEntry
@@ -52,9 +51,6 @@ import com.quickdrawer.app.data.HomeStore
 import com.quickdrawer.app.data.styled
 import com.quickdrawer.app.ui.HomeIcons
 import com.quickdrawer.app.ui.HomeScreen
-import com.quickdrawer.app.ui.LocalQuarter
-import com.quickdrawer.app.ui.TurnedArea
-import com.quickdrawer.app.ui.Upright
 import com.quickdrawer.app.ui.OpeningLayer
 import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.delay
@@ -92,6 +88,13 @@ class HomeActivity : ComponentActivity(), OpensApps {
         }
         main.postDelayed(markHealthy, 8000)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        window.attributes = window.attributes.apply {
+            // Android's own animation swings the whole screen around; here only what is on it turns
+            rotationAnimation = android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
+            // the same places in landscape need the same screen, beside the camera too
+            if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         HomeStore.load(this)
@@ -117,13 +120,15 @@ class HomeActivity : ComponentActivity(), OpensApps {
                 val blurSupported = rememberBlurSupported(this)
                 var settings by remember { mutableStateOf(false) }
                 val layout = HomeStore.layout
+                LaunchedEffect(layout.turns) {
+                    requestedOrientation = if (layout.turns) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
                 val blur = config.background == BackgroundMode.BLUR && blurSupported
                 LaunchedEffect(blur, config.blurRadius) {
                     // stepped: every change makes the system blur the wallpaper again
                     snapshotFlow { (slide.level * 20).roundToInt() / 20f }.collect { setWallpaperBlur(if (blur) (config.blurRadius * it).toInt() else 0) }
                 }
-                val quarter = if (layout.turns) turning.quarter else 0
-                androidx.compose.runtime.CompositionLocalProvider(LocalQuarter provides quarter) { Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize()) {
                     HomeScreen(
                         apps = named + Shortcuts.entries,
                         config = remember(layout, config) { layout.styled(config) },
@@ -133,7 +138,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
                         returns = returns,
                         slide = slide,
                         icons = homeIcons,
-                        quarter = quarter,
                         onLaunch = { app, from -> launchEntry(app, from, config.opening, HomeStore.layout.styled(config)) },
                         onNotifications = { openNotifications(this@HomeActivity) },
                         onSettings = { settings = true },
@@ -163,7 +167,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                         snapshotFlow { slide.shown > 0f }.drop(1).collect { if (!it) session++ }
                     }
                     val top = WindowInsets.systemBars.getTop(LocalDensity.current) + with(LocalDensity.current) { config.marginV.dp.toPx() }
-                    val drawer: @Composable () -> Unit = {
+                    if (ready) DrawerSlot(slide, top) {
                             DrawerHost(
                                 activity = this@HomeActivity,
                                 widgetAdder = widgetAdder,
@@ -186,27 +190,13 @@ class HomeActivity : ComponentActivity(), OpensApps {
                                 resetSignal = session
                             )
                     }
-                    // turned, it is laid out like in landscape; its panel starts at another edge then
-                    val edge = if (quarter == 0) top else with(LocalDensity.current) { config.marginH.dp.toPx() }
-                    if (ready) DrawerSlot(slide, edge) {
-                        val onScreen by remember { derivedStateOf { slide.shown > 0f } }
-                        var whole by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-                        SideEffect {
-                            val upright = Upright(quarter, androidx.compose.ui.geometry.Size(whole.width.toFloat(), whole.height.toFloat()))
-                            HomeDrag.toHome = { upright.toScreen(it) }
-                        }
-                        Box(Modifier.fillMaxSize().onSizeChanged { whole = it }) { key(quarter) { if (quarter == 0) drawer() else TurnedArea(quarter, hidden = !onScreen, content = drawer) } }
-                    }
-                    OpeningLayer(opener, apps, quarter)
-                } }
+                    OpeningLayer(opener, apps)
+                }
             }
         }
     }
 
     private val slide = DrawerSlide()
-    internal val turning by lazy { Turning(applicationContext) }
-    /** How the phone is held, in degrees clockwise; normally reported by its sensor. */
-    internal fun held(degrees: Int) = turning.held(degrees)
     private val homeIcons = HomeIcons()
     private val closingIcon = ClosingIcon(this) { homeIcons.landed() }
     /** An app was opened from the drawer: close it once the home screen is out of sight. */
@@ -261,7 +251,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
         shown = this
         startedAt = SystemClock.uptimeMillis()
         returns++
-        turning.start()
         Shortcuts.refreshMissing(this)
         Widgets.startListening(this)
     }
@@ -285,7 +274,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onStop() {
         super.onStop()
-        turning.stop()
         opener.clear()
         if (shown === this) shown = null
         if (leaving) { leaving = false; slide.snapClosed() }

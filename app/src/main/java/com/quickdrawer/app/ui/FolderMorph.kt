@@ -75,7 +75,7 @@ private const val FORMING_PLATE = 1.2f
 private const val FORMING_PLATE_EXTRA = FORMING_PLATE - 0.7f
 
 @Composable
-internal fun MorphLayer(morphs: List<FolderMorph>, iconFor: (AppEntry) -> ImageBitmap, iconFilter: ColorFilter? = null, turn: () -> Float = { 0f }, onDone: (FolderMorph) -> Unit) {
+internal fun MorphLayer(morphs: List<FolderMorph>, iconFor: (AppEntry) -> ImageBitmap, iconFilter: ColorFilter? = null, onDone: (FolderMorph) -> Unit) {
     morphs.forEach { m -> key(m) {
         val icons = remember(m) { m.flights.map { iconFor(it.app) } }
         val origin = remember { floatArrayOf(0f, 0f) }
@@ -95,7 +95,7 @@ internal fun MorphLayer(morphs: List<FolderMorph>, iconFor: (AppEntry) -> ImageB
                     val r = if (to == null) f.from else lerpRect(f.from, to, p)
                     val alpha = (if (f.vanish || to == null) 1f - p else 1f) * m.iconAlpha()
                     val icon = icons[i]
-                    withTransform({ rotate(turn(), r.center); translate(r.left, r.top); scale(r.width / icon.width, r.height / icon.height, Offset.Zero) }) {
+                    withTransform({ translate(r.left, r.top); scale(r.width / icon.width, r.height / icon.height, Offset.Zero) }) {
                         drawImage(icon, alpha = alpha.coerceIn(0f, 1f), colorFilter = iconFilter)
                     }
                 }

@@ -1,5 +1,6 @@
 package com.quickdrawer.app.ui
 
+import com.quickdrawer.app.LAND
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
@@ -257,10 +258,10 @@ class DrawerEditTest : DrawerTest() {
         tapIcon("Remove"); assertTrue(config.dash.isEmpty())
     }
 
-    @Test fun widgetsStandBesideTheAppsWhenTurned() {
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun widgetsStandBesideTheAppsWhenTurned() {
         // what was at the top of the phone is on the right when it was turned clockwise
         assertEquals(listOf(Side.RIGHT, Side.LEFT, Side.LEFT, Side.RIGHT), listOf(sideFor(false, true), sideFor(true, true), sideFor(false, false), sideFor(true, false)))
-        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes"), x = 2), DashItem("s", "social", appKey = key("Chat"))), dashRows = 3); open(quarter = -1)
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes"), x = 2), DashItem("s", "social", appKey = key("Chat"))), dashRows = 3); Phone.turn(3); open()
         fun x(n: String) = centre(icon(n)).x
         for (pinned in listOf(true, false)) for (s in com.quickdrawer.app.data.DashStyle.entries) {
             config = config.copy(widgetsPinned = pinned, dashStyle = s, dashAtBottom = false); settle(); assertTrue(x("Notes") > x("Clock"))
@@ -276,8 +277,8 @@ class DrawerEditTest : DrawerTest() {
         carry(icon("Notes"), at(1, 1)); assertEquals(1 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y })
     }
 
-    @Test fun aHighAreaScrollsAtTheSide() {
-        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes")), DashItem("b", "all", appKey = key("Clock"), y = 7)), dashRows = 8); open(quarter = 1)
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun aHighAreaScrollsAtTheSide() {
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes")), DashItem("b", "all", appKey = key("Clock"), y = 7)), dashRows = 8); Phone.turn(1); open()
         fun y() = icon("Notes").fetchSemanticsNode().positionInRoot.y
         for (edit in listOf(false, true)) {
             if (edit) editMode()
