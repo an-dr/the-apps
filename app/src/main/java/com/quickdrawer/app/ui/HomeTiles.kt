@@ -125,7 +125,9 @@ internal class FolderPlan(
     /** The apps that open directly. */
     val large: List<Rect>,
     /** The next few, tiny and together in the last place; that place opens the folder. */
-    val small: List<Rect>
+    val small: List<Rect>,
+    /** That last place, drawn as a folder in the folder. */
+    val rest: Rect?
 ) {
     /** Of app number [i], if it's shown at all. */
     fun spot(i: Int): Rect? = large.getOrNull(i) ?: small.getOrNull(i - large.size)
@@ -157,9 +159,10 @@ internal fun folderPlan(width: Float, height: Float, count: Int, icon: Float, ro
     )
     val large = if (count <= places) count else places - 1
     val last = place(large)
-    val mini = size * 0.43f
-    val small = (0 until minOf(4, count - large)).map { Rect(last.topLeft + Offset((it % 2) * (size - mini), (it / 2) * (size - mini)), Size(mini, mini)) }
-    return FolderPlan(plate, (0 until large).map(::place), small)
+    val mini = size * 0.37f
+    val edge = size * 0.1f
+    val small = (0 until minOf(4, count - large)).map { Rect(last.topLeft + Offset(edge + (it % 2) * (size - mini - edge * 2), edge + (it / 2) * (size - mini - edge * 2)), Size(mini, mini)) }
+    return FolderPlan(plate, (0 until large).map(::place), small, last.takeIf { small.isNotEmpty() })
 }
 
 /** The plan for [item] when it is [width] × [height] pixels big. */
@@ -180,6 +183,7 @@ fun FolderTile(item: HomeItem, apps: List<AppEntry>, cfg: DrawerConfig, look: Fo
             at(plan.plate).clip(outline).background(if (look.fill == Color.Unspecified) SearchBg else look.fill)
                 .then(if (look.outline != null) Modifier.border(look.outline, outline) else Modifier)
         )
+        plan.rest?.let { Box(at(it).clip(RoundedCornerShape(32)).background(Color.White.copy(alpha = 0.1f))) }
         apps.forEachIndexed { i, a -> plan.spot(i)?.let { Image(iconFor(a), null, at(it)) } }
     }
 }
