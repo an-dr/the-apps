@@ -195,7 +195,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                             val upright = Upright(quarter, androidx.compose.ui.geometry.Size(whole.width.toFloat(), whole.height.toFloat()))
                             HomeDrag.toHome = { upright.toScreen(it) }
                         }
-                        Box(Modifier.fillMaxSize().onSizeChanged { whole = it }) { key(quarter) { if (quarter == 0) drawer() else TurnedArea(quarter, hidden = !onScreen, drawer) } }
+                        Box(Modifier.fillMaxSize().onSizeChanged { whole = it }) { key(quarter) { if (quarter == 0) drawer() else TurnedArea(quarter, hidden = !onScreen, content = drawer) } }
                     }
                     OpeningLayer(opener, apps, quarter)
                 } }

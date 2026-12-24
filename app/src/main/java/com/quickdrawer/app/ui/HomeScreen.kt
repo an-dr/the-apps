@@ -987,7 +987,7 @@ fun HomeScreen(
                 icons = folderIcons(config),
                 onDismiss = { openFolder = null }
             ) }
-            if (quarter == 0) dialog() else TurnedArea(quarter, dialog)
+            if (quarter == 0) dialog() else TurnedArea(quarter, content = dialog)
         }
     }
 }
