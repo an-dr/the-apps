@@ -32,6 +32,7 @@ import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.util.ReflectionHelpers
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -133,7 +134,7 @@ class ActivitiesTest {
         val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 200)).get()
         val screen = Phone.ctx.resources.displayMetrics.heightPixels
         val root = ui.onAllNodes(isRoot()).onFirst(); val x = 400f; val y = screen * 0.8f
-        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; until("drawer coming up") { has("Notes") }
+        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; go(200); val sl = ReflectionHelpers.getField<DrawerSlide>(a, "slide"); println("DBG shown ${sl.shown} travel ${sl.travel} nodes ${ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }).fetchSemanticsNodes().map { it.config.toString().replace("\n"," ").takeLast(80) }.take(30)}"); until("drawer coming up") { has("Notes") }
         assertTrue("the panel is still hidden", icon("Notes").fetchSemanticsNode().positionInRoot.y < screen + 200)
         root.performTouchInput { for (i in 1..10) moveTo(Offset(x, y - 120f - 80f * i), 16); up() }; go(1500); assertTrue(a.drawerOpen)
         icon("Social").performClick(); go(); assertTrue(has("Chat"))
