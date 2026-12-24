@@ -109,6 +109,7 @@ data class DrawerConfig(
     /** How an open folder looks; null = never changed. Read it through [openFolder]. */
     val folderView: FolderView? = null,
     val marginBottom: Int = -1,              // -1 = same as marginV (top)
+    val marginsLandscape: Margins? = null,   // null = the same as in portrait
     val keepAlive: Boolean = true,           // foreground service keeps the drawer loaded
     // Themed icons
     val iconStyle: IconStyle = IconStyle.ORIGINAL,
@@ -213,6 +214,13 @@ object DashGrid {
         return 0 to (items.maxOfOrNull { it.y + it.h } ?: 0)
     }
 }
+
+/** Room around the drawer in dp, on top of the system bars. */
+@Serializable
+data class Margins(val side: Int, val top: Int, val bottom: Int)
+
+fun DrawerConfig.margins(landscape: Boolean): Margins =
+    marginsLandscape?.takeIf { landscape } ?: Margins(marginH, marginV, if (marginBottom < 0) marginV else marginBottom)
 
 /**
  * A widget area [rows] high as a strip at the side of a phone in landscape: 4 cells high and [rows] wide, with

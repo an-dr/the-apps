@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quickdrawer.app.data.margins
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.BorderStyle
@@ -515,6 +516,15 @@ private fun PanelPage(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupporte
         LabeledSlider("Side margin", "${c.marginH} dp", c.marginH.toFloat(), 0f..48f) { set(c.copy(marginH = it.roundToInt())) }
         LabeledSlider("Top margin", "${c.marginV} dp", c.marginV.toFloat(), 0f..400f) { set(c.copy(marginV = it.roundToInt(), marginBottom = bottom)) }
         LabeledSlider("Bottom margin", "$bottom dp", bottom.toFloat(), 0f..400f) { set(c.copy(marginBottom = it.roundToInt())) }
+        ToggleRow("Own margins in landscape", if (c.marginsLandscape == null) "Now the same as in portrait" else null, c.marginsLandscape != null) { on ->
+            // a landscape screen is less than half as high
+            set(c.copy(marginsLandscape = if (on) c.margins(false).let { it.copy(top = it.top.coerceAtMost(24), bottom = it.bottom.coerceAtMost(24)) } else null))
+        }
+        c.marginsLandscape?.let { m ->
+            LabeledSlider("Side margin in landscape", "${m.side} dp", m.side.toFloat(), 0f..250f) { set(c.copy(marginsLandscape = m.copy(side = it.roundToInt()))) }
+            LabeledSlider("Top margin in landscape", "${m.top} dp", m.top.toFloat(), 0f..120f) { set(c.copy(marginsLandscape = m.copy(top = it.roundToInt()))) }
+            LabeledSlider("Bottom margin in landscape", "${m.bottom} dp", m.bottom.toFloat(), 0f..120f) { set(c.copy(marginsLandscape = m.copy(bottom = it.roundToInt()))) }
+        }
         LabeledSlider("Corners", "${c.cornerRadius} dp", c.cornerRadius.toFloat(), 0f..40f) { set(c.copy(cornerRadius = it.roundToInt())) }
         LabeledSlider("Border", if (c.borderWidth <= 0f) "Off" else "%.1f dp".format(c.borderWidth), c.borderWidth, 0f..4f) {
             set(c.copy(borderWidth = (it * 2).roundToInt() / 2f))

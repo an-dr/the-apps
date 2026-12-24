@@ -179,6 +179,12 @@ class DrawerUseTest : DrawerTest() {
         assertTrue(showsIcon("Close search")); assertGone("Chat")
     }
 
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun landscapeMarginsMoveThePanel() {
+        config = config.copy(marginV = 20); open(); val before = centre(icon("Maps"))
+        config = config.copy(marginsLandscape = com.quickdrawer.app.data.Margins(100, 50, 0)); settle(900)
+        assertEquals(before.y + 60f, centre(icon("Maps")).y, 2f); assertTrue(centre(icon("Maps")).x > before.x)
+    }
+
     @Test fun closesWithBackTheToggleAndATapOutside() {
         config = config.copy(marginV = 120, marginH = 40); open()
         back(); settle(500); assertEquals(1, closed)

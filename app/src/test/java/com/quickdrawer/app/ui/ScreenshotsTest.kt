@@ -76,7 +76,7 @@ class ScreenshotsTest : DrawerTest() {
         open(); shoot("drawer"); tap("Trip"); shoot("folder-open"); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(); tapIcon("More"); tap("Settings"); shoot("settings")
         page("Icons"); shoot("icons"); page("Customise"); topText("Symbol").performScrollTo(); shoot("icons-custom"); tapIcon("Back")
         page("Colours"); tap("Accent"); shoot("colours-fixed"); tap("Wallpaper"); shoot("colours-wallpaper"); tap("Custom"); shoot("colours-custom"); tapIcon("Back")
-        page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Page swipes"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); shoot("panel")
+        page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Page swipes"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); config = config.copy(marginsLandscape = com.quickdrawer.app.data.Margins(60, 16, 8), dash = listOf(com.quickdrawer.app.data.DashItem("w", "all", widgetId = 9, w = 4), com.quickdrawer.app.data.DashItem("a", "all", appKey = apps[0].key(), y = 1)), widgetsPinned = true); settle(900); topText("Side margin in landscape").performScrollTo(); shoot("panel")
     }
 
     @Test fun homeScreen() = home("home")

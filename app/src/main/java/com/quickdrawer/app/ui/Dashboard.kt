@@ -94,6 +94,13 @@ internal fun dashSide(atBottom: Boolean): Side? {
 /** Turned [clockwise], the top of the phone is on the right. */
 internal fun sideFor(atBottom: Boolean, clockwise: Boolean) = if (atBottom == clockwise) Side.LEFT else Side.RIGHT
 
+/** How wide the strip gets in a pane of [pane]. */
+internal fun stripWidth(c: com.quickdrawer.app.data.DrawerConfig, rows: Int, pane: Dp): Dp = minOf(dashRowHeight(c) * rows + 8.dp, pane * 0.5f)
+
+/** Beside a strip there is less room for apps; the icons stay about as far apart. */
+internal fun columnsBeside(c: com.quickdrawer.app.data.DrawerConfig, rows: Int, pane: Dp): Int =
+    if (c.columnsLandscape == 0) 0 else (c.columnsLandscape * (1f - (stripWidth(c, rows, pane) + 12.dp) / pane)).roundToInt().coerceAtLeast(2)
+
 /** The widget area as a strip as high as the pane. [content] gets the height of a cell, a quarter of it unless that is less than [minCell]. */
 @Composable
 internal fun SideArea(side: Side, style: com.quickdrawer.app.data.DashStyle, width: Dp, minCell: Dp, content: @Composable (Dp, androidx.compose.foundation.gestures.ScrollableState) -> Unit) {

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quickdrawer.app.data.margins
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.BorderStyle
@@ -114,6 +115,7 @@ private fun MiniScreen(
     val barTop = with(real) { WindowInsets.systemBars.getTop(real).toDp() }
     val barBottom = with(real) { WindowInsets.systemBars.getBottom(real).toDp() }
     val blur = with(real) { config.blurRadius.toDp() }
+    val margins = config.margins(screenW > screenH)
     val frame = RoundedCornerShape(12.dp)
     Box(
         Modifier
@@ -130,9 +132,9 @@ private fun MiniScreen(
                 color = CardBg.copy(alpha = config.panelOpacity),
                 border = drawerBorderFor(config),
                 modifier = Modifier.fillMaxSize().padding(
-                    start = config.marginH.dp, end = config.marginH.dp,
-                    top = barTop + config.marginV.dp,
-                    bottom = barBottom + (if (config.marginBottom < 0) config.marginV else config.marginBottom).dp
+                    start = margins.side.dp, end = margins.side.dp,
+                    top = barTop + margins.top.dp,
+                    bottom = barBottom + margins.bottom.dp
                 )
             ) { MiniDrawer(config, group, apps, landscape = screenW > screenH) }
         }
@@ -158,7 +160,30 @@ private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<App
         )
     }
     val pane: @Composable (Modifier) -> Unit = { m ->
-        Column(m.padding(PaneBleed)) {
+        BoxWithConstraints(m.padding(PaneBleed)) {
+            val dash = config.dash.filter { it.groupId == group.id }
+            val atBottom = config.dashAtBottomFor(group.id)
+            val rows = maxOf(config.dashRowsFor(group.id), dash.maxOfOrNull { it.y + it.h } ?: 0)
+            val area: @Composable (com.quickdrawer.app.data.DashStrip?, Dp) -> Unit = { strip, cell ->
+                Dashboard(
+                    items = dash, rows = rows, cellH = cell, strip = strip,
+                    style = if (config.dashTinted) config.dashStyle else DashStyle.NONE,
+                    apps = remember(apps) { apps.associateBy { it.key() } }, iconFor = iconFor, iconSize = config.iconSize.dp,
+                    drag = drag, editable = false, liveWidgets = false, atBottom = atBottom,
+                    joinRail = config.widgetsPinned && atBottom && config.tabPosition == TabPosition.BOTTOM,
+                    gestureBounds = bounds, onLaunch = { _, _ -> }, onUpdate = {}, onRemove = {}
+                )
+            }
+            // shown turned to the left
+            val side = if (landscape && dash.isNotEmpty()) sideFor(atBottom, clockwise = false) else null
+            val dashBlock: (@Composable () -> Unit)? = if (dash.isEmpty() || side != null) null else { { area(null, dashRowHeight(config)) } }
+            val pane = maxWidth
+            val strip: @Composable (Side) -> Unit = { s ->
+                if (s == side) SideArea(s, if (config.dashTinted) config.dashStyle else DashStyle.NONE, stripWidth(config, rows, pane), config.iconSize.dp + 10.dp) { cell, _ -> area(com.quickdrawer.app.data.DashStrip(false, rows), cell) }
+            }
+            Row(Modifier.fillMaxSize()) {
+            strip(Side.LEFT)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(
                     if (config.showGroupTitle) config.categories.firstOrNull { it.id == group.id }?.name.orEmpty() else "",
@@ -170,18 +195,6 @@ private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<App
                 }
             }
             Spacer(Modifier.height(10.dp))
-            val dash = config.dash.filter { it.groupId == group.id }
-            val atBottom = config.dashAtBottomFor(group.id)
-            val dashBlock: (@Composable () -> Unit)? = if (dash.isEmpty()) null else { {
-                Dashboard(
-                    items = dash, rows = config.dashRowsFor(group.id), cellH = dashRowHeight(config),
-                    style = if (config.dashTinted) config.dashStyle else DashStyle.NONE,
-                    apps = remember(apps) { apps.associateBy { it.key() } }, iconFor = iconFor, iconSize = config.iconSize.dp,
-                    drag = drag, editable = false, liveWidgets = false, atBottom = atBottom,
-                    joinRail = config.widgetsPinned && atBottom && config.tabPosition == TabPosition.BOTTOM,
-                    gestureBounds = bounds, onLaunch = { _, _ -> }, onUpdate = {}, onRemove = {}
-                )
-            } }
             val pinned = config.widgetsPinned
             if (pinned && !atBottom) dashBlock?.invoke()
             Box(Modifier.weight(1f).then(if (config.appsCard) Modifier.appsCard() else Modifier)) {
@@ -189,7 +202,7 @@ private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<App
                     items = group.items, showNames = config.showAppNames, anim = false, reorderEnabled = false, drag = drag,
                     iconFor = iconFor, iconFilter = null, iconShape = RectangleShape, folderLook = folderLookFor(config),
                     iconSize = config.iconSize.dp, labelSize = config.labelSize, labelLines = config.labelLines,
-                    rowSpacing = config.rowSpacing.dp, columns = if (landscape) config.columnsLandscape else config.columnsPortrait,
+                    rowSpacing = config.rowSpacing.dp, columns = if (side != null) columnsBeside(config, rows, pane) else if (landscape) config.columnsLandscape else config.columnsPortrait,
                     onLaunch = { _, _ -> }, onOpenFolder = { _, _ -> }, onMenu = { _, _ -> }, onReorder = {},
                     onDropOnTab = { _, _ -> }, onMerge = { _, _ -> },
                     header = dashBlock.takeIf { !pinned && !atBottom },
@@ -197,6 +210,9 @@ private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<App
                 )
             }
             if (pinned && atBottom) dashBlock?.invoke()
+            }
+            strip(Side.RIGHT)
+            }
         }
     }
     when (config.tabPosition) {
