@@ -113,7 +113,7 @@ fun AppMenu(
     val context = LocalContext.current
     var showGroups by remember { mutableStateOf(false) }
     var showWidgets by remember { mutableStateOf(false) }
-    val appWidgets = remember(app.owner) { Widgets.of(context, app) }
+    val appWidgets = remember(app.owner) { if (app.shortcut != null) emptyList() else Widgets.of(context, app) }
     val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
 
     MenuPopup(app.label, icon, anchor, border, onDismiss) {
@@ -142,7 +142,8 @@ fun AppMenu(
             }
         }
         MenuItem(Icons.Rounded.Info, "App info") { run { openAppInfo(context, app) } }
-        MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
+        // for a shortcut this would remove the whole app behind it
+        if (app.shortcut == null) MenuItem(Icons.Rounded.Delete, "Uninstall") { run { uninstall(context, app) } }
         if (editMode) {
             MenuItem(Icons.Rounded.Edit, "Edit name") { run(onEdit) }
             MenuItem(Icons.Rounded.VisibilityOff, "Hide") { run(onHide) }
@@ -282,7 +283,7 @@ private fun openAppInfo(context: Context, app: AppEntry) {
     if (app.work != null) {
         runCatching {
             context.getSystemService(android.content.pm.LauncherApps::class.java)
-                .startAppDetailsActivity(android.content.ComponentName(app.packageName, app.activityName), app.work, null, null)
+                .startAppDetailsActivity(android.content.ComponentName(app.packageName, if (app.shortcut != null) app.packageName else app.activityName), app.work, null, null)
         }
         return
     }

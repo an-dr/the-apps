@@ -53,6 +53,7 @@ object Phone {
         ReflectionHelpers.setStaticField(Widgets::class.java, "hostRef", null)
         ReflectionHelpers.getStaticField<MutableSet<Any>>(Widgets::class.java, "listeners").clear()
         ReflectionHelpers.setStaticField(HomeActivity::class.java, "shown", null)
+        ReflectionHelpers.callInstanceMethod<Any>(Shortcuts, "setEntries", ReflectionHelpers.ClassParameter.from(List::class.java, emptyList<AppEntry>()))
         HomeDrag.state = null
         Widgets.host(ctx).allocateAppWidgetId() // the simulated phone starts at 0, a real one never uses it
         SplitService.instance = null

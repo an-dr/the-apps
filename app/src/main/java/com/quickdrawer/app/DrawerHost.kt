@@ -147,7 +147,7 @@ fun DrawerHost(
         isLoading = isLoading,
         config = config,
         onConfigChange = change,
-        onLaunchApp = { entry, bounds -> onLaunchApp(entry, bounds.takeIf { config.inAppAnimations }) },
+        onLaunchApp = { entry, bounds -> onLaunchApp(entry, bounds) },
         onAddWidget = { gid, info ->
             widgetAdder.start(info) { id ->
                 val c = currentConfig()

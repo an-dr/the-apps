@@ -89,7 +89,7 @@ object AppRepository {
         }, px)
     }.getOrNull()
 
-    private fun entry(
+    internal fun entry(
         pkg: String, activity: String, info: ApplicationInfo, work: UserHandle?, paused: Boolean,
         label: () -> CharSequence?, icon: () -> Drawable, size: Int = 128
     ): AppEntry? = try {

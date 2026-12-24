@@ -91,7 +91,7 @@
             </intent-filter>
         </activity>
 
-        <!-- "Add to home screen" for widgets inside other apps; Android only asks the current home app -->
+        <!-- "Add to home screen" for widgets and shortcuts inside other apps; Android only asks the current home app -->
         <activity
             android:name=".PinActivity"
             android:excludeFromRecents="true"
@@ -100,6 +100,7 @@
             android:theme="@style/Theme.QuickDrawer.Translucent">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

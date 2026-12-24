@@ -38,6 +38,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -61,6 +63,7 @@ import com.quickdrawer.app.data.TabPosition
 import com.quickdrawer.app.data.dashAtBottomFor
 import com.quickdrawer.app.data.dashRowsFor
 import com.quickdrawer.app.data.openFolder
+import androidx.compose.animation.core.animateFloat
 
 /** The group shown in the settings previews, with its real contents. */
 data class PreviewGroup(val id: String, val items: List<GridItem>)
@@ -323,6 +326,84 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
                     }
                 }
             }
+        }
+    }
+}
+
+/** A small phone screen for things that move. */
+@Composable
+private fun MovingScreen(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) = Box(Modifier.fillMaxWidth().clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(150.dp, 260.dp).clip(RoundedCornerShape(20.dp)).background(Brush.verticalGradient(listOf(Color(0xFF35506B), Color(0xFF5B3A63))))
+            .border(1.dp, TextSecondary.copy(alpha = 0.3f), RoundedCornerShape(20.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun rememberPhase(ms: Int): androidx.compose.runtime.State<Float> =
+    androidx.compose.animation.core.rememberInfiniteTransition(label = "preview").animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.LinearEasing)), label = "phase"
+    )
+
+/** [t] eased from 0 at [from] to 1 at [to]. */
+internal fun ramp(t: Float, from: Float, to: Float): Float = androidx.compose.animation.core.FastOutSlowInEasing.transform(((t - from) / (to - from)).coerceIn(0f, 1f))
+
+/** Two pages of real icons going back and forth, moved by the same code as the home screen's. */
+@Composable
+fun SwipePreview(config: DrawerConfig, apps: List<AppEntry>) {
+    val iconFor = rememberIconProvider(config)
+    val phase = rememberPhase(3600)
+    val style = if (config.inAppAnimations) config.pageTransition else com.quickdrawer.app.data.PageTransition.SLIDE
+    MovingScreen {
+        repeat(2) { page ->
+            val offset = { page - ramp(phase.value, 0.15f, 0.4f) + ramp(phase.value, 0.65f, 0.9f) }
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = offset() * size.width }.graphicsLayer { pageTransition(style, offset()) }) {
+                PreviewIcons(apps.drop(page * 9).ifEmpty { apps }, 3 + page, iconFor)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewIcons(apps: List<AppEntry>, rows: Int, iconFor: (AppEntry) -> ImageBitmap) {
+    if (apps.isNotEmpty()) Column(Modifier.padding(top = 26.dp, start = 12.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        repeat(rows) { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            repeat(3) { c -> Image(iconFor(apps[(r * 3 + c) % apps.size]), null, Modifier.size(30.dp)) }
+        } }
+    }
+}
+
+/** An app opening from its icon and closing again, slower than for real. */
+@Composable
+fun OpeningPreview(config: DrawerConfig, apps: List<AppEntry>, homeOn: Boolean) {
+    val app = apps.getOrNull(4) ?: apps.firstOrNull() ?: return
+    val iconFor = rememberIconProvider(config)
+    val phase = rememberPhase(4200)
+    val style = if (config.inAppAnimations) config.appOpening else com.quickdrawer.app.data.AppOpening.SYSTEM
+    val behind = if (config.inAppAnimations && homeOn) config.launchBackdrop else com.quickdrawer.app.data.LaunchBackdrop.STILL
+    val intoIcon = config.inAppAnimations && homeOn && config.closeIntoIcon
+    val picture = iconFor(app)
+    val colour = Color(app.mainColour)
+    MovingScreen {
+        val open = { ramp(phase.value, 0.12f, 0.32f) }
+        val closed = { ramp(phase.value, 0.62f, 0.82f) }
+        Box(Modifier.fillMaxSize().graphicsLayer { val t = open() * (1f - closed()); scaleX = behind.scale(t); scaleY = scaleX; alpha = behind.alpha(t) }) {
+            PreviewIcons(apps, 4, iconFor)
+        }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            // the middle icon of the second row
+            val s = 30.dp.toPx()
+            val icon = androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset((size.width - s) / 2, 26.dp.toPx() + s + 16.dp.toPx()), androidx.compose.ui.geometry.Size(s, s))
+            val o = open(); val c = closed()
+            if (o <= 0f || c >= 1f) return@Canvas
+            val (r, alpha) = if (c <= 0f) openingWindow(style, icon, size.width, size.height, o)
+                else openingWindow(if (intoIcon) com.quickdrawer.app.data.AppOpening.GROW else com.quickdrawer.app.data.AppOpening.ZOOM, icon, size.width, size.height, 1f - c)
+            val round = androidx.compose.ui.geometry.CornerRadius((8f + 6f * (1f - r.width / size.width)).dp.toPx())
+            drawRoundRect(Color(0xFFF2F3F7), r.topLeft, r.size, round, alpha = alpha)
+            drawRoundRect(colour, r.topLeft, r.size, round, alpha = alpha * 0.25f)
+            val i = r.minDimension * 0.4f
+            drawImage(picture, dstOffset = androidx.compose.ui.unit.IntOffset((r.center.x - i / 2).toInt(), (r.center.y - i / 2).toInt()), dstSize = androidx.compose.ui.unit.IntSize(i.toInt(), i.toInt()), alpha = alpha)
         }
     }
 }

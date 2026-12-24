@@ -250,8 +250,30 @@ fun AppWidgetsDialog(app: com.quickdrawer.app.data.AppEntry, icon: ImageBitmap, 
 @Composable
 fun PinWidgetSheet(info: AppWidgetProviderInfo, border: androidx.compose.foundation.BorderStroke?, onCancel: () -> Unit, onAdd: () -> Unit) {
     val ctx = LocalContext.current
-    val app = remember(info) { Widgets.appLabel(ctx, info) }
-    val icon = remember(info) { Widgets.appIcon(ctx, info) }
+    PinSheet("Add this widget?", remember(info) { Widgets.appLabel(ctx, info) }, remember(info) { Widgets.appIcon(ctx, info) }, border, onCancel, onAdd) {
+        WidgetChoice(info, Modifier, onAdd)
+    }
+}
+
+/** The same for a shortcut, such as a website or a chat. */
+@Composable
+fun PinShortcutSheet(shortcut: com.quickdrawer.app.data.AppEntry?, border: androidx.compose.foundation.BorderStroke?, onCancel: () -> Unit, onAdd: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = remember(shortcut) { runCatching { ctx.packageManager.run { getApplicationLabel(getApplicationInfo(shortcut!!.packageName, 0)).toString() } }.getOrDefault("") }
+    PinSheet("Add this shortcut?", app, shortcut?.badge, border, onCancel, onAdd) {
+        if (shortcut != null) Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg).clickable(onClick = onAdd).padding(20.dp)
+        ) {
+            Image(shortcut.icon, null, Modifier.size(64.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(shortcut.label, color = TextPrimary, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun PinSheet(title: String, app: String, icon: ImageBitmap?, border: androidx.compose.foundation.BorderStroke?, onCancel: () -> Unit, onAdd: () -> Unit, content: @Composable () -> Unit) {
     val still = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(Modifier.fillMaxSize().clickable(still, null, onClick = onCancel).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
         val shape = RoundedCornerShape(28.dp)
@@ -263,11 +285,11 @@ fun PinWidgetSheet(info: AppWidgetProviderInfo, border: androidx.compose.foundat
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)) {
                 if (icon != null) { Image(icon, null, Modifier.size(40.dp)); Spacer(Modifier.width(14.dp)) }
                 Column {
-                    Text("Add this widget?", color = TextPrimary, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(title, color = TextPrimary, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Text(app, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            WidgetChoice(info, Modifier, onAdd)
+            content()
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onCancel) { Text("Cancel", color = TextSecondary) }
                 Spacer(Modifier.width(8.dp))
