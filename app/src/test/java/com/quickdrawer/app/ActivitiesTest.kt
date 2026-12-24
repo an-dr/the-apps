@@ -23,7 +23,6 @@ import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeStore
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -156,13 +155,13 @@ class ActivitiesTest {
         fun auto(on: Int) = android.provider.Settings.System.putInt(Phone.ctx.contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, on)
         val a = home(HomeLayout(seeded = true, items = listOf(HomeItem("n", 0, 1, 1, appKey = "com.notes/com.notes.Main"))), DrawerConfig(keepAlive = false, marginV = 0)).get()
         fun held(d: Int) { ui.runOnUiThread { a.held(d) }; go(1500) }
-        fun shape() = icon("Notes").fetchSemanticsNode().positionInRoot
-        val upright = shape(); auto(0); held(90); assertEquals(upright, shape()) // auto-rotate is off
-        auto(1); held(90); assertNotEquals(upright, shape())
+        fun place() = icon("Notes").fetchSemanticsNode().boundsInRoot
+        val upright = place(); auto(0); held(90); assertEquals(0, a.turning.quarter) // auto-rotate is off
+        auto(1); held(90); assertEquals(-1, a.turning.quarter); assertEquals(upright, place())
         a.showDrawer(); go(1500); until("apps shown") { has("Clock") }; icon("More").performClick(); go(900); until("menu") { ui.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
         ui.runOnUiThread { a.onBackPressedDispatcher.onBackPressed() }; go(900); icon("Clock").performClick(); go(300)
         assertEquals("com.clock.Main", shadowOf(a).nextStartedActivity.component?.className); go(2500)
-        HomeStore.set(a, HomeStore.layout.copy(turns = false)); go(1500); assertEquals(upright, shape()); auto(0)
+        HomeStore.set(a, HomeStore.layout.copy(turns = false)); go(1500); a.showDrawer(); go(1500); assertTrue(has("Clock")); auto(0)
     }
 
     @Test fun theWaitingDrawerLeavesTheDockAlone() {

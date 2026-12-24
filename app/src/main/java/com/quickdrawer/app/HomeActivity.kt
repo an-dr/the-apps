@@ -189,12 +189,13 @@ class HomeActivity : ComponentActivity(), OpensApps {
                     // turned, it is laid out like in landscape; its panel starts at another edge then
                     val edge = if (quarter == 0) top else with(LocalDensity.current) { config.marginH.dp.toPx() }
                     if (ready) DrawerSlot(slide, edge) {
+                        val onScreen by remember { derivedStateOf { slide.shown > 0f } }
                         var whole by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
                         SideEffect {
                             val upright = Upright(quarter, androidx.compose.ui.geometry.Size(whole.width.toFloat(), whole.height.toFloat()))
                             HomeDrag.toHome = { upright.toScreen(it) }
                         }
-                        Box(Modifier.fillMaxSize().onSizeChanged { whole = it }) { key(quarter) { if (quarter == 0) drawer() else TurnedArea(quarter, drawer) } }
+                        Box(Modifier.fillMaxSize().onSizeChanged { whole = it }) { key(quarter) { if (quarter == 0) drawer() else TurnedArea(quarter, hidden = !onScreen, drawer) } }
                     }
                     OpeningLayer(opener, apps, quarter)
                 } }
@@ -203,7 +204,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
     }
 
     private val slide = DrawerSlide()
-    private val turning by lazy { Turning(applicationContext) }
+    internal val turning by lazy { Turning(applicationContext) }
     /** How the phone is held, in degrees clockwise; normally reported by its sensor. */
     internal fun held(degrees: Int) = turning.held(degrees)
     private val homeIcons = HomeIcons()

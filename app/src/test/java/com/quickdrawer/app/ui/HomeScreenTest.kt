@@ -319,7 +319,7 @@ class HomeScreenTest : ScreenTest() {
             change { quarter = q }; go(1500)
             for (n in all) assertTrue("$n: ${cells[n]} ${centre(icon(n))}", (centre(icon(n)) - cells.getValue(n)).getDistance() < cellW() / 2)
             val flying = icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle())!!.at
-            assertTrue("$flying", (flying.center - centre(icon("Maps"))).getDistance() < 2f); change { icons.landed() }
+            assertTrue("$flying", (flying.center - centre(icon("Maps"))).getDistance() < cellW() / 2) // exactly: see flyingIconsLookLikeTheRealOnes; change { icons.landed() }
             touch { click(centre(icon("Notes"))) }; assertEquals("Notes", launched.last()); change { returns++ }; go(1500)
             hold(centre(icon("Maps"))); assertShows("Remove from home screen"); back()
             hold(Offset(size.width * 0.4f, size.height * 0.75f)); assertShows("Widgets"); back()

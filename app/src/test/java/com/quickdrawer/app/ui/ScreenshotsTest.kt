@@ -108,6 +108,12 @@ class ScreenshotsTest : DrawerTest() {
         topText("Resize").performClick(); settle(900); shoot("home-resize")
     }
 
+    @Test fun turnedDrawer() {
+        apps = labels.mapIndexed { i, n -> app(i, n) }
+        config = config.copy(marginV = 60, marginH = 12, tabPosition = TabPosition.BOTTOM); open(quarter = -1)
+        settle(1500); shoot("turned-drawer"); tapIcon("More"); assertShows("Settings"); shoot("turned-drawer-menu")
+    }
+
     /** What flies along with a closing app takes the place of the real icon, so where it lands nothing may change. */
     @Test fun flyingIconsLookLikeTheRealOnes() {
         val all = labels.mapIndexed { i, n -> app(i, n) }; val keys = all.map { it.key() }; val icons = HomeIcons()

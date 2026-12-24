@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +36,14 @@ fun Modifier.turned(quarter: Int, angle: () -> Float = { quarter * 90f }): Modif
     val p = m.measure(if (quarter == 0) c else Constraints(c.minHeight, c.maxHeight, c.minWidth, c.maxWidth))
     val w = if (quarter == 0) p.width else p.height
     val h = if (quarter == 0) p.height else p.width
-    layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { rotationZ = angle() } }
+    val x = (w - p.width) / 2; val y = (h - p.height) / 2
+    layout(w, h) {
+        p.placeWithLayer(x, y) {
+            rotationZ = angle()
+            // half a pixel where the difference is odd; without it everything turned would be blurred
+            translationX = w / 2f - x - p.width / 2f; translationY = h / 2f - y - p.height / 2f
+        }
+    }
 }
 
 /** Translates between a place of [size] on the screen and its turned content, whose top left corner is (0, 0) too. */
@@ -84,10 +92,13 @@ class TurnedFrame(context: Context) : FrameLayout(context) {
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val child = getChildAt(0)
-        if (quarter == 0 || child == null) return super.onLayout(changed, left, top, right, bottom)
+        if (quarter == 0 || child == null) { child?.translationX = 0f; child?.translationY = 0f; return super.onLayout(changed, left, top, right, bottom) }
         val x = (right - left - child.measuredWidth) / 2
         val y = (bottom - top - child.measuredHeight) / 2
         child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+        // half a pixel where the difference is odd; without it everything turned would be blurred
+        child.translationX = (right - left) / 2f - x - child.measuredWidth / 2f
+        child.translationY = (bottom - top) / 2f - y - child.measuredHeight / 2f
     }
 
     /** The status bar stays where it is, so for the content it is at the side. */
@@ -105,9 +116,9 @@ class TurnedFrame(context: Context) : FrameLayout(context) {
 
 internal fun Insets.turned(quarter: Int): Insets = when (quarter) { -1 -> Insets.of(bottom, left, top, right); 1 -> Insets.of(top, right, bottom, left); else -> this }
 
-/** A whole screen of its own, turned: inside, it is an ordinary one in landscape. */
+/** A whole screen of its own, turned: inside, it is an ordinary one in landscape. [hidden]: waiting off screen, not to be read out. */
 @Composable
-fun TurnedArea(quarter: Int, content: @Composable () -> Unit) {
+fun TurnedArea(quarter: Int, hidden: Boolean = false, content: @Composable () -> Unit) {
     val parent = rememberCompositionContext()
     val now by rememberUpdatedState(content)
     val held = LocalConfiguration.current
@@ -126,7 +137,10 @@ fun TurnedArea(quarter: Int, content: @Composable () -> Unit) {
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         },
-        update = { it.turn(quarter, animate = false) },
+        update = {
+            it.turn(quarter, animate = false)
+            it.importantForAccessibility = if (hidden) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        },
         modifier = Modifier.fillMaxSize()
     )
 }
