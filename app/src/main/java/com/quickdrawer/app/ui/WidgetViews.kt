@@ -214,11 +214,14 @@ fun AppWidgetsDialog(app: com.quickdrawer.app.data.AppEntry, icon: ImageBitmap, 
     LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 450f)) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         val shape = RoundedCornerShape(28.dp)
+        val quarter = LocalQuarter.current
+        val tall = androidx.compose.ui.platform.LocalConfiguration.current.run { if (quarter == 0) screenHeightDp else minOf(screenWidthDp, screenHeightDp) }
         Column(
             Modifier
+                .turned(quarter)
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 480.dp)
-                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp)
+                .heightIn(max = (tall * 0.78f).dp)
                 .graphicsLayer { val s = 0.88f + 0.12f * appear.value; scaleX = s; scaleY = s; alpha = appear.value.coerceIn(0f, 1f) }
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
                 .clip(shape)

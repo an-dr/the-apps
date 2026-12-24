@@ -93,8 +93,8 @@ internal class WidgetContext(base: Context, private val widget: Int) : ContextWr
         val v = view ?: return theirs
         val window = generateSequence<Context>(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull() ?: return theirs
         val host = window as? OpensApps ?: return theirs
-        val at = IntArray(2).also(v::getLocationInWindow)
-        val from = Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + v.width).toFloat(), (at[1] + v.height).toFloat())
+        // as it is on the screen, also when it is turned
+        val from = android.graphics.Rect().also { v.getGlobalVisibleRect(it) }.let { Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
         host.opener.mayOpen(widget, owner, from, host.openingStyle)
         val ours = openingOptions(window.window.decorView, host.openingStyle) ?: return theirs
         return Bundle(ours).apply {

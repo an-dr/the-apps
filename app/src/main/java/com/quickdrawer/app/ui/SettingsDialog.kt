@@ -480,6 +480,7 @@ internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
     MenuSelect("Rows", (4..8).toList(), l.rows, { "$it" }) { set(l.regrid(rows = it)) }
     MenuSelect("Dock icons", (3..6).toList(), l.dockSlots, { "$it" }) { set(l.regrid(dockSlots = it)) }
     ToggleRow("App names", null, l.showLabels) { set(l.copy(showLabels = it)) }
+    ToggleRow("Turn with the phone", "Icons and widgets turn upright, each in its place. Needs Android's auto-rotate.", l.turns) { set(l.copy(turns = it)) }
     ToggleRow("Lock layout", "Nothing moves or gets removed by accident", l.locked) { set(l.copy(locked = it)) }
 }
 
