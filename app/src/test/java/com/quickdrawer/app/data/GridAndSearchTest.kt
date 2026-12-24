@@ -28,6 +28,13 @@ class GridAndSearchTest {
         assertEquals(0 to 20, DashGrid.place(listOf(item("a", 0, 0, 4, 20)), 4, 1, 1))
     }
 
+    @Test fun stripsKeepPlacesOnThePhone() {
+        val wide = item("a", 0, 0, 3, 1)
+        // the top of the phone on the left: its left edge is at the bottom
+        assertEquals(item("a", 0, 1, 1, 3), DashStrip(false, 2).shown(wide)); assertEquals(item("a", 1, 0, 1, 3), DashStrip(true, 2).shown(wide))
+        for (c in listOf(false, true)) assertEquals(wide, DashStrip(c, 2).let { it.stored(it.shown(wide)) })
+    }
+
     @Test fun offGridNeverFits() = assertFalse(DashGrid.fits(emptyList(), null, 3, 0, 2, 1, 2))
 
     @Test fun groupsCanOverrideTheArea() {

@@ -270,20 +270,33 @@ class DrawerEditTest : DrawerTest() {
         tapIcon("Notes"); assertEquals(listOf("Notes"), launched)
         tap("Social"); assertTrue(x("Chat") < x("Forum")); tap("Ungrouped"); settle(900)
         editMode(); tap("→  Move to right"); assertEquals(false, config.dashBottomByGroup["all"]); assertTrue(x("Notes") > x("Clock"))
-        // moving within the area and into it
-        fun at(x: Int, y: Int) = centre(icon("Notes")).let { n -> val step = centre(icon("Radio")).x - n.x; Offset(n.x + (x - 2) * step, n.y + with(ui.density) { y * dashRowHeight(config).toPx() }) }
+        assertShows("Width 3"); tap("+"); assertEquals(4, config.dashRowsByGroup["all"]); tap("−")
+        // the top of the phone is on the right: a column further is below, a row further to the left
         config = config.copy(dash = config.dash + DashItem("r", "all", appKey = key("Radio"), x = 3), columnsLandscape = 8); settle()
+        val notes = centre(icon("Notes")); val step = centre(icon("Radio")).y - notes.y; assertEquals(notes.x, centre(icon("Radio")).x, 1f); assertTrue(step > 0)
+        val across = with(ui.density) { dashRowHeight(config).toPx() }
+        fun at(x: Int, y: Int) = Offset(notes.x - y * across, notes.y + (x - 2) * step)
         carry(icon("Clock"), at(0, 1)); assertEquals(0 to 1, config.dash.first { it.appKey == key("Clock") }.let { it.x to it.y })
         carry(icon("Notes"), at(1, 1)); assertEquals(1 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y })
+        carry(icon("Notes"), at(0, 1)); assertEquals(0 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y }); config.dash.filter { it.groupId == "all" }.let { l -> assertEquals(l.size, l.map { it.x to it.y }.toSet().size) }
     }
 
-    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun aHighAreaScrollsAtTheSide() {
-        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes")), DashItem("b", "all", appKey = key("Clock"), y = 7)), dashRows = 8); Phone.turn(1); open()
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun widgetsResizeAtTheSide() {
+        config = config.copy(dash = listOf(DashItem("w", "all", widgetId = 9, w = 2)), dashRows = 3); Phone.turn(1); open(); editMode()
+        press(icon("Widget")); tap("Resize"); assertGone("Height 1")
+        val b = icon("Widget").fetchSemanticsNode().boundsInRoot; val across = with(ui.density) { dashRowHeight(config).toPx() }
+        assertTrue(b.height > b.width); val edge = Offset(b.right, b.center.y)
+        ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(edge); glide(edge, edge + Offset(across, 0f)); up() }
+        settle(); assertEquals(listOf(0, 0, 2, 2), config.dash.single().let { listOf(it.x, it.y, it.w, it.h) })
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun aSideAreaTooHighForTheScreenScrolls() {
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes"), x = 2)), iconSize = 90); Phone.turn(1); open()
         fun y() = icon("Notes").fetchSemanticsNode().positionInRoot.y
         for (edit in listOf(false, true)) {
             if (edit) editMode()
             val before = y(); swipe(icon("Notes"), Offset(0f, -90f)); val after = y(); assertTrue("edit $edit: $before to $after", after < before)
-            swipe(icon("Notes"), Offset(0f, 90f)); assertEquals(0, config.dash.first().y); assertEquals(0, closed)
+            swipe(icon("Notes"), Offset(0f, 90f)); assertEquals(2, config.dash.first().x); assertEquals(0, closed)
         }
     }
 
