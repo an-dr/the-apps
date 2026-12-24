@@ -22,7 +22,13 @@ import com.quickdrawer.app.data.BackgroundMode
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.CategoryStore
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), OpensApps {
+    override val opener = AppOpener()
+    override var openingStyle = com.quickdrawer.app.data.AppOpening.SYSTEM
+        private set
+    /** An app was opened: the drawer stays under it until it covers the screen. */
+    private var leaving = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Our own home screen carries the drawer itself; a second one on top would only be slower
@@ -40,6 +46,7 @@ class MainActivity : ComponentActivity() {
                 var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
                 var isLoading by remember { mutableStateOf(true) }
                 var config by remember { mutableStateOf(store.load()) }
+                androidx.compose.runtime.SideEffect { openingStyle = config.opening }
                 val blurSupported = rememberBlurSupported(this)
 
                 LaunchedEffect(config.background, config.blurRadius, config.dimAmount, blurSupported) {
@@ -65,7 +72,13 @@ class MainActivity : ComponentActivity() {
                     currentConfig = { config },
                     setConfig = { config = it },
                     blurSupported = blurSupported,
-                    onLaunchApp = { entry, bounds -> launchEntry(entry, bounds, config.opening); finish() },
+                    onLaunchApp = { entry, bounds -> 
+                        launchEntry(entry, bounds, config.opening, config)
+                        if (opener.sheet == null) finish() else {
+                            leaving = true
+                            window.decorView.postDelayed({ if (leaving) finish() }, 1200) // the app didn't open
+                        }
+                    },
                     onDismiss = { finish() },
                     closeSignal = closeSignal,
                     onClosing = { animateBackground(config, blurSupported, 0f, 160L) },
@@ -79,6 +92,7 @@ class MainActivity : ComponentActivity() {
                         lastDragFraction = f
                     }
                 )
+                com.quickdrawer.app.ui.OpeningLayer(opener, apps)
             }
         }
     }
@@ -86,7 +100,9 @@ class MainActivity : ComponentActivity() {
     private val widgetAdder = WidgetAdder(this)
 
     override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); Widgets.startListening(this) }
-    override fun onStop() { super.onStop(); if (instance?.get() === this) visible = false; Widgets.stopListening(this) }
+    override fun onPause() { super.onPause(); opener.onPause() }
+    override fun onResume() { super.onResume(); opener.clear() }
+    override fun onStop() { super.onStop(); opener.clear(); if (leaving) finish(); if (instance?.get() === this) visible = false; Widgets.stopListening(this) }
 
     /** Bumped to ask the drawer to close with its normal exit animation (used by the toggle shortcut). */
     private var startedAt = 0L

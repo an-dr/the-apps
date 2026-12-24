@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -65,8 +66,29 @@ class ActivitiesTest {
     @Test fun drawerLaunchesAnAppAndCloses() {
         val a = drawer().get()
         icon("Notes").performClick(); go(300)
-        assertEquals("com.notes.Main", shadowOf(a).nextStartedActivity.component?.className); assertTrue(a.isFinishing)
+        assertEquals("com.notes.Main", shadowOf(a).nextStartedActivity.component?.className)
+        assertNotNull(a.opener.sheet); assertFalse(a.isFinishing) // under the app until that covers it
+        running.last().pause().stop(); assertTrue(a.isFinishing); assertNull(a.opener.sheet)
     }
+
+    @Test fun drawerClosesAtOnceWithoutTheAnimationOrWithoutTheApp() {
+        val a = drawer(DrawerConfig(keepAlive = false, marginV = 0, appOpening = com.quickdrawer.app.data.AppOpening.FADE)).get()
+        icon("Notes").performClick(); go(300); assertTrue(a.isFinishing)
+        val b = drawer().get(); icon("Notes").performClick(); go(300); assertFalse(b.isFinishing); go(1500); assertTrue(b.isFinishing)
+    }
+
+    @Test fun widgetsOpenTheirAppsAnimated() {
+        val a = home(HomeLayout(seeded = true)).get(); val info = Phone.widget("com.notes", "W"); Phone.placeWidget(5, info); until("apps shown") { !a.isFinishing && com.quickdrawer.app.data.AppRepository.apps.value != null }
+        val v = Widgets.createView(a, 5, info).apply { layout(0, 0, 200, 100) }; val c = v.context as WidgetContext
+        val theirs = android.os.Bundle().apply { putInt("flags", 7); putBoolean("b", true); putLong("l", 1); putString("s", "x"); putInt("theirAnim", 1); putParcelable("p", Offset(0f, 0f).let { android.graphics.Point(1, 2) }) }
+        val all = c.animated(theirs, "com.notes")!!; assertEquals(7, all.getInt("flags")); assertFalse(all.containsKey("theirAnim")); assertTrue(all.size() > 6)
+        assertNull(a.opener.sheet) // a button may do something else
+        a.opener.onPause(); assertEquals(200f, a.opener.sheet!!.from.width); assertEquals(5, a.opener.fromWidget); go(200)
+        go(1500); assertNull(a.opener.sheet) // nothing came
+        c.animated(null, "com.google.android.googlequicksearchbox"); a.opener.onPause(); assertNull(a.opener.sheet)
+        val pi = android.app.PendingIntent.getActivity(a, 0, Intent("open"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        c.startIntentSender(pi.intentSender, null, 0, 0, 0, null)
+        assertEquals(theirs, WidgetContext(Phone.ctx, 1).animated(theirs, "x"))    }
 
     @Test fun drawerActsAsAToggle() {
         val c = drawer(); val a = c.get()
@@ -173,15 +195,16 @@ class ActivitiesTest {
     }
 
     @Test fun swipingHomeTellsAndroidWhereTheIconIs() {
-        val answers = mutableListOf<android.graphics.RectF?>()
-        val hears = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { m -> @Suppress("DEPRECATION") answers += m.data.getParcelable("gesture_nav_contract_icon_position"); true })
+        val answers = mutableListOf<android.graphics.RectF?>(); var done: android.os.Message? = null
+        val hears = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { m -> @Suppress("DEPRECATION") run { answers += m.data.getParcelable("gesture_nav_contract_icon_position"); done = m.data.getParcelable("gesture_nav_contract_finish_callback") }; true })
         fun press(pkg: String, call: android.os.Message = android.os.Message.obtain().apply { replyTo = hears }) = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).putExtra("gesture_nav_contract_v1", android.os.Bundle().apply {
             putParcelable(Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName(pkg, "$pkg.Main")); putParcelable(Intent.EXTRA_USER, android.os.Process.myUserHandle()); putParcelable("android.intent.extra.REMOTE_CALLBACK", call)
         })
         val c = home(HomeLayout(seeded = true, items = listOf(HomeItem("n", x = 1, y = 1, appKey = "com.notes/com.notes.Main")))); until("apps shown") { has("Notes") }; go()
         fun back(i: Intent) { c.pause().stop().newIntent(i).start().resume(); go() }
-        back(press("com.notes")); assertTrue(icon("Notes").fetchSemanticsNode().boundsInRoot.contains(Offset(answers.single()!!.centerX(), answers.single()!!.centerY())))
-        back(press("com.other")); back(press("com.notes", android.os.Message.obtain())); back(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); assertEquals(1, answers.size)
+        back(press("com.notes")); shadowOf(android.os.Looper.getMainLooper()).idle(); val first = answers.first()!!; assertTrue(answers.all { it == first }); assertTrue(icon("Notes").fetchSemanticsNode().boundsInRoot.contains(Offset(first.centerX(), first.centerY()))); val n = answers.size
+        c.get().onUserInteraction(); done?.let { it.replyTo.send(it) }; go(100)
+        back(press("com.other")); back(press("com.notes", android.os.Message.obtain())); back(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); assertEquals(n, answers.size)
     }
 
     @Test fun otherAppsCanAskToAddAShortcut() {

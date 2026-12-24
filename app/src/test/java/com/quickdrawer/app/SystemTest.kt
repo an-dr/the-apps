@@ -223,6 +223,14 @@ class SystemTest {
         assertEquals(com.quickdrawer.app.data.AppOpening.SYSTEM, DrawerConfig(inAppAnimations = false).opening)
     }
 
+    @Test fun appsStartInTheirOwnColour() {
+        Phone.install("com.maps", "Maps")
+        assertEquals(1f, StartColours.plain(ctx).alpha)
+        assertNull(StartColours.of(ctx, android.content.ComponentName("com.none", "")))
+        // our own theme is see-through, so it has none to offer
+        assertNull(StartColours.of(ctx, android.content.ComponentName(ctx, MainActivity::class.java)))
+    }
+
     @Test fun workProfileCanBePaused() {
         assertNull(WorkProfile.user(ctx))
         Phone.addWorkProfile()

@@ -1,0 +1,71 @@
+package com.quickdrawer.app
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.ui.geometry.Rect
+import kotlin.math.roundToInt
+
+/** Where a closing app goes: [at] in window pixels, and what is there. */
+class Landing(val at: Rect, val picture: Bitmap)
+
+/**
+ * The icon on its way with a closing app. Android's gesture code fades the app's window out as it shrinks and, at the
+ * same time, stretches this surface over the same rectangle, so the window turns into the icon. The real icon stays
+ * hidden until it says that it is done.
+ */
+class ClosingIcon(private val activity: Activity, private val onLanded: () -> Unit) {
+    private var view: SurfaceView? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val tooLong = Runnable { finish() }
+
+    fun start(question: GestureHome, landing: Landing) {
+        finish()
+        val origin = IntArray(2).also { activity.window.decorView.getLocationOnScreen(it) }
+        val onScreen = landing.at.translate(origin[0].toFloat(), origin[1].toFloat())
+        val done = Message.obtain().apply { replyTo = Messenger(Handler(Looper.getMainLooper()) { finish(); true }) }
+        // the place is needed at once; the surface follows as soon as it exists
+        question.closeInto(onScreen, null, done)
+        main.postDelayed(tooLong, 1500)
+        if (Build.VERSION.SDK_INT < 29) return
+        val v = SurfaceView(activity)
+        v.setZOrderOnTop(true)
+        v.holder.setFormat(PixelFormat.TRANSLUCENT)
+        v.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) = Unit
+            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, height: Int) {
+                val c = runCatching { h.lockHardwareCanvas() }.getOrNull() ?: return
+                c.drawColor(0, PorterDuff.Mode.CLEAR)
+                c.drawBitmap(landing.picture, null, android.graphics.Rect(0, 0, w, height), Paint(Paint.FILTER_BITMAP_FLAG))
+                h.unlockCanvasAndPost(c)
+                if (view === v) question.closeInto(onScreen, v.surfaceControl, done)
+            }
+            override fun surfaceDestroyed(h: SurfaceHolder) = Unit
+        })
+        view = v
+        activity.findViewById<ViewGroup>(android.R.id.content).addView(v, FrameLayout.LayoutParams(landing.at.width.roundToInt(), landing.at.height.roundToInt()).apply {
+            leftMargin = landing.at.left.roundToInt(); topMargin = landing.at.top.roundToInt()
+        })
+    }
+
+    /** Done, or the user touched the screen already. */
+    fun finish() {
+        main.removeCallbacks(tooLong)
+        onLanded()
+        val old = view ?: return
+        view = null
+        // a moment later, so the real icon is there before this one goes
+        main.postDelayed({ (old.parent as? ViewGroup)?.removeView(old) }, 50)
+    }
+}

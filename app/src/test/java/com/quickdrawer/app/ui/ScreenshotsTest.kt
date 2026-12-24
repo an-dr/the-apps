@@ -95,6 +95,18 @@ class ScreenshotsTest : DrawerTest() {
         topText("Resize").performClick(); settle(900); shoot("home-resize")
     }
 
+    /** An app growing out of its icon. */
+    @Test fun openingSheet() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }; val o = com.quickdrawer.app.AppOpener()
+        val layout = HomeLayout(items = all.take(8).mapIndexed { i, a -> HomeItem("$i", x = i % 4, y = i / 4 * 2, appKey = a.key()) })
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, config, layout, {}, 0, 1, DrawerSlide(), { a, r -> o.open(a, r!!, config) }, {}, {}, { _, _, _ -> }); OpeningLayer(o, all) }
+        }
+        settle(1500); byHand(); val at = centre(icon("Photos"))
+        ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }
+        repeat(4) { settle(35); shoot("sheet-$it") }
+    }
+
     /** Halfway between two pages, in each style. */
     @Test fun pageSwipes() {
         val all = labels.mapIndexed { i, n -> app(i, n) }

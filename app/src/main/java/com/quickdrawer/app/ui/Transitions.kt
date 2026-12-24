@@ -40,7 +40,7 @@ internal fun openingWindow(style: AppOpening, icon: Rect, w: Float, h: Float, t:
     val full = Rect(0f, 0f, w, h)
     return when (style) {
         AppOpening.GROW, AppOpening.REVEAL -> lerpRect(icon, full, t) to (t * 4f).coerceAtMost(1f)
-        AppOpening.SLIDE -> full.translate(0f, h * (1f - t)) to 1f
+        AppOpening.SLIDE -> lerpRect(Rect(w * 0.04f, h * 0.4f, w * 0.96f, h * 1.32f), full, t) to (t * 1.7f).coerceAtMost(1f)
         AppOpening.ZOOM -> full.scaled(0.8f + 0.2f * t) to (t * 1.7f).coerceAtMost(1f)
         AppOpening.FADE, AppOpening.SYSTEM -> full to t
         AppOpening.NONE -> full to if (t > 0f) 1f else 0f

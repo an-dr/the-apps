@@ -269,16 +269,24 @@ class HomeScreenTest : ScreenTest() {
 
     @Test fun closingAppsFindTheirIcon() {
         val me = android.os.Process.myUserHandle()
-        fun at(n: String, user: android.os.UserHandle = me) = icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), user)?.center
+        fun at(n: String, user: android.os.UserHandle = me) = icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), user)?.also { assertTrue(it.picture.width > 0) }?.at?.center
         fun near(a: Offset?, b: Offset) = assertTrue("$a $b", a != null && (a - b).getDistance() < 30f)
         layout = layout.copy(items = layout.items + item("Bank", 1, page = 1) + HomeItem("f", x = 2, y = 2, w = 2, h = 2, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.notes/com.notes.Main")))
         open(); near(at("Maps"), centre(icon("Maps"))); near(at("Clock"), centre(icon("Clock")))
         assertNull(at("Bank")); assertNull(at("Maps", Phone.workUser)); assertNull(at("Nothing"))
         near(at("Notes"), centre(icon("Notes"))) // on its own, rather than the one in the folder
         assertTrue(icon("Folder Trip").fetchSemanticsNode().boundsInRoot.contains(at("Radio")!!))
-        touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last()); at("Maps"); change { returns++ }; go(900); near(at("Maps"), centre(icon("Maps")))
+        touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last()); at("Maps"); change { returns++ }; change { icons.landed() }; go(900); near(at("Maps"), centre(icon("Maps")))
         for (b in com.quickdrawer.app.data.LaunchBackdrop.entries) { config = config.copy(launchBackdrop = b); touch { click(centre(icon("Maps"))) }; change { returns++ }; go(1500) }
         assertEquals(4, launched.size)
+    }
+
+    @Test fun appsOpenedFromAWidgetCloseIntoIt() {
+        Phone.placeWidget(5, Phone.widget("com.maps", "W")); layout = layout.copy(items = layout.items + HomeItem("w", y = 2, w = 2, h = 2, widgetId = 5)); open()
+        fun from(widget: Int?, pkg: String = "com.maps") = icons.closing(android.content.ComponentName(pkg, "$pkg.Main"), android.os.Process.myUserHandle(), widget)
+        assertTrue(from(5)!!.at.width > cellW() * 1.5f); change { icons.landed() }
+        assertTrue(from(null)!!.at.width < cellW()); change { icons.landed() } // opened from its icon
+        assertTrue(from(5, "com.notes")!!.at.width < cellW()) // the widget belongs to another app
     }
 
     @Test fun pagesTurnInEveryStyle() {

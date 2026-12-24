@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.quickdrawer.app.Widgets
+import com.quickdrawer.app.createView
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.DashGrid
 import com.quickdrawer.app.data.DashItem
@@ -528,7 +529,7 @@ internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (Ap
         return
     }
     AndroidView(
-        factory = { c -> Widgets.host(c).createView(c, id, info).apply { setPadding(0, 0, 0, 0); onView(this) } },
+        factory = { c -> Widgets.createView(c, id, info).apply { setPadding(0, 0, 0, 0); onView(this) } },
         update = { v -> v.reportSize(w.value, h.value) },
         modifier = Modifier.fillMaxSize()
     )
