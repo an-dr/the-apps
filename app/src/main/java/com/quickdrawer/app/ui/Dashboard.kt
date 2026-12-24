@@ -1,5 +1,10 @@
 package com.quickdrawer.app.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import android.appwidget.AppWidgetHostView
 import android.os.Bundle
 import android.util.SizeF
@@ -298,13 +303,27 @@ fun Dashboard(
                                     if (!dragging && !editable) selected = null
                                 }
                             }
+                            .then(
+                                // touches are handled above; this is what screen readers see and press.
+                                // Outside edit mode a widget speaks for itself
+                                if (item.isApp || editable) Modifier.semantics(mergeDescendants = true) {
+                                    contentDescription = if (item.isApp) appsNow[item.appKey]?.label ?: "App" else "Widget"
+                                    role = Role.Button
+                                    onClick {
+                                        val app = appsNow[item.appKey]
+                                        if (!item.isApp) { selected = item.id; widgetMenu = item.id to itemBounds }
+                                        else if (app != null) if (editable) onMenuNow(app, iconBounds) else onLaunchNow(app, iconBounds)
+                                        true
+                                    }
+                                } else Modifier
+                            )
                             .then(if (isSel) Modifier.border(2.dp, Accent, RoundedCornerShape(18.dp)) else Modifier)
                             .clip(RoundedCornerShape(18.dp))
                     ) {
                         if (item.isApp) {
                             val app = apps[item.appKey]
                             if (app != null) Image(
-                                iconFor(app), app.label,
+                                iconFor(app), null,
                                 Modifier
                                     .align(Alignment.Center)
                                     .size(iconSize)

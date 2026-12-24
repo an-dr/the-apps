@@ -4,6 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.kotlinx.kover")
 }
 
 // Versioning: versionName comes from version.properties (bump MAJOR/MINOR by hand),
@@ -14,6 +15,16 @@ val versionProps = Properties().apply {
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
 val appVersionName = "${versionProps["MAJOR"]}.${versionProps["MINOR"]}.$buildNumber"
 val appVersionCode = 100 + buildNumber
+
+// The Android versions the tests simulate (14, 13 and 9). Robolectric would download them itself while the tests
+// run; through Gradle they are cached and retried like every other dependency.
+val simulatedAndroidDir = layout.buildDirectory.dir("simulated-android")
+val simulatedAndroid by tasks.registering(Copy::class) {
+    listOf("14-robolectric-10818077", "13-robolectric-9030017", "9-robolectric-4913185-2").forEach { version ->
+        from(configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$version-i7")).apply { isTransitive = false })
+    }
+    into(simulatedAndroidDir)
+}
 
 android {
     namespace = "com.quickdrawer.app"
@@ -63,15 +74,38 @@ android {
         textReport = true
     }
 
+    // Robolectric runs the real Android framework on the JVM, so screens are tested without a device
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        all {
+            it.maxHeapSize = "4g"
+            it.dependsOn(simulatedAndroid)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", simulatedAndroidDir.get().asFile.path)
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
 }
 
+// Coverage of the whole app, screens included. Only generated code is left out.
+kover.reports {
+    filters.excludes.androidGeneratedClasses()
+    verify.rule("Lines covered by tests, in percent") { minBound(85) }
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
+    testImplementation(platform("androidx.compose:compose-bom:2025.05.00"))
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("org.mockito:mockito-core:5.17.0")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.test.ext:junit-ktx:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
     implementation("androidx.activity:activity-compose:1.10.1")

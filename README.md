@@ -17,6 +17,10 @@ Every push to `main` runs the unit tests and lint, builds the APK and publishes 
 
 Local build (Android SDK, JDK 17, Gradle 8.11+): `gradle testDebugUnitTest lintDebug assembleDebug`
 
+## Tests
+
+`gradle testDebugUnitTest` runs everything without a device: Robolectric simulates Android, and the screens are touched like a finger would. Pushes to other branches only run the tests (`tests.yml`); on `main` a release is only made if every test passes and at least 85% of the lines are covered. `python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml --missed` lists what no test reaches (after `gradle koverXmlReportDebug`).
+
 ## Code
 - `data/`: config and layout models with their storage. `HomeLayout` is pure logic and unit-tested.
 - `ui/`: Compose screens. `DrawerScreen`, `HomeScreen`, `SearchScreen` and `SettingsDialog` are the entry points.
