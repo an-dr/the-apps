@@ -172,6 +172,37 @@ class ActivitiesTest {
         a.showDrawer(); go(1500); c.pause().stop().start().resume(); c.newIntent(press); assertFalse(a.drawerOpen)
     }
 
+    @Test fun swipingHomeTellsAndroidWhereTheIconIs() {
+        val answers = mutableListOf<android.graphics.RectF?>()
+        val hears = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { m -> @Suppress("DEPRECATION") answers += m.data.getParcelable("gesture_nav_contract_icon_position"); true })
+        fun press(pkg: String, call: android.os.Message = android.os.Message.obtain().apply { replyTo = hears }) = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).putExtra("gesture_nav_contract_v1", android.os.Bundle().apply {
+            putParcelable(Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName(pkg, "$pkg.Main")); putParcelable(Intent.EXTRA_USER, android.os.Process.myUserHandle()); putParcelable("android.intent.extra.REMOTE_CALLBACK", call)
+        })
+        val c = home(HomeLayout(seeded = true, items = listOf(HomeItem("n", x = 1, y = 1, appKey = "com.notes/com.notes.Main")))); until("apps shown") { has("Notes") }; go()
+        fun back(i: Intent) { c.pause().stop().newIntent(i).start().resume(); go() }
+        back(press("com.notes")); assertTrue(icon("Notes").fetchSemanticsNode().boundsInRoot.contains(Offset(answers.single()!!.centerX(), answers.single()!!.centerY())))
+        back(press("com.other")); back(press("com.notes", android.os.Message.obtain())); back(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); assertEquals(1, answers.size)
+    }
+
+    @Test fun otherAppsCanAskToAddAShortcut() {
+        val site = android.content.pm.ShortcutInfo.Builder(Phone.ctx, "site").setShortLabel("My site").setIntent(Intent(Intent.ACTION_VIEW)).build()
+        fun request(accepted: Boolean): android.os.Parcelable {
+            val asker = Class.forName("android.content.pm.IPinItemRequest")
+            val answers = java.lang.reflect.Proxy.newProxyInstance(asker.classLoader, arrayOf(asker)) { _, m, _ -> when (m.name) { "isValid" -> true; "accept" -> accepted; "getShortcutInfo" -> site; else -> null } }
+            return android.content.pm.LauncherApps.PinItemRequest::class.java.getDeclaredConstructor(asker, Int::class.javaPrimitiveType)
+                .apply { isAccessible = true }.newInstance(answers, android.content.pm.LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT)
+        }
+        fun ask(accepted: Boolean, button: String) {
+            val a = Robolectric.buildActivity(PinActivity::class.java, Intent("android.content.pm.action.CONFIRM_PIN_SHORTCUT").putExtra(android.content.pm.LauncherApps.EXTRA_PIN_ITEM_REQUEST, request(accepted))).setup().also { running += it; go() }.get()
+            assertTrue(ui.onAllNodesWithText("My site").fetchSemanticsNodes().isNotEmpty())
+            ui.onAllNodesWithText(button).onLast().performClick(); go(300); assertTrue(a.isFinishing)
+        }
+        ask(true, "Cancel"); ask(false, "Add to home screen"); assertTrue(HomeStore.layout.items.isEmpty())
+        ask(true, "Add to home screen"); ask(true, "Add to home screen") // only once
+        assertEquals("${Phone.ctx.packageName}/#site", HomeStore.layout.items.single().appKey); assertEquals("My site", Shortcuts.entries.single().label)
+        assertNotNull(Shortcuts.entries.single().badge)
+    }
+
     @Test fun appsAreDraggedOutOfTheDrawer() {
         val a = home(HomeLayout(seeded = true)).get(); a.showDrawer(); go(1500); until("apps shown") { has("Notes") }
         icon("Notes").performTouchInput { down(center); advanceEventTime(700); move() }; go(100)

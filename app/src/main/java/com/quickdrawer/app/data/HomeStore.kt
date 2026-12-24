@@ -31,8 +31,10 @@ object HomeStore {
     }
 
     fun set(ctx: Context, new: HomeLayout) {
+        val old = layout
         layout = new
         loaded = true
+        com.quickdrawer.app.Shortcuts.release(ctx, old, new)
         runCatching {
             // write aside, then swap: a crash mid-write can't leave half a layout
             val tmp = File(ctx.filesDir, "home_layout.tmp")

@@ -38,6 +38,7 @@ class HomeScreenTest : ScreenTest() {
     private var homePresses by mutableIntStateOf(0)
     private var returns by mutableIntStateOf(1)
     private val slide = DrawerSlide()
+    private val icons = HomeIcons()
     private val launched = mutableListOf<String>()
     private var notifications = 0
     private var settingsOpened = 0
@@ -50,7 +51,7 @@ class HomeScreenTest : ScreenTest() {
             SideEffect { slide.scope = scope }
             HomeScreen(
                 apps, config, layout, { layout = it }, homePresses, returns, slide,
-                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }
+                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }, icons
             )
         }
         settle(800)
@@ -264,6 +265,37 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(1 to 2, plan(260f, 130f, 3, 2, 1).let { it.large.size to it.small.size })
         val p = plan(260f, 260f, 9); assertTrue(p.small.all { p.plate.contains(it.center) && p.large.none { l -> l.overlaps(it) } }); assertNull(p.spot(7))
         assertTrue(plan(120f, 120f, 9).large.all { it.width < 80f }) // never fewer places than cells
+    }
+
+    @Test fun closingAppsFindTheirIcon() {
+        val me = android.os.Process.myUserHandle()
+        fun at(n: String, user: android.os.UserHandle = me) = icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), user)?.center
+        fun near(a: Offset?, b: Offset) = assertTrue("$a $b", a != null && (a - b).getDistance() < 30f)
+        layout = layout.copy(items = layout.items + item("Bank", 1, page = 1) + HomeItem("f", x = 2, y = 2, w = 2, h = 2, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.notes/com.notes.Main")))
+        open(); near(at("Maps"), centre(icon("Maps"))); near(at("Clock"), centre(icon("Clock")))
+        assertNull(at("Bank")); assertNull(at("Maps", Phone.workUser)); assertNull(at("Nothing"))
+        near(at("Notes"), centre(icon("Notes"))) // on its own, rather than the one in the folder
+        assertTrue(icon("Folder Trip").fetchSemanticsNode().boundsInRoot.contains(at("Radio")!!))
+        touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last()); at("Maps"); change { returns++ }; go(900); near(at("Maps"), centre(icon("Maps")))
+        for (b in com.quickdrawer.app.data.LaunchBackdrop.entries) { config = config.copy(launchBackdrop = b); touch { click(centre(icon("Maps"))) }; change { returns++ }; go(1500) }
+        assertEquals(4, launched.size)
+    }
+
+    @Test fun pagesTurnInEveryStyle() {
+        layout = layout.copy(items = layout.items + item("Bank", 1, page = 1)); open(); val mid = Offset(size.width * 0.7f, size.height * 0.5f)
+        for (s in com.quickdrawer.app.data.PageTransition.entries) {
+            change { config = config.copy(pageTransition = s) }; assertTrue(centre(icon("Maps")).x > 0)
+            screen().performTouchInput { down(mid); glide(mid, mid - Offset(size.width * 0.5f, 0f)) }; go(100)
+            screen().performTouchInput { up() }; go(900); assertTrue("$s", centre(icon("Bank")).x > 0)
+            change { homePresses++ }; go(900)
+        }
+    }
+
+    @Test fun shortcutsBehaveLikeApps() {
+        val site = Phone.entry("Maps").copy(activityName = "#site", label = "Site", badge = Phone.entry("Maps").icon)
+        apps = apps + site; layout = layout.copy(items = layout.items + HomeItem("s", x = 2, y = 2, appKey = "com.maps/#site") + HomeItem("gone", x = 3, y = 3, appKey = "com.maps/#gone")); open()
+        touch { click(centre(icon("Site"))) }; assertEquals("Site", launched.single()); assertTrue(showsIcon("App")) // not replaced by the app itself
+        change { returns++ }; go(900); hold(centre(icon("Site"))); assertShows("Remove from home screen"); assertGone("Uninstall"); press("Remove from home screen"); assertNull(layout["s"])
     }
 
     @Test fun everySideResizes() {

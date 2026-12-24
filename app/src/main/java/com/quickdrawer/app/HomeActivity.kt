@@ -49,6 +49,7 @@ import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeStore
 import com.quickdrawer.app.data.styled
+import com.quickdrawer.app.ui.HomeIcons
 import com.quickdrawer.app.ui.HomeScreen
 import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.delay
@@ -87,6 +88,7 @@ class HomeActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         HomeStore.load(this)
+        Shortcuts.refresh(this)
         reloadConfig()
         KeepAliveService.sync(this)
         AppWatcher.start(this)
@@ -115,14 +117,15 @@ class HomeActivity : ComponentActivity() {
                 }
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(
-                        apps = named,
+                        apps = named + Shortcuts.entries,
                         config = remember(layout, config) { layout.styled(config) },
                         layout = layout,
                         onLayout = { HomeStore.set(this@HomeActivity, it) },
                         homePresses = homePresses,
                         returns = returns,
                         slide = slide,
-                        onLaunch = { app, from -> launchEntry(app, from.takeIf { config.inAppAnimations }) },
+                        icons = homeIcons,
+                        onLaunch = { app, from -> launchEntry(app, from, config.opening) },
                         onNotifications = { openNotifications(this@HomeActivity) },
                         onSettings = { settings = true },
                         onAddWidget = ::addWidget
@@ -162,7 +165,7 @@ class HomeActivity : ComponentActivity() {
                                 setConfig = { config = it },
                                 blurSupported = blurSupported,
                                 onLaunchApp = { app, from ->
-                                    launchEntry(app, from)
+                                    launchEntry(app, from, config.opening)
                                     leaving = true
                                     // normally closed in onStop, unseen; this is for an app that didn't open
                                     main.postDelayed({ if (leaving) { leaving = false; slide.settle(false) } }, 1200)
@@ -180,6 +183,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     private val slide = DrawerSlide()
+    private val homeIcons = HomeIcons()
     /** An app was opened from the drawer: close it once the home screen is out of sight. */
     private var leaving = false
     private var startedAt = 0L
@@ -232,6 +236,7 @@ class HomeActivity : ComponentActivity() {
         shown = this
         startedAt = SystemClock.uptimeMillis()
         returns++
+        Shortcuts.refreshMissing(this)
         Widgets.startListening(this)
     }
 
@@ -255,10 +260,17 @@ class HomeActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (!intent.hasCategory(Intent.CATEGORY_HOME)) return
         MainActivity.instance?.get()?.takeIf { !it.isFinishing }?.finish()
+        // coming from an app: it shrinks into its icon, and the page stays the one it was opened from
+        val arriving = shown == null || SystemClock.uptimeMillis() - startedAt < 700
+        val from = GestureHome.from(intent)
+        if (from != null && config.closeIntoIcon && config.inAppAnimations) homeIcons.closing(from.app, from.user)?.let { r ->
+            val at = IntArray(2).also { window.decorView.getLocationOnScreen(it) }
+            from.closeInto(r.translate(at[0].toFloat(), at[1].toFloat()))
+        }
         when {
-            !slide.open -> homePresses++
+            !slide.open -> if (!arriving) homePresses++
             // arriving from another app: be home at once; pressed on the drawer: slide it away
-            SystemClock.uptimeMillis() - startedAt < 700 -> slide.snapClosed()
+            arriving -> slide.snapClosed()
             else -> slide.settle(false)
         }
     }

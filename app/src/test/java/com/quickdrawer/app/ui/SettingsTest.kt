@@ -146,6 +146,19 @@ class SettingsTest : DrawerTest() {
         renderIcon(apps.first(), config, 0)
     }
 
+    @Test fun openingAndSwipePages() {
+        com.quickdrawer.app.HomeRole.setEnabled(Phone.ctx, true); settings("Opening apps")
+        choose("App", "Slide up"); assertEquals(AppOpening.SLIDE, config.appOpening); choose("Home screen behind it", "Sinks back"); assertEquals(LaunchBackdrop.SINK, config.launchBackdrop)
+        toggle("Shrink into the icon"); assertFalse(config.closeIntoIcon)
+        goTo("Page swipes"); for (t in PageTransition.entries) { choose("Style", prettyEnum(t)); assertEquals(t, config.pageTransition) }
+        config = config.copy(inAppAnimations = false); settle(); toggle("Turn animations on"); assertTrue(config.inAppAnimations)
+        config = config.copy(inAppAnimations = false); goTo("Opening apps"); toggle("Turn animations on"); assertTrue(config.inAppAnimations)
+        // what the preview draws: starts at the icon or off screen, always ends as the whole screen
+        val icon = androidx.compose.ui.geometry.Rect(40f, 40f, 60f, 60f)
+        for (s in AppOpening.entries) assertEquals(androidx.compose.ui.geometry.Rect(0f, 0f, 100f, 200f) to 1f, openingWindow(s, icon, 100f, 200f, 1f))
+        assertEquals(icon, openingWindow(AppOpening.GROW, icon, 100f, 200f, 0f).first)
+    }
+
     @Test fun wallpaperPaletteWhereAndroidsIsGrey() {
         fun hct(c: Int) = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToM3HCT(c, it) }
         assertNull(WallpaperColours.fromWallpaper(emptyList())); assertNull(WallpaperColours.fromWallpaper(listOf(0xFF111111.toInt(), 0xFFEEEEEE.toInt())))

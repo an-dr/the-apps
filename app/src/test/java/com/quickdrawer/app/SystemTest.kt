@@ -203,6 +203,26 @@ class SystemTest {
         assertTrue(HomeStore.layout.items.isEmpty())
     }
 
+    @Test fun shortcutsAreReadFromAndroidAndGivenBack() {
+        val la = shadowOf(ctx.getSystemService(android.content.pm.LauncherApps::class.java))
+        for (id in listOf("chat", "other")) la.addDynamicShortcut(android.content.pm.ShortcutInfo.Builder(ctx, id).setShortLabel(id).setIntent(Intent(Intent.ACTION_VIEW)).build())
+        la.setHasShortcutHostPermission(true)
+        Shortcuts.refresh(ctx); assertTrue(Shortcuts.entries.isEmpty()) // none on the home screen
+        HomeStore.set(ctx, HomeLayout(items = listOf(HomeItem("a", appKey = "${ctx.packageName}/#chat"), HomeItem("b", x = 1, appKey = "com.maps/#x@work"))))
+        Shortcuts.refreshMissing(ctx); assertEquals(listOf("chat"), Shortcuts.entries.map { it.shortcut })
+        HomeStore.set(ctx, HomeLayout()); assertTrue(HomeStore.layout.items.isEmpty())
+    }
+
+    @Test fun appsAndShortcutsOpenInEveryStyle() {
+        Phone.installSome()
+        val a = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); val from = androidx.compose.ui.geometry.Rect(10f, 10f, 60f, 60f)
+        for (style in com.quickdrawer.app.data.AppOpening.entries) for (r in listOf(from, null)) {
+            a.launchEntry(Phone.entry("Maps"), r, style); assertEquals("com.maps", shadowOf(a).nextStartedActivity.component?.packageName)
+        }
+        a.launchEntry(Phone.entry("Maps").copy(activityName = "#gone"), from); assertNull(shadowOf(a).nextStartedActivity)
+        assertEquals(com.quickdrawer.app.data.AppOpening.SYSTEM, DrawerConfig(inAppAnimations = false).opening)
+    }
+
     @Test fun workProfileCanBePaused() {
         assertNull(WorkProfile.user(ctx))
         Phone.addWorkProfile()

@@ -15,14 +15,22 @@ data class AppEntry(
     /** Set for apps in the work profile. */
     val work: android.os.UserHandle? = null,
     /** Can't be used right now: the work profile is paused, or the app was suspended. */
-    val paused: Boolean = false
+    val paused: Boolean = false,
+    /** For a shortcut: the icon of the app it belongs to. */
+    val badge: ImageBitmap? = null
 ) {
+    /** Set for a shortcut an app put on the home screen ("#" and its id in place of the activity). */
+    val shortcut: String? get() = if (activityName.startsWith("#")) activityName.drop(1) else null
+    val savedKey: String get() = "$packageName/$activityName" + if (work != null) WORK_SUFFIX else ""
     /** What groups and hiding go by. The work copy of an app is separate from the personal one. */
     val owner: String get() = if (work != null) packageName + WORK_SUFFIX else packageName
 }
 
 /** Marks work apps in saved keys: "package/activity@work". Not the profile's number, which differs per phone. */
 const val WORK_SUFFIX = "@work"
+
+/** Whether a saved key stands for a shortcut, not an app. */
+fun isShortcut(key: String): Boolean = key.substringAfter('/').startsWith("#")
 
 /** [AppEntry.owner] from a saved key. */
 fun ownerOf(key: String): String = key.substringBefore('/') + if (key.endsWith(WORK_SUFFIX)) WORK_SUFFIX else ""
@@ -56,6 +64,11 @@ data class DrawerConfig(
     val animation: OpenAnimation = OpenAnimation.SCALE,
     val animationMs: Int = 220,
     val inAppAnimations: Boolean = true,
+    val appOpening: AppOpening = AppOpening.GROW,
+    val launchBackdrop: LaunchBackdrop = LaunchBackdrop.ZOOM,
+    /** An app left by swiping home shrinks into its icon. */
+    val closeIntoIcon: Boolean = true,
+    val pageTransition: PageTransition = PageTransition.SHRINK,
     /** Work apps in the drawer and search. */
     val showWork: Boolean = true,
     /** Group for work apps that weren't moved by hand; null = the same rules as for personal apps. */
@@ -264,6 +277,18 @@ data class FolderDef(
 
 @Serializable
 enum class SortMode { NAME, MANUAL }
+
+/** How an app's window appears. */
+@Serializable
+enum class AppOpening { GROW, REVEAL, SLIDE, ZOOM, FADE, SYSTEM, NONE }
+
+/** What the home screen does behind an opening app. */
+@Serializable
+enum class LaunchBackdrop { ZOOM, SINK, STILL }
+
+/** Swiping between home screen pages. */
+@Serializable
+enum class PageTransition { SLIDE, SHRINK, FADE, STACK, CUBE, CAROUSEL }
 
 @Serializable
 enum class OpenAnimation { NONE, FADE, SCALE, SLIDE, POP, RISE, DROP, ZOOM, REVEAL, UNFOLD }

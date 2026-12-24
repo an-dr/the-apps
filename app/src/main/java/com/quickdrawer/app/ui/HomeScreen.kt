@@ -141,6 +141,14 @@ private data class Drag(val item: HomeItem, val size: Size, val grab: Offset, va
     val center: Offset get() = at - grab + Offset(size.width / 2, size.height / 2)
 }
 
+/** Lets the activity ask where an app's icon is, without waiting for a frame. */
+class HomeIcons {
+    internal var find: (android.content.ComponentName, android.os.UserHandle) -> Rect? = { _, _ -> null }
+
+    /** The icon the closing [app] should shrink into; the home screen gets ready for it. Null if none is in view. */
+    fun closing(app: android.content.ComponentName, user: android.os.UserHandle): Rect? = find(app, user)
+}
+
 /**
  * The home screen: pages of apps, folders and widgets, a dock, and the drawer on swipe up.
  *
@@ -161,7 +169,8 @@ fun HomeScreen(
     onNotifications: () -> Unit,
     onSettings: () -> Unit,
     /** The last one is the widget to stack it on, if any. */
-    onAddWidget: (AppWidgetProviderInfo, page: Int, stack: String?) -> Unit
+    onAddWidget: (AppWidgetProviderInfo, page: Int, stack: String?) -> Unit,
+    icons: HomeIcons = remember { HomeIcons() }
 ) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
@@ -171,8 +180,8 @@ fun HomeScreen(
     val folderLook = folderLookFor(config)
     val byKey = remember(apps) { apps.associateBy { it.key() } }
     // an update can rename an app's main activity, so fall back to the package
-    val byPackage = remember(apps) { apps.associateBy { it.owner } }
-    val appOf: (String) -> AppEntry? = { byKey[it] ?: byPackage[com.quickdrawer.app.data.ownerOf(it)] }
+    val byPackage = remember(apps) { apps.filter { it.shortcut == null }.associateBy { it.owner } }
+    val appOf: (String) -> AppEntry? = { byKey[it] ?: if (com.quickdrawer.app.data.isShortcut(it)) null else byPackage[com.quickdrawer.app.data.ownerOf(it)] }
 
     var screen by remember { mutableStateOf(IntSize.Zero) }
     var drag by remember { mutableStateOf<Drag?>(null) }
@@ -197,6 +206,10 @@ fun HomeScreen(
     val zoom = remember { Animatable(1f) }
     val fade = remember { Animatable(1f) }
     var launching by remember { mutableStateOf<String?>(null) }
+    /** Item the last app was opened from. */
+    var openedFrom by remember { mutableStateOf<String?>(null) }
+    /** Item an app is shrinking into right now. */
+    var closingInto by remember { mutableStateOf<String?>(null) }
     /** App that was just dropped and where, for a folder taking it in. */
     var dropped by remember { mutableStateOf<Pair<String, Rect>?>(null) }
     /** Folders being made or coming apart. */
@@ -310,10 +323,11 @@ fun HomeScreen(
     fun launchFrom(app: AppEntry, id: String, from: Rect? = iconBounds[id]) {
         onLaunchNow(app, from)
         if (!animateNow) return
-        launching = id
-        scope.launch { zoom.animateTo(1.1f, tween(260)) }
+        launching = id; openedFrom = id; popped = null
+        val behind = configNow.launchBackdrop
+        scope.launch { zoom.animateTo(behind.scale(1f), tween(260)) }
         scope.launch {
-            fade.animateTo(0.25f, tween(220))
+            fade.animateTo(behind.alpha(1f), tween(220))
             delay(900) // still here: the app didn't open
             launching = null
             launch { zoom.animateTo(1f) }
@@ -420,9 +434,39 @@ fun HomeScreen(
         }
     }
 
+    // Which icon belongs to the app that is closing: the one it was opened from, else any in view
+    androidx.compose.runtime.SideEffect {
+        icons.find = { app, user ->
+            fun AppEntry.isIt() = packageName == app.packageName && (work ?: android.os.Process.myUserHandle()) == user
+            val view = Rect(Offset.Zero, Size(screen.width.toFloat(), screen.height.toFloat()))
+            val here = layoutNow.items.filter { !it.isWidget && (it.page == DOCK || it.page == pager.currentPage) && iconBounds[it.id]?.let { b -> !b.isEmpty && view.overlaps(b) } == true }
+                .sortedBy { if (it.id == openedFrom) 0 else if (it.isApp) 1 else 2 }
+            here.firstNotNullOfOrNull { item ->
+                val inside = item.appKeys.mapNotNull(appOfNow)
+                val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
+                if (i < 0) null else {
+                    closingInto = item.id
+                    val box = iconBounds[item.id]!!
+                    if (item.isFolder) spotsIn(item, box).getOrNull(i) ?: plateIn(item, box) else box.square()
+                }
+            }
+        }
+    }
+
     LaunchedEffect(returns) {
         launching = null
+        val into = closingInto
+        closingInto = null
         if (returns <= 1 || !animateNow) { zoom.snapTo(1f); fade.snapTo(1f); return@LaunchedEffect }
+        if (into != null) {
+            // the window is on its way to where the icon is at rest, so nothing moves; it lands with a small bounce
+            zoom.snapTo(1f); fade.snapTo(1f)
+            delay(300)
+            popped = into
+            return@LaunchedEffect
+        }
+        val behind = configNow.launchBackdrop
+        if (behind == com.quickdrawer.app.data.LaunchBackdrop.STILL) { zoom.snapTo(1f); fade.snapTo(1f); return@LaunchedEffect }
         zoom.snapTo(0.9f); fade.snapTo(0.2f)
         launch { zoom.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f)) }
         fade.animateTo(1f, tween(260))
@@ -726,11 +770,14 @@ fun HomeScreen(
                   alpha = fade.value * (1f - 1.5f * l).coerceAtLeast(0f)
               }
           ) {
-            HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = 2, modifier = Modifier.fillMaxSize()) { page ->
-                Box(Modifier.fillMaxSize().graphicsLayer {
-                    // pages shrink and fade a little as they leave
-                    val away = if (config.inAppAnimations) abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(0f, 1f) else 0f
-                    scaleX = 1f - 0.12f * away; scaleY = scaleX; alpha = 1f - 0.5f * away
+            // The pager only keeps track of the scrolling. The pages are placed here, as some transitions keep one in
+            // place while the next one comes.
+            HorizontalPager(pager, userScrollEnabled = false, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) }
+            for (page in (pager.currentPage - 2).coerceAtLeast(0)..(pager.currentPage + 2).coerceAtMost(pageCount - 1)) key(page) {
+                val offset = { page - pager.currentPage - pager.currentPageOffsetFraction }
+                val style = if (config.inAppAnimations) config.pageTransition else com.quickdrawer.app.data.PageTransition.SLIDE
+                Box(Modifier.offset { IntOffset((style.position(offset()) * screen.width).roundToInt(), 0) }.fillMaxSize().graphicsLayer {
+                    pageTransition(style, offset())
                 }) {
                     // where the item will land
                     val t = target

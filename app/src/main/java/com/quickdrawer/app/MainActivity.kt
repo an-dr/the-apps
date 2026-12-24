@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
                     currentConfig = { config },
                     setConfig = { config = it },
                     blurSupported = blurSupported,
-                    onLaunchApp = { entry, bounds -> launchEntry(entry, bounds); finish() },
+                    onLaunchApp = { entry, bounds -> launchEntry(entry, bounds, config.opening); finish() },
                     onDismiss = { finish() },
                     closeSignal = closeSignal,
                     onClosing = { animateBackground(config, blurSupported, 0f, 160L) },

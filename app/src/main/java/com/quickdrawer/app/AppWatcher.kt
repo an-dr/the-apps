@@ -38,7 +38,7 @@ object AppWatcher {
         fun changed() {
             // updates come in bursts: reload once they settle
             reload?.cancel()
-            reload = scope.launch { delay(600); launch(Dispatchers.Default) { AppRepository.getApps(app, forceRefresh = true) } }
+            reload = scope.launch { delay(600); Shortcuts.refresh(app); launch(Dispatchers.Default) { AppRepository.getApps(app, forceRefresh = true) } }
         }
         fun forget(change: HomeLayout.() -> HomeLayout) {
             HomeStore.load(app)
@@ -57,6 +57,7 @@ object AppWatcher {
             override fun onPackagesUnavailable(pkgs: Array<out String>, user: UserHandle, replacing: Boolean) = changed()
             override fun onPackagesSuspended(pkgs: Array<out String>, user: UserHandle) = changed()
             override fun onPackagesUnsuspended(pkgs: Array<out String>, user: UserHandle) = changed()
+            override fun onShortcutsChanged(pkg: String, shortcuts: MutableList<android.content.pm.ShortcutInfo>, user: UserHandle) = Shortcuts.refresh(app)
         }, Handler(Looper.getMainLooper()))
 
         ContextCompat.registerReceiver(app, object : BroadcastReceiver() {

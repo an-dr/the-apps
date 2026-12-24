@@ -70,7 +70,7 @@ class ScreenshotsTest : DrawerTest() {
         open(); shoot("drawer"); tap("Trip"); shoot("folder-open"); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(); tapIcon("More"); tap("Settings"); shoot("settings")
         page("Icons"); shoot("icons"); page("Customise"); topText("Symbol").performScrollTo(); shoot("icons-custom"); tapIcon("Back")
         page("Colours"); tap("Accent"); shoot("colours-fixed"); tap("Wallpaper"); shoot("colours-wallpaper"); tap("Custom"); shoot("colours-custom"); tapIcon("Back")
-        page("Folders"); shoot("folders"); topText("Border").performScrollTo(); shoot("folders-end"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); shoot("panel")
+        page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Page swipes"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); shoot("panel")
     }
 
     @Test fun homeScreen() {
@@ -93,6 +93,22 @@ class ScreenshotsTest : DrawerTest() {
         settle(1500); byHand(); shoot("home")
         press(icon("Maps")); shoot("home-menu")
         topText("Resize").performClick(); settle(900); shoot("home-resize")
+    }
+
+    /** Halfway between two pages, in each style. */
+    @Test fun pageSwipes() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }
+        var c by androidx.compose.runtime.mutableStateOf(config.copy(iconSize = 60))
+        val layout = HomeLayout(items = (0..1).flatMap { p -> all.take(8).mapIndexed { i, a -> HomeItem("$p$i", page = p, x = i % 4, y = i / 4 * 2, appKey = a.key()) } })
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) }
+        }
+        settle(1500); byHand(); val root = ui.onAllNodes(androidx.compose.ui.test.isRoot())[0]; val from = androidx.compose.ui.geometry.Offset(700f, 1100f)
+        for (s in listOf(com.quickdrawer.app.data.PageTransition.FADE, com.quickdrawer.app.data.PageTransition.STACK, com.quickdrawer.app.data.PageTransition.CUBE, com.quickdrawer.app.data.PageTransition.CAROUSEL)) {
+            c = c.copy(pageTransition = s); settle(100)
+            root.performTouchInput { down(from); glide(from, from - androidx.compose.ui.geometry.Offset(290f, 0f)) }; settle(100); shoot("swipe-${s.name.lowercase()}")
+            root.performTouchInput { glide(from - androidx.compose.ui.geometry.Offset(290f, 0f), from); up() }; settle(900)
+        }
     }
 
     /** Pictures from the middle of a folder being made and coming apart. */

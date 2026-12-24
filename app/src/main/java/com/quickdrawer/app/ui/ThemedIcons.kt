@@ -139,7 +139,7 @@ private class CachedIcon(val icon: ImageBitmap, val paused: Boolean, val rendere
 
 /** Greys out a paused app and puts the briefcase badge on a work app. Drawn on top of any icon theme. */
 internal fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
-    if (app.work == null && !app.paused) return icon
+    if (app.work == null && !app.paused && app.badge == null) return icon
     val src = icon.asAndroidBitmap()
     val s = src.width.toFloat()
     val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
@@ -150,7 +150,13 @@ internal fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
             alpha = 110
         }
     })
-    if (app.work != null) {
+    if (app.badge != null) {
+        // a shortcut wears the icon of its app
+        val r = s * 0.17f
+        val at = RectF(s - r * 2, s - r * 2, s, s)
+        c.drawCircle(at.centerX(), at.centerY(), r * 1.18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
+        c.drawBitmap(app.badge.asAndroidBitmap(), null, at, Paint(Paint.FILTER_BITMAP_FLAG))
+    } else if (app.work != null) {
         val r = s * 0.17f
         val x = s - r
         val y = s - r

@@ -19,7 +19,9 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerticalSplit
@@ -78,7 +80,10 @@ import com.quickdrawer.app.data.openFolder
 import com.quickdrawer.app.data.IconColour
 import com.quickdrawer.app.data.IconContent
 import com.quickdrawer.app.data.IconShape
+import com.quickdrawer.app.data.AppOpening
+import com.quickdrawer.app.data.LaunchBackdrop
 import com.quickdrawer.app.data.OpenAnimation
+import com.quickdrawer.app.data.PageTransition
 import com.quickdrawer.app.data.PlateType
 import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
@@ -94,17 +99,19 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     APPS("Drawer", "Apps & groups", Icons.Rounded.Apps),
     HOME("Home screen", "Use as home screen", Icons.Rounded.Home),
     HOME_LAYOUT("Home screen", "Grid & dock", Icons.Rounded.GridOn),
+    HOME_SWIPE("Home screen", "Page swipes", Icons.Rounded.Swipe),
     HOME_ICONS("Home screen", "Home icons", Icons.Rounded.Category),
     HOME_FOLDERS("Home screen", "Home folders", Icons.Rounded.Folder),
     COLOURS("Look", "Colours", Icons.Rounded.Palette),
     PANEL("Look", "Panel & background", Icons.Rounded.CropSquare),
     MOTION("Look", "Animations", Icons.Rounded.Animation),
+    OPENING("Look", "Opening apps", Icons.Rounded.OpenInFull),
     SPLIT("System", "Split screen", Icons.Rounded.VerticalSplit),
     SPEED("System", "Speed", Icons.Rounded.Bolt),
     BACKUP("System", "Backup", Icons.Rounded.SaveAlt);
 
     /** Useless until the home screen is switched on. */
-    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS
+    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE
 }
 
 /** What the main list says under a page's name: its current state, not a description. */
@@ -121,6 +128,8 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.COLOURS -> "Accent ${colourName(c.accentColor)}, panel ${colourName(c.panelColor)}"
     SettingsPage.PANEL -> when (c.background) { BackgroundMode.NONE -> "Nothing behind it"; BackgroundMode.DIM -> "Dimmed behind"; BackgroundMode.BLUR -> "Blurred and dimmed behind" }
     SettingsPage.MOTION -> if (c.animation != OpenAnimation.NONE && c.inAppAnimations) "On" else if (c.animation == OpenAnimation.NONE && !c.inAppAnimations) "Off" else "Partly on"
+    SettingsPage.OPENING -> if (c.inAppAnimations) openingName(c.appOpening) else "Animations are off"
+    SettingsPage.HOME_SWIPE -> if (c.inAppAnimations) swipeName(c.pageTransition) else "Animations are off"
     SettingsPage.SPLIT -> splitName(c.splitMethod)
     SettingsPage.SPEED -> if (c.keepAlive) "Kept ready in memory" else "Loaded when needed"
     SettingsPage.BACKUP -> "Export or import everything"
@@ -165,6 +174,8 @@ fun SettingsDialog(
                     SettingsPage.FOLDERS -> FolderPreview(config, previewGroup, allApps)
                     SettingsPage.HOME_FOLDERS -> FolderPreview(home.styled(config), previewGroup, allApps)
                     SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps)
+                    SettingsPage.OPENING -> OpeningPreview(config, allApps, homeOn)
+                    SettingsPage.HOME_SWIPE -> SwipePreview(home.styled(config), allApps)
                     else -> Unit
                 }
                 Spacer(Modifier.height(12.dp))
@@ -183,6 +194,8 @@ fun SettingsDialog(
                         SettingsPage.COLOURS -> ColoursPage(config, onConfigChange)
                         SettingsPage.PANEL -> PanelPage(config, onConfigChange, blurSupported)
                         SettingsPage.MOTION -> MotionPage(config, onConfigChange)
+                        SettingsPage.OPENING -> OpeningPage(config, homeOn, onConfigChange)
+                        SettingsPage.HOME_SWIPE -> SwipePage(config, onConfigChange)
                         SettingsPage.SPLIT -> SplitPage(config, onConfigChange)
                         SettingsPage.SPEED -> SpeedPage(config, onConfigChange)
                         SettingsPage.BACKUP -> BackupPage(onExport, onImport)
@@ -521,7 +534,43 @@ private fun MotionPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         ToggleRow("Opening and closing", "The drawer fades in and slides away", c.animation != OpenAnimation.NONE) {
             set(c.copy(animation = if (it) OpenAnimation.FADE else OpenAnimation.NONE))
         }
-        ToggleRow("Everything else", "Groups, search, home screen, app launch", c.inAppAnimations) { set(c.copy(inAppAnimations = it)) }
+        ToggleRow("Everything else", "Groups, search, home screen, opening apps", c.inAppAnimations) { set(c.copy(inAppAnimations = it)) }
+    }
+}
+
+private fun openingName(o: AppOpening) = when (o) {
+    AppOpening.GROW -> "Grow out of the icon"; AppOpening.REVEAL -> "Uncover from the icon"; AppOpening.SLIDE -> "Slide up"
+    AppOpening.ZOOM -> "Zoom in"; AppOpening.FADE -> "Fade in"; AppOpening.SYSTEM -> "Android's own"; AppOpening.NONE -> "At once"
+}
+
+private fun swipeName(t: PageTransition) = prettyEnum(t)
+
+/** These do nothing while all animations are off. */
+@Composable
+private fun AnimationsOff(c: DrawerConfig, set: (DrawerConfig) -> Unit) = Card("Animations are off") {
+    ToggleRow("Turn animations on", "Everything on this page needs them", false) { set(c.copy(inAppAnimations = true)) }
+}
+
+@Composable
+private fun OpeningPage(c: DrawerConfig, homeOn: Boolean, set: (DrawerConfig) -> Unit) {
+    if (!c.inAppAnimations) return AnimationsOff(c, set)
+    Card("Opening") {
+        MenuSelect("App", AppOpening.entries, c.appOpening, ::openingName) { set(c.copy(appOpening = it)) }
+        if (homeOn) MenuSelect("Home screen behind it", LaunchBackdrop.entries, c.launchBackdrop, {
+            when (it) { LaunchBackdrop.ZOOM -> "Zooms in"; LaunchBackdrop.SINK -> "Sinks back"; LaunchBackdrop.STILL -> "Stays still" }
+        }) { set(c.copy(launchBackdrop = it)) }
+    }
+    if (homeOn) Card("Closing") {
+        ToggleRow("Shrink into the icon", "When you swipe home from an app whose icon is on the page or in the dock", c.closeIntoIcon) { set(c.copy(closeIntoIcon = it)) }
+        Hint("Android runs this one and only asks where the icon is. Leaving an app with Back always looks the way Android does it.")
+    }
+}
+
+@Composable
+private fun SwipePage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    if (!c.inAppAnimations) return AnimationsOff(c, set)
+    Card("Swiping between pages") {
+        MenuSelect("Style", PageTransition.entries, c.pageTransition, ::swipeName) { set(c.copy(pageTransition = it)) }
     }
 }
 
