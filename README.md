@@ -10,7 +10,7 @@ An Android app drawer that opens over any launcher, with an optional home screen
 - Opens from its icon, a Quick Settings tile, the assistant gesture, or the actions `com.quickdrawer.app.action.TOGGLE`, `OPEN` and `CLOSE` on `com.quickdrawer.app.ToggleActivity`.
 
 ## Home screen (off by default)
-Settings → Use as home screen. Pages, dock, folders and resizable widgets; swipe up for the drawer, then hold and drag an app out of it.
+Settings → Use as home screen. Pages, dock, widgets that stack (drop one on another, swipe between them), icons and folders in any size and four shapes; swipe up for the drawer, then hold and drag an app out of it.
 
 ## Builds
 Every push to `main` runs the unit tests and lint, builds the APK and publishes it under [Releases](https://github.com/an-dr/the-apps/releases). Builds share one signing key and app ID, so each installs over the last.
