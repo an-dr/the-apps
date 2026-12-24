@@ -127,6 +127,22 @@ object Phone {
     /** Lets real time pass: delayed messages run and the system clock moves on. */
     fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
 
+    /** The simulator forgets to lay out dialogs whose content changed; a real phone does it before the next frame. */
+    fun layOutWindows() {
+        fun walk(v: android.view.View) {
+            if (v is androidx.compose.ui.platform.ViewRootForTest) v.measureAndLayoutForTest()
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        android.view.inspector.WindowInspector.getGlobalWindowViews().forEach { v ->
+            if (v.width > 0 && v.isLayoutRequested) {
+                val exact = android.view.View.MeasureSpec.EXACTLY
+                v.measure(android.view.View.MeasureSpec.makeMeasureSpec(v.width, exact), android.view.View.MeasureSpec.makeMeasureSpec(v.height, exact))
+                v.layout(v.left, v.top, v.right, v.bottom)
+            }
+            walk(v)
+        }
+    }
+
     /** Waits for work on another thread. */
     fun until(what: String, ok: () -> Boolean) {
         repeat(400) { if (ok()) return; shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }

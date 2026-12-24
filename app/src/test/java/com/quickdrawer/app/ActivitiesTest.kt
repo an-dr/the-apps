@@ -45,7 +45,7 @@ class ActivitiesTest {
     private val running = mutableListOf<ActivityController<*>>()
     @After fun stop() = running.reversed().forEach { runCatching { it.pause().stop().destroy() } }
 
-    private fun go(ms: Long = 1000) { ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; if (ui.mainClock.autoAdvance) ui.waitForIdle(); var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); t += 50 } }
+    private fun go(ms: Long = 1000) { ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; if (ui.mainClock.autoAdvance) ui.waitForIdle(); var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); if (!ui.mainClock.autoAdvance) ui.runOnUiThread { Phone.layOutWindows() }; t += 50 } }
     private fun has(desc: String) = ui.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
     private fun icon(desc: String) = ui.onAllNodesWithContentDescription(desc).onFirst()
     private fun until(what: String, ok: () -> Boolean) { repeat(300) { if (ok()) return; go(50); Thread.sleep(10) }; throw AssertionError("Never happened: $what") }

@@ -57,13 +57,16 @@ abstract class ScreenTest {
      */
     fun byHand() { ui.mainClock.autoAdvance = false }
 
+    private fun layOut() = ui.runOnUiThread { Phone.layOutWindows() }
+
     fun settle(ms: Long = 600) {
         if (!ui.mainClock.autoAdvance) {
             ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
             var t = 0L
-            while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); t += 50 }
+            while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); layOut(); t += 50 }
             return
         }
+        layOut()
         ui.waitForIdle() // start whatever the last change caused, then give it time
         ui.mainClock.advanceTimeBy(ms)
         Phone.pass(ms)

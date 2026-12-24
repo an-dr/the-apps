@@ -90,13 +90,13 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun draggingToTheEdgeScrolls() {
         apps = (10..99).map { Phone.entry("App$it") }; open(); editMode()
-        assertTrue(showsIcon("App13")); val before = config
+        assertFalse(showsIcon("App50")); val before = config
         val low = ui.activity.window.decorView.height - 220f; val from = centre(icon("App13")).y
         icon("App13").performTouchInput {
             val o = center; down(o); advanceEventTime(700); move()
             glide(o, o + Offset(0f, low - from), 20); repeat(60) { moveBy(Offset(0f, if (it % 2 == 0) 1f else -1f), 16) }; cancel()
         }
-        settle(); assertEquals(before, config); assertFalse(showsIcon("App13"))
+        settle(); assertEquals(before, config); assertTrue(screenText(), showsIcon("App50"))
     }
 
     // ---- folders
@@ -217,6 +217,6 @@ class DrawerEditTest : DrawerTest() {
         type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
         press(icon("Media")); tap("Add widget"); waitFor("listed") { shows("1") }; tap("Maps"); tap("Maps"); tapIcon("Back")
-        press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
+        tapIcon("Ungrouped"); press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }
