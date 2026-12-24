@@ -17,6 +17,16 @@ import org.junit.Test
 class DrawerEditTest : DrawerTest() {
     private fun type(t: String) { ui.onAllNodes(hasSetTextAction())[0].performTextReplacement(t); settle(200) }
 
+    /**
+     * Types into a dialog's field and presses a button. The button is looked up first: the simulator can't find
+     * anything in an alert dialog any more once its text has changed.
+     */
+    private fun typeThen(t: String, button: String) {
+        val press = topText(button).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
+        ui.onAllNodes(hasSetTextAction())[0].performTextReplacement(t)
+        ui.runOnUiThread { press() }; settle()
+    }
+
     @Test fun nothingLaunchesInEditMode() {
         open(); editMode(); tapIcon("Maps")
         assertTrue(launched.isEmpty()); assertShows("1 selected"); assertFalse(showsIcon("Search"))
@@ -43,9 +53,9 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun editMenuRenamesAndHides() {
         open(); byHand(); editMode(); press(icon("Maps"))
-        assertShows("Edit name"); assertShows("Hide"); tap("Edit name"); type("Atlas"); tap("Save")
+        assertShows("Edit name"); assertShows("Hide"); tap("Edit name"); typeThen("Atlas", "Save")
         assertEquals("Atlas", config.customLabels[key("Maps")])
-        press(icon("Maps")); tap("Edit name"); type(" "); tap("Save"); assertTrue(config.customLabels.isEmpty())
+        press(icon("Maps")); tap("Edit name"); typeThen(" ", "Save"); assertTrue(config.customLabels.isEmpty())
         press(icon("Maps")); tap("Edit name"); tap("Original name")
         press(icon("Maps")); tap("Hide"); assertEquals(setOf("com.maps"), config.hiddenPackages)
     }
@@ -131,7 +141,7 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun groupMenuEditsAndCreatesGroups() {
         open(); byHand(); press(icon("Social")); tap("Edit group"); assertShows("Delete group")
-        type("People"); tapIcon("music"); tap("Save")
+        tapIcon("music"); typeThen("People", "Save")
         assertEquals("People", config.categories.first { it.id == "social" }.name)
         press(icon("Media")); tap("New group"); tap("Create")
         val made = config.categories.last()
@@ -217,6 +227,6 @@ class DrawerEditTest : DrawerTest() {
         type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
         press(icon("Media")); tap("Add widget"); waitFor("listed") { shows("1") }; tap("Maps"); tap("Maps"); tapIcon("Back")
-        tapIcon("Ungrouped"); press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
+        tapIcon("Ungrouped"); println("DBG pk " + runCatching { com.quickdrawer.app.Widgets.manager(Phone.ctx).getInstalledProvidersForPackage("com.maps", null).size }); press(icon("Maps")); println("DBG menu ${screenText()}"); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }

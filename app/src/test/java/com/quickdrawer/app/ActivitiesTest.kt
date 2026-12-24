@@ -100,6 +100,7 @@ class ActivitiesTest {
         ui.mainClock.autoAdvance = false
         icon("Social").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
         ui.onAllNodesWithText("Add widget").onLast().performClick()
+        go(2000); println("DBG act ${ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }).fetchSemanticsNodes().map { it.config.toString().replace("\n", " ").take(90) }}"); println("DBG act ${Widgets.providers(Phone.ctx).size}")
         until("listed") { ui.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
         ui.onAllNodesWithText("Notes").onLast().performClick(); go(); ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
         val ask = shadowOf(c.get()).nextStartedActivityForResult

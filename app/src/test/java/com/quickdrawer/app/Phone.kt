@@ -129,6 +129,7 @@ object Phone {
 
     /** The simulator forgets to lay out dialogs whose content changed; a real phone does it before the next frame. */
     fun layOutWindows() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
         fun walk(v: android.view.View) {
             if (v is androidx.compose.ui.platform.ViewRootForTest) v.measureAndLayoutForTest()
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
