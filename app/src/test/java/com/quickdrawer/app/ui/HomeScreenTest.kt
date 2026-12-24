@@ -21,6 +21,7 @@ import com.quickdrawer.app.ScreenTest
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
+import com.quickdrawer.app.data.TileShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,6 +41,7 @@ class HomeScreenTest : ScreenTest() {
     private val launched = mutableListOf<String>()
     private var notifications = 0
     private var settingsOpened = 0
+    private var stackedOn: String? = null
     private var widget: Pair<AppWidgetProviderInfo, Int>? = null
 
     private fun open() {
@@ -48,7 +50,7 @@ class HomeScreenTest : ScreenTest() {
             SideEffect { slide.scope = scope }
             HomeScreen(
                 apps, config, layout, { layout = it }, homePresses, returns, slide,
-                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p -> widget = i to p }
+                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }
             )
         }
         settle(800)
@@ -61,7 +63,8 @@ class HomeScreenTest : ScreenTest() {
     private val size get() = screen().fetchSemanticsNode().boundsInRoot
     private fun go(ms: Long = 700) = settle(ms)
     private fun touch(f: TouchInjectionScope.() -> Unit) { screen().performTouchInput(f); go() }
-    private fun cellW() = centre(icon("Notes")).x - centre(icon("Maps")).x
+    private fun cellW(columns: Int) = (size.width - 48f) / layout.cols * columns
+    private fun cellW() = cellW(1)
     private fun carry(from: Offset, to: Offset, rest: Long = 500) {
         screen().performTouchInput { down(from); advanceEventTime(700); move() }
         go(50)
@@ -162,7 +165,8 @@ class HomeScreenTest : ScreenTest() {
         layout = layout.copy(items = layout.items + HomeItem("w", y = 2, w = 2, h = 2, widgetId = 5))
     }
     /** Middle of cell (x, y). */
-    private fun cell(x: Float, y: Float): Offset { val a = centre(icon("Maps")); val dx = cellW(); val dy = rowH; return Offset(a.x + x * dx, a.y + y * dy) }
+    private fun cell(x: Float, y: Float): Offset { val a = origin; val dx = cellW(); val dy = rowH; return Offset(a.x + x * dx, a.y + y * dy) }
+    private val origin: Offset by lazy { centre(icon("Maps")) }
     private val rowH: Float by lazy { icon("Maps").fetchSemanticsNode().boundsInRoot.height }
 
     @Test fun widgetMenuResizeAndMove() {
@@ -174,6 +178,68 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(3 to 3, layout["w"]!!.let { it.w to it.h })
         carry(on, on + Offset(0f, rowH)); assertEquals(3, layout["w"]!!.y)
         hold(cell(0.5f, 3.5f)); topText("Remove widget").performTouchInput { click() }; go(); assertNull(layout["w"])
+    }
+
+    // ---- enlarged icons, folders, stacks
+
+    private fun press(t: String) { topText(t).performTouchInput { click() }; go() }
+    private fun pressIcon(d: String) { ui.onAllNodes(androidx.compose.ui.test.hasContentDescription(d))[0].performTouchInput { click() }; go() }
+
+    @Test fun iconsCanBeEnlargedAndShaped() {
+        Phone.install("com.maps", "Maps"); open(); rowH; origin
+        hold(centre(icon("Maps"))); press("Resize")
+        val corner = cell(0.5f, 0.5f)
+        screen().performTouchInput { down(corner); glide(corner, corner + Offset(cellW(), rowH)); up() }; go()
+        val m = layout["Maps"]!!; assertEquals(2 to 2, m.w to m.h)
+        assertTrue("Notes had to move", layout["Notes"]!!.let { it.x > 1 || it.y > 1 })
+        for (s in listOf("circle", "rounded", "square", "from theme")) { hold(centre(icon("Maps"))); pressIcon("Shape $s") }
+        assertNull(layout["Maps"]!!.shape)
+        hold(centre(icon("Maps"))); pressIcon("Shape circle"); assertEquals(TileShape.CIRCLE, layout["Maps"]!!.shape)
+        for (p in com.quickdrawer.app.data.PlateType.entries) change { config = config.copy(plateType = p) }
+        change { layout = layout.replace(layout["Maps"]!!.copy(w = 3, h = 1)) }
+        touch { click(centre(icon("Maps"))) }; assertEquals(listOf("Maps"), launched)
+        carry(centre(icon("Maps")), centre(icon("Clock")) + Offset(size.width * 0.4f, 0f))
+        assertEquals(HomeLayout.DOCK to 1, layout["Maps"]!!.let { it.page to it.w })
+        hold(centre(icon("Maps"))); assertGone("Resize"); pressIcon("Shape square"); assertEquals(TileShape.SQUARE, layout["Maps"]!!.shape)
+    }
+
+    @Test fun enlargedFoldersOpenTheirAppsDirectly() {
+        layout = layout.copy(items = listOf(HomeItem("f", w = 2, h = 2, folderName = "Trip", folderApps = names.map { "com.${it.lowercase()}/com.${it.lowercase()}.Main" }))); open()
+        val r = icon("Folder Trip").fetchSemanticsNode().boundsInRoot
+        // five apps: a grid whose first place is the first app
+        touch { click(r.topLeft + Offset(r.width * 0.22f, r.height * 0.18f)) }; assertEquals(listOf("Maps"), launched)
+        for (s in TileShape.entries) { hold(r.center); pressIcon("Shape ${s.name.lowercase()}"); assertEquals(s, layout["f"]!!.shape) }
+        hold(r.center); press("Open folder"); assertTrue(hasField()); back(); assertFalse(hasField())
+        hold(r.center); press("Resize"); val right = Offset(r.right, r.center.y)
+        screen().performTouchInput { down(right); glide(right, right + Offset(r.width / 2, 0f)); up() }; go(); assertEquals(3, layout["f"]!!.w)
+        change { layout = layout.replace(layout["f"]!!.copy(w = 2, h = 1, shape = TileShape.CIRCLE, folderApps = (1..30).map { "com.app$it/M" })); apps = (1..30).map { Phone.entry("App$it", pkg = "com.app$it").copy(activityName = "M") } }
+        assertTrue(ui.onAllNodes(androidx.compose.ui.test.hasText("+", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        change { layout = layout.replace(layout["f"]!!.copy(w = 1, h = 1)) }
+        carry(centre(icon("Folder Trip")), centre(icon("Folder Trip")) + Offset(cellW(1), 0f)); assertEquals(1, layout["f"]!!.x)
+    }
+    private fun hasField() = ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+    private fun back() { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(900) }
+
+    @Test fun widgetsStack() {
+        Phone.install("com.maps", "Maps"); for (id in 5..6) Phone.placeWidget(id, Phone.widget("com.maps", "W$id", setup = true))
+        Phone.offerWidget(Phone.widget("com.maps", "Traffic"))
+        layout = layout.copy(items = layout.items + HomeItem("w", y = 2, w = 2, h = 2, widgetId = 5) + HomeItem("v", x = 2, y = 2, w = 2, h = 2, widgetId = 6)); open(); rowH; origin
+        val on = cell(0.5f, 2.5f)
+        carry(cell(2.5f, 2.5f), on); assertEquals(listOf(5, 6), layout["w"]!!.widgetIds); assertNull(layout["v"])
+        assertTrue(showsIcon("Widget 1 of 2"))
+        drag(on, Offset(-260f, 0f)); assertEquals(6, layout["w"]!!.widgetId); assertTrue(showsIcon("Widget 2 of 2"))
+        drag(on, Offset(260f, 0f)); assertEquals(5, layout["w"]!!.widgetId)
+        drag(on, Offset(-50f, 0f), 60); assertEquals(5, layout["w"]!!.widgetId) // too short
+        hold(on); press("Stack another widget"); searchWidgets("Traffic"); press("Traffic"); assertEquals("w", stackedOn)
+        hold(on); press("Take out of the stack"); assertEquals(6, layout["w"]!!.widgetId); assertEquals(3 + 2, layout.items.size)
+        change { layout = layout.replace(layout["w"]!!.copy(stack = listOf(6, 7))) }
+        hold(on); press("Remove widget"); assertEquals(listOf(7), layout["w"]!!.widgetIds)
+    }
+
+    @Test fun folderTilesUseTheirSpace() {
+        assertEquals(2 to 2, folderGrid(4, 200f, 200f, 34f)); assertEquals(3 to 3, folderGrid(9, 200f, 200f, 34f))
+        assertEquals(4 to 1, folderGrid(4, 300f, 80f, 34f)); assertEquals(1 to 1, folderGrid(8, 30f, 30f, 34f))
+        val (c, r) = folderGrid(50, 200f, 100f, 34f); assertTrue(c * r <= 10)
     }
 
     @Test fun widgetOnTheHomeScreenKeepsSwipes() { withWidget(); open(); drag(cell(0.5f, 2.5f), Offset(0f, -900f)); assertTrue(slide.open) }
