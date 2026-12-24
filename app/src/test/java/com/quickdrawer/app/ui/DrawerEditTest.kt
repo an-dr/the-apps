@@ -218,6 +218,6 @@ class DrawerEditTest : DrawerTest() {
         searchWidgets("Alarm"); assertGone("Traffic"); tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
         press(icon("Media")); tap("Add widget"); searchWidgets("Traffic"); typeInDialog(""); assertGone("Traffic"); pressInDialog("Maps"); assertShows("Traffic"); pressInDialog("Maps"); assertGone("Traffic"); tapIcon("Back")
-        tapIcon("Ungrouped"); press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
+        tapIcon("Ungrouped"); press(icon("Maps")); assertShows("Widgets (1)"); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }

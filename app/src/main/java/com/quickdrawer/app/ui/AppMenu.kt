@@ -105,7 +105,7 @@ fun AppMenu(
     var showWidgets by remember { mutableStateOf(false) }
     val appWidgets = remember(app.owner) {
         runCatching {
-            Widgets.manager(context).getInstalledProvidersForPackage(app.packageName, app.work)
+            Widgets.manager(context).getInstalledProvidersForPackage(app.packageName, app.work ?: android.os.Process.myUserHandle())
         }.getOrNull().orEmpty()
     }
     val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
