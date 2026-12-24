@@ -35,12 +35,12 @@ internal fun GraphicsLayerScope.pageTransition(style: PageTransition, offset: Fl
 internal fun LaunchBackdrop.scale(t: Float): Float = when (this) { LaunchBackdrop.ZOOM -> 1f + 0.1f * t; LaunchBackdrop.SINK -> 1f - 0.12f * t; LaunchBackdrop.STILL -> 1f }
 internal fun LaunchBackdrop.alpha(t: Float): Float = if (this == LaunchBackdrop.STILL) 1f else 1f - 0.75f * t
 
-/** For the settings preview: where the window of an opening app is on a [w] × [h] screen, and how visible, at [t]. */
+/** Where the sheet of an opening app is on a [w] × [h] screen, and how visible, at [t]. */
 internal fun openingWindow(style: AppOpening, icon: Rect, w: Float, h: Float, t: Float): Pair<Rect, Float> {
     val full = Rect(0f, 0f, w, h)
     return when (style) {
         AppOpening.GROW, AppOpening.REVEAL -> lerpRect(icon, full, t) to (t * 4f).coerceAtMost(1f)
-        AppOpening.SLIDE -> full.translate(0f, h * (1f - t)) to 1f
+        AppOpening.SLIDE -> lerpRect(Rect(w * 0.04f, h * 0.4f, w * 0.96f, h * 1.32f), full, t) to (t * 1.7f).coerceAtMost(1f)
         AppOpening.ZOOM -> full.scaled(0.8f + 0.2f * t) to (t * 1.7f).coerceAtMost(1f)
         AppOpening.FADE, AppOpening.SYSTEM -> full to t
         AppOpening.NONE -> full to if (t > 0f) 1f else 0f

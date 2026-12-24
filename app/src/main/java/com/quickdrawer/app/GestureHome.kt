@@ -3,9 +3,11 @@ package com.quickdrawer.app
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.RectF
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.os.UserHandle
+import android.view.SurfaceControl
 import androidx.compose.ui.geometry.Rect
 
 /**
@@ -14,11 +16,15 @@ import androidx.compose.ui.geometry.Rect
  * window just goes to the middle of the screen. Phones may leave this out; then there is nothing to answer.
  */
 class GestureHome private constructor(val app: ComponentName, val user: UserHandle, private val question: Message) {
-    /** [icon] is in screen pixels. */
-    fun closeInto(icon: Rect) {
+    /** [icon] is in screen pixels, [surface] what to show there; [done] is sent back when the window has landed. */
+    fun closeInto(icon: Rect, surface: SurfaceControl?, done: Message) {
         val answer = Message.obtain().apply {
             copyFrom(question)
-            data = Bundle().apply { putParcelable("gesture_nav_contract_icon_position", RectF(icon.left, icon.top, icon.right, icon.bottom)) }
+            data = Bundle().apply {
+                putParcelable("gesture_nav_contract_icon_position", RectF(icon.left, icon.top, icon.right, icon.bottom))
+                if (Build.VERSION.SDK_INT >= 29) putParcelable("gesture_nav_contract_surface_control", surface)
+                putParcelable("gesture_nav_contract_finish_callback", done)
+            }
         }
         runCatching { question.replyTo.send(answer) }
     }

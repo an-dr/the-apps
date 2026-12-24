@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -98,6 +99,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.drawToBitmap
 import com.quickdrawer.app.DrawerSlide
 import com.quickdrawer.app.HomeDrag
+import com.quickdrawer.app.Landing
+import com.quickdrawer.app.opening
 import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.DrawerConfig
@@ -143,10 +146,15 @@ private data class Drag(val item: HomeItem, val size: Size, val grab: Offset, va
 
 /** Lets the activity ask where an app's icon is, without waiting for a frame. */
 class HomeIcons {
-    internal var find: (android.content.ComponentName, android.os.UserHandle) -> Rect? = { _, _ -> null }
+    internal var find: (android.content.ComponentName, android.os.UserHandle, Int?) -> Landing? = { _, _, _ -> null }
+    internal var onLanded: () -> Unit = {}
 
-    /** The icon the closing [app] should shrink into; the home screen gets ready for it. Null if none is in view. */
-    fun closing(app: android.content.ComponentName, user: android.os.UserHandle): Rect? = find(app, user)
+    /**
+     * What the closing [app] should shrink into; the home screen hides it until [landed]. Null if nothing is in view.
+     * [widget]: the one the app was opened from, if it was.
+     */
+    fun closing(app: android.content.ComponentName, user: android.os.UserHandle, widget: Int? = null): Landing? = find(app, user, widget)
+    fun landed() = onLanded()
 }
 
 /**
@@ -210,6 +218,8 @@ fun HomeScreen(
     var openedFrom by remember { mutableStateOf<String?>(null) }
     /** Item an app is shrinking into right now. */
     var closingInto by remember { mutableStateOf<String?>(null) }
+    /** The home screen must be in its resting place when it comes into view: an app is shrinking into it. */
+    var settled by remember { mutableStateOf(false) }
     /** App that was just dropped and where, for a folder taking it in. */
     var dropped by remember { mutableStateOf<Pair<String, Rect>?>(null) }
     /** Folders being made or coming apart. */
@@ -436,18 +446,29 @@ fun HomeScreen(
 
     // Which icon belongs to the app that is closing: the one it was opened from, else any in view
     androidx.compose.runtime.SideEffect {
-        icons.find = { app, user ->
+        icons.onLanded = { closingInto = null }
+        icons.find = { app, user, widget ->
             fun AppEntry.isIt() = packageName == app.packageName && (work ?: android.os.Process.myUserHandle()) == user
             val view = Rect(Offset.Zero, Size(screen.width.toFloat(), screen.height.toFloat()))
             val here = layoutNow.items.filter { !it.isWidget && (it.page == DOCK || it.page == pager.currentPage) && iconBounds[it.id]?.let { b -> !b.isEmpty && view.overlaps(b) } == true }
                 .sortedBy { if (it.id == openedFrom) 0 else if (it.isApp) 1 else 2 }
-            here.firstNotNullOfOrNull { item ->
+            // opened from a widget: back into that one
+            val own = if (widget == null) null else layoutNow.items.firstOrNull { it.widgetId == widget && it.page == pager.currentPage }
+            val picture = widgetViews[widget]?.takeIf { own != null && Widgets.info(ctx, own.widgetId)?.provider?.packageName == app.packageName }
+                ?.let { v -> runCatching { v.drawToBitmap() }.getOrNull() }
+            if (own != null && picture != null) {
+                closingInto = own.id; settled = true
+                Landing(geoNow.rect(own).deflate(with(density) { 4.dp.toPx() }), picture)
+            } else here.firstNotNullOfOrNull { item ->
                 val inside = item.appKeys.mapNotNull(appOfNow)
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
                 if (i < 0) null else {
-                    closingInto = item.id
                     val box = iconBounds[item.id]!!
-                    if (item.isFolder) spotsIn(item, box).getOrNull(i) ?: plateIn(item, box) else box.square()
+                    // in a folder or on a large tile the picture lands on top of what is there
+                    closingInto = item.id.takeIf { item.isApp && !item.isTile && item.shape == null }
+                    settled = true
+                    val at = if (item.isFolder) spotsIn(item, box).getOrNull(i) ?: plateIn(item, box).square() else box.square()
+                    Landing(at, iconFor(inside[i]).asAndroidBitmap())
                 }
             }
         }
@@ -455,16 +476,10 @@ fun HomeScreen(
 
     LaunchedEffect(returns) {
         launching = null
-        val into = closingInto
-        closingInto = null
+        val still = settled
+        settled = false
         if (returns <= 1 || !animateNow) { zoom.snapTo(1f); fade.snapTo(1f); return@LaunchedEffect }
-        if (into != null) {
-            // the window is on its way to where the icon is at rest, so nothing moves; it lands with a small bounce
-            zoom.snapTo(1f); fade.snapTo(1f)
-            delay(300)
-            popped = into
-            return@LaunchedEffect
-        }
+        if (still) { zoom.snapTo(1f); fade.snapTo(1f); return@LaunchedEffect }
         val behind = configNow.launchBackdrop
         if (behind == com.quickdrawer.app.data.LaunchBackdrop.STILL) { zoom.snapTo(1f); fade.snapTo(1f); return@LaunchedEffect }
         zoom.snapTo(0.9f); fade.snapTo(0.2f)
@@ -684,7 +699,6 @@ fun HomeScreen(
         val name = if (item.isFolder) item.folderName else appOf(item.appKey)?.label.orEmpty()
         val scale by animateFloatAsState(
             when {
-                launching == item.id -> 1.3f
                 merging && !(item.isApp && !item.isTile) -> 1.18f
                 pressed == item.id -> 0.88f
                 else -> 1f
@@ -701,7 +715,7 @@ fun HomeScreen(
         ) {
             val place = Modifier
                 .onGloballyPositioned { iconBounds[item.id] = it.boundsInWindow() }
-                .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = if (item.id == seeThrough) 0f else morphs.shows(item.id) }
+                .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = if (item.id == seeThrough || item.id == closingInto || (item.id == launching && item.isApp && config.opening == com.quickdrawer.app.data.AppOpening.GROW)) 0f else morphs.shows(item.id) }
             val icon = place.size(config.iconSize.dp).formingFolder(folderLook) { forming }
                 .graphicsLayer { val s = 1f - (1f - FORMING_ICON) * forming; scaleX = s; scaleY = s }
             val app = if (item.isApp) appOf(item.appKey) else null
@@ -743,7 +757,7 @@ fun HomeScreen(
                 // while its size changes, position and size have to change in the same frame
                 .offset { (if (resizing == item.id && landing == null) r.topLeft else at.value).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .size(w, h)
-                .graphicsLayer { alpha = if (drag?.item?.id == item.id) 0f else 1f; scaleX = grow.value; scaleY = grow.value }
+                .graphicsLayer { alpha = if (drag?.item?.id == item.id || (item.isWidget && closingInto == item.id)) 0f else 1f; scaleX = grow.value; scaleY = grow.value }
                 .then(
                     if (item.isWidget) Modifier else Modifier.semantics(mergeDescendants = true) {
                         contentDescription = if (item.isFolder) "Folder ${item.folderName}" else appOf(item.appKey)?.label ?: "App"
@@ -782,7 +796,7 @@ fun HomeScreen(
                     // where the item will land
                     val t = target
                     val d = drag
-                    if (d != null && t is DropTarget.Cell && t.page == page) Landing(geo.rect(d.item.copy(page = page, x = t.x, y = t.y)))
+                    if (d != null && t is DropTarget.Cell && t.page == page) LandingSpot(geo.rect(d.item.copy(page = page, x = t.x, y = t.y)))
                     shown.items.filter { it.page == page }.forEach { key(it.id) { placed(it) } }
                     if (page == 0 && layout.items.none { it.page >= 0 } && drag == null) Text(
                         "Swipe up for your apps, then hold and drag one here\nHold an empty spot to add widgets",
@@ -801,7 +815,7 @@ fun HomeScreen(
                 }
             }
             (target as? DropTarget.Cell)?.takeIf { it.page == DOCK }?.let { t ->
-                drag?.let { Landing(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
+                drag?.let { LandingSpot(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
             }
             shown.items.filter { it.page == DOCK }.forEach { key(it.id) { placed(it) } }
 
@@ -940,7 +954,7 @@ private const val FROM_DRAWER = -2
 private val RemoveRed = Color(0xFFD9485F)
 
 @Composable
-private fun Landing(r: Rect) {
+private fun LandingSpot(r: Rect) {
     val d = LocalDensity.current
     Box(
         Modifier

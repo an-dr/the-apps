@@ -64,6 +64,7 @@ import com.quickdrawer.app.data.dashAtBottomFor
 import com.quickdrawer.app.data.dashRowsFor
 import com.quickdrawer.app.data.openFolder
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.geometry.center
 
 /** The group shown in the settings previews, with its real contents. */
 data class PreviewGroup(val id: String, val items: List<GridItem>)
@@ -384,7 +385,7 @@ fun OpeningPreview(config: DrawerConfig, apps: List<AppEntry>, homeOn: Boolean) 
     val behind = if (config.inAppAnimations && homeOn) config.launchBackdrop else com.quickdrawer.app.data.LaunchBackdrop.STILL
     val intoIcon = config.inAppAnimations && homeOn && config.closeIntoIcon
     val picture = iconFor(app)
-    val colour = Color(app.mainColour)
+    val colour = com.quickdrawer.app.StartColours.plain(androidx.compose.ui.platform.LocalContext.current)
     MovingScreen {
         val open = { ramp(phase.value, 0.12f, 0.32f) }
         val closed = { ramp(phase.value, 0.62f, 0.82f) }
@@ -397,13 +398,12 @@ fun OpeningPreview(config: DrawerConfig, apps: List<AppEntry>, homeOn: Boolean) 
             val icon = androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset((size.width - s) / 2, 26.dp.toPx() + s + 16.dp.toPx()), androidx.compose.ui.geometry.Size(s, s))
             val o = open(); val c = closed()
             if (o <= 0f || c >= 1f) return@Canvas
-            val (r, alpha) = if (c <= 0f) openingWindow(style, icon, size.width, size.height, o)
-                else openingWindow(if (intoIcon) com.quickdrawer.app.data.AppOpening.GROW else com.quickdrawer.app.data.AppOpening.ZOOM, icon, size.width, size.height, 1f - c)
-            val round = androidx.compose.ui.geometry.CornerRadius((8f + 6f * (1f - r.width / size.width)).dp.toPx())
-            drawRoundRect(Color(0xFFF2F3F7), r.topLeft, r.size, round, alpha = alpha)
-            drawRoundRect(colour, r.topLeft, r.size, round, alpha = alpha * 0.25f)
-            val i = r.minDimension * 0.4f
-            drawImage(picture, dstOffset = androidx.compose.ui.unit.IntOffset((r.center.x - i / 2).toInt(), (r.center.y - i / 2).toInt()), dstSize = androidx.compose.ui.unit.IntSize(i.toInt(), i.toInt()), alpha = alpha)
+            if (c <= 0f) return@Canvas openingSheet(style, icon, s * if (config.iconShape == com.quickdrawer.app.data.IconShape.CIRCLE) 0.5f else 0.27f, o, colour, picture)
+            // as Android does it: the window fades while it shrinks, and the icon is under it all the way
+            val full = androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size)
+            val r = lerpRect(full, if (intoIcon) icon else icon.translate(size.center - icon.center), c)
+            if (intoIcon) drawImage(picture, dstOffset = androidx.compose.ui.unit.IntOffset(r.left.toInt(), r.top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(r.width.toInt(), r.height.toInt()))
+            drawRoundRect(colour, r.topLeft, r.size, androidx.compose.ui.geometry.CornerRadius(r.width * 0.06f + r.width * 0.44f * c), alpha = (1f - c / 0.85f).coerceIn(0f, 1f))
         }
     }
 }

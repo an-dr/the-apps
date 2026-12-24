@@ -556,12 +556,13 @@ private fun OpeningPage(c: DrawerConfig, homeOn: Boolean, set: (DrawerConfig) ->
     if (!c.inAppAnimations) return AnimationsOff(c, set)
     Card("Opening") {
         MenuSelect("App", AppOpening.entries, c.appOpening, ::openingName) { set(c.copy(appOpening = it)) }
+        if (c.appOpening == AppOpening.SYSTEM) Hint("Your phone decides how this looks, so the preview can only guess.")
         if (homeOn) MenuSelect("Home screen behind it", LaunchBackdrop.entries, c.launchBackdrop, {
             when (it) { LaunchBackdrop.ZOOM -> "Zooms in"; LaunchBackdrop.SINK -> "Sinks back"; LaunchBackdrop.STILL -> "Stays still" }
         }) { set(c.copy(launchBackdrop = it)) }
     }
     if (homeOn) Card("Closing") {
-        ToggleRow("Shrink into the icon", "When you swipe home from an app whose icon is on the page or in the dock", c.closeIntoIcon) { set(c.copy(closeIntoIcon = it)) }
+        ToggleRow("Shrink into the icon", "When you swipe home from an app whose icon or widget is on the page or in the dock", c.closeIntoIcon) { set(c.copy(closeIntoIcon = it)) }
         Hint("Android runs this one and only asks where the icon is. Leaving an app with Back always looks the way Android does it.")
     }
 }

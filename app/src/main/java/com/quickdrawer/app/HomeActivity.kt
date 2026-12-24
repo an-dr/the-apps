@@ -51,6 +51,7 @@ import com.quickdrawer.app.data.HomeStore
 import com.quickdrawer.app.data.styled
 import com.quickdrawer.app.ui.HomeIcons
 import com.quickdrawer.app.ui.HomeScreen
+import com.quickdrawer.app.ui.OpeningLayer
 import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -68,7 +69,9 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 /** The Apps as the phone's home screen. Off until the user turns it on in Settings; the drawer opens on top of it. */
-class HomeActivity : ComponentActivity() {
+class HomeActivity : ComponentActivity(), OpensApps {
+    override val opener = AppOpener()
+    override val openingStyle get() = config.opening
     private var apps by mutableStateOf<List<AppEntry>>(emptyList())
     private var config by mutableStateOf(DrawerConfig())
     private var homePresses by mutableIntStateOf(0)
@@ -125,7 +128,7 @@ class HomeActivity : ComponentActivity() {
                         returns = returns,
                         slide = slide,
                         icons = homeIcons,
-                        onLaunch = { app, from -> launchEntry(app, from, config.opening) },
+                        onLaunch = { app, from -> launchEntry(app, from, config.opening, HomeStore.layout.styled(config)) },
                         onNotifications = { openNotifications(this@HomeActivity) },
                         onSettings = { settings = true },
                         onAddWidget = ::addWidget
@@ -165,7 +168,7 @@ class HomeActivity : ComponentActivity() {
                                 setConfig = { config = it },
                                 blurSupported = blurSupported,
                                 onLaunchApp = { app, from ->
-                                    launchEntry(app, from, config.opening)
+                                    launchEntry(app, from, config.opening, config)
                                     leaving = true
                                     // normally closed in onStop, unseen; this is for an app that didn't open
                                     main.postDelayed({ if (leaving) { leaving = false; slide.settle(false) } }, 1200)
@@ -177,6 +180,7 @@ class HomeActivity : ComponentActivity() {
                                 resetSignal = session
                             )
                     }
+                    OpeningLayer(opener, apps)
                 }
             }
         }
@@ -184,6 +188,7 @@ class HomeActivity : ComponentActivity() {
 
     private val slide = DrawerSlide()
     private val homeIcons = HomeIcons()
+    private val closingIcon = ClosingIcon(this) { homeIcons.landed() }
     /** An app was opened from the drawer: close it once the home screen is out of sight. */
     private var leaving = false
     private var startedAt = 0L
@@ -242,11 +247,24 @@ class HomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        opener.clear()
         reloadConfig() // the drawer on top may have changed the icon theme or colours
+    }
+
+    override fun onPause() {
+        super.onPause()
+        opener.onPause()
+    }
+
+    /** A touch while the icon is still landing: the screen has to be the real one. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        closingIcon.finish()
     }
 
     override fun onStop() {
         super.onStop()
+        opener.clear()
         if (shown === this) shown = null
         if (leaving) { leaving = false; slide.snapClosed() }
         Widgets.stopListening(this)
@@ -263,10 +281,8 @@ class HomeActivity : ComponentActivity() {
         // coming from an app: it shrinks into its icon, and the page stays the one it was opened from
         val arriving = shown == null || SystemClock.uptimeMillis() - startedAt < 700
         val from = GestureHome.from(intent)
-        if (from != null && config.closeIntoIcon && config.inAppAnimations) homeIcons.closing(from.app, from.user)?.let { r ->
-            val at = IntArray(2).also { window.decorView.getLocationOnScreen(it) }
-            from.closeInto(r.translate(at[0].toFloat(), at[1].toFloat()))
-        }
+        opener.clear()
+        if (from != null && config.closeIntoIcon && config.inAppAnimations) homeIcons.closing(from.app, from.user, opener.fromWidget)?.let { closingIcon.start(from, it) }
         when {
             !slide.open -> if (!arriving) homePresses++
             // arriving from another app: be home at once; pressed on the drawer: slide it away
