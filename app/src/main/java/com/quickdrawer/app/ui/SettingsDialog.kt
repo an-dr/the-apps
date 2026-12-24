@@ -368,7 +368,7 @@ private fun WidgetsPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         MenuSelect("Style", DashStyle.entries, if (c.dashTinted) c.dashStyle else DashStyle.NONE, { prettyEnum(it) }) {
             set(c.copy(dashStyle = it, dashTinted = true))
         }
-        ToggleRow("Pinned", "Off: the area scrolls with the apps", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
+        ToggleRow("Pinned", "Off: the area scrolls with the apps. With the phone on its side it is always beside them", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
         MenuSelect("Default position", listOf(false, true), c.dashAtBottom, { if (it) "Below the apps" else "Above the apps" }) { set(c.copy(dashAtBottom = it)) }
         MenuSelect("Default height", (1..8).toList(), c.dashRows, { if (it == 1) "1 row" else "$it rows" }) { set(c.copy(dashRows = it)) }
         val own = c.categories.count { it.id in c.dashRowsByGroup || it.id in c.dashBottomByGroup }

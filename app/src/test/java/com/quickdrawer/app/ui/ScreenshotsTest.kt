@@ -114,6 +114,15 @@ class ScreenshotsTest : DrawerTest() {
         settle(1500); shoot("turned-drawer"); tapIcon("More"); assertShows("Settings"); shoot("turned-drawer-menu")
     }
 
+    @Test fun turnedDrawerWithWidgets() {
+        apps = (labels + listOf("Paint", "Files", "Weather", "Books", "Games", "Tasks")).mapIndexed { i, n -> app(i, n) }
+        Phone.placeWidget(5, Phone.widget("com.maps", "W")); fun d(n: String, x: Int, y: Int) = com.quickdrawer.app.data.DashItem(n, "all", appKey = key(n), x = x, y = y)
+        val dash = listOf(com.quickdrawer.app.data.DashItem("w", "all", widgetId = 5, w = 4), d("Bank", 0, 1), d("Clock", 1, 1), d("Mail", 3, 1))
+        config = config.copy(marginV = 8, marginH = 8, tabPosition = TabPosition.BOTTOM, dash = dash, widgetsPinned = true, dashStyle = com.quickdrawer.app.data.DashStyle.BAND)
+        open(quarter = -1); shoot("side-band"); config = config.copy(dashStyle = com.quickdrawer.app.data.DashStyle.CARD, dashAtBottom = true); settle(900); shoot("side-card")
+        tapIcon("More"); tap("Edit mode: Off"); settle(900); shoot("side-edit")
+    }
+
     /** What flies along with a closing app takes the place of the real icon, so where it lands nothing may change. */
     @Test fun flyingIconsLookLikeTheRealOnes() {
         val all = labels.mapIndexed { i, n -> app(i, n) }; val keys = all.map { it.key() }; val icons = HomeIcons()

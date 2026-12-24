@@ -257,6 +257,31 @@ class DrawerEditTest : DrawerTest() {
         tapIcon("Remove"); assertTrue(config.dash.isEmpty())
     }
 
+    @Test fun widgetsStandBesideTheAppsWhenTurned() {
+        // what was at the top of the phone is on the right when it was turned clockwise
+        assertEquals(listOf(Side.RIGHT, Side.LEFT, Side.LEFT, Side.RIGHT), listOf(sideFor(false, true), sideFor(true, true), sideFor(false, false), sideFor(true, false)))
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes"), x = 2), DashItem("s", "social", appKey = key("Chat"))), dashRows = 3); open(quarter = -1)
+        fun x(n: String) = centre(icon(n)).x
+        for (pinned in listOf(true, false)) for (s in com.quickdrawer.app.data.DashStyle.entries) {
+            config = config.copy(widgetsPinned = pinned, dashStyle = s, dashAtBottom = false); settle(); assertTrue(x("Notes") > x("Clock"))
+            config = config.copy(dashAtBottom = true); settle(); assertTrue(x("Notes") < x("Bank"))
+        }
+        tapIcon("Notes"); assertEquals(listOf("Notes"), launched)
+        tap("Social"); assertTrue(x("Chat") < x("Forum")); tap("Ungrouped"); settle(900)
+        editMode(); tap("→  Move to right"); assertEquals(false, config.dashBottomByGroup["all"]); assertTrue(x("Notes") > x("Clock"))
+        // moving within the area, out of it and into it
+        val cell = cell(1, 1); carry(icon("Notes"), cell); assertEquals(1 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y })
+        carry(icon("Clock"), cell(0, 1)); assertEquals(0 to 1, config.dash.first { it.appKey == key("Clock") }.let { it.x to it.y })
+    }
+
+    @Test fun aHighAreaScrollsAtTheSide() {
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes")), DashItem("b", "all", appKey = key("Clock"), y = 7)), dashRows = 8); open(quarter = 1)
+        val at = centre(icon("Notes")); swipe(icon("Notes"), Offset(0f, -200f)); assertTrue(!showsIcon("Notes") || centre(icon("Notes")).y < at.y)
+        swipe(icon("Clock"), Offset(0f, 900f)); editMode()
+        val before = icon("Notes").fetchSemanticsNode().positionInRoot.y; swipe(icon("Notes"), Offset(0f, -120f)); assertTrue(icon("Notes").fetchSemanticsNode().positionInRoot.y < before)
+        assertEquals(0, config.dash.first().y)
+    }
+
     @Test fun areaHeightAndPosition() {
         open(); editMode(); assertShows("Drag apps here", substring = true); assertShows("Height 2")
         tap("+"); assertEquals(3, config.dashRowsByGroup["all"]); tap("−"); tap("−"); assertEquals(1, config.dashRowsByGroup["all"])
