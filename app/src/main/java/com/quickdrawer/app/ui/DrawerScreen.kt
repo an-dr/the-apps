@@ -669,7 +669,7 @@ fun DrawerScreen(
                     fun hasDash(catId: String) = selectMode || config.dash.any { it.groupId == catId }
                     // With the phone on its side the area is a column at the left or right, and its widgets keep their size
                     val screen = LocalConfiguration.current
-                    val paneW = screen.screenWidthDp.dp - padStart - padEnd - 24.dp - if (vertical) 76.dp else 0.dp
+                    val paneW = screen.screenWidthDp.dp - padStart - padEnd - 24.dp - if (vertical) 66.dp else 0.dp
                     val sideW = minOf(screen.screenHeightDp.dp - mH * 2 - 24.dp, paneW * 0.45f)
                     val dashSideNow = dashSide(config.dashAtBottomFor(selectedCategoryId))
                     val sideArea: @Composable (Side) -> Unit = { side ->
@@ -875,7 +875,7 @@ fun DrawerScreen(
                                 columns = when {
                                     LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE -> config.columnsPortrait
                                     // beside the widgets there is less room; the icons stay about as far apart
-                                    beside && showDash -> (config.columnsLandscape * (1f - (sideW + 12.dp) / paneW)).roundToInt().coerceAtLeast(2)
+                                    beside && showDash && config.columnsLandscape > 0 -> (config.columnsLandscape * (1f - (sideW + 12.dp) / paneW)).roundToInt().coerceAtLeast(2)
                                     else -> config.columnsLandscape
                                 },
                                 hiddenKey = openFolderId?.let { "folder:$it" },

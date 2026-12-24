@@ -269,17 +269,21 @@ class DrawerEditTest : DrawerTest() {
         tapIcon("Notes"); assertEquals(listOf("Notes"), launched)
         tap("Social"); assertTrue(x("Chat") < x("Forum")); tap("Ungrouped"); settle(900)
         editMode(); tap("→  Move to right"); assertEquals(false, config.dashBottomByGroup["all"]); assertTrue(x("Notes") > x("Clock"))
-        // moving within the area, out of it and into it
-        val cell = cell(1, 1); carry(icon("Notes"), cell); assertEquals(1 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y })
-        carry(icon("Clock"), cell(0, 1)); assertEquals(0 to 1, config.dash.first { it.appKey == key("Clock") }.let { it.x to it.y })
+        // moving within the area and into it
+        fun at(x: Int, y: Int) = centre(icon("Notes")).let { n -> val step = centre(icon("Radio")).x - n.x; Offset(n.x + (x - 2) * step, n.y + with(ui.density) { y * dashRowHeight(config).toPx() }) }
+        config = config.copy(dash = config.dash + DashItem("r", "all", appKey = key("Radio"), x = 3), columnsLandscape = 8); settle()
+        carry(icon("Clock"), at(0, 1)); assertEquals(0 to 1, config.dash.first { it.appKey == key("Clock") }.let { it.x to it.y })
+        carry(icon("Notes"), at(1, 1)); assertEquals(1 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y })
     }
 
     @Test fun aHighAreaScrollsAtTheSide() {
         config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes")), DashItem("b", "all", appKey = key("Clock"), y = 7)), dashRows = 8); open(quarter = 1)
-        val at = centre(icon("Notes")); swipe(icon("Notes"), Offset(0f, -200f)); assertTrue(!showsIcon("Notes") || centre(icon("Notes")).y < at.y)
-        swipe(icon("Clock"), Offset(0f, 900f)); editMode()
-        val before = icon("Notes").fetchSemanticsNode().positionInRoot.y; swipe(icon("Notes"), Offset(0f, -120f)); assertTrue(icon("Notes").fetchSemanticsNode().positionInRoot.y < before)
-        assertEquals(0, config.dash.first().y)
+        fun y() = icon("Notes").fetchSemanticsNode().positionInRoot.y
+        for (edit in listOf(false, true)) {
+            if (edit) editMode()
+            val before = y(); swipe(icon("Notes"), Offset(0f, -90f)); val after = y(); assertTrue("edit $edit: $before to $after", after < before)
+            swipe(icon("Notes"), Offset(0f, 90f)); assertEquals(0, config.dash.first().y); assertEquals(0, closed)
+        }
     }
 
     @Test fun areaHeightAndPosition() {
