@@ -238,10 +238,14 @@ fun DrawerScreen(
     fun foldersWithout(keys: Set<String>, folders: List<FolderDef> = config.folders): List<FolderDef> =
         folders.map { it.copy(apps = it.apps - keys) }.filter { it.apps.size >= 2 }
 
+    /** Wherever apps are moved to, they leave the widget area they were in. */
+    fun dashWithout(keys: Set<String>) = config.dash.filterNot { it.isApp && it.appKey in keys }
+
     fun moveAppTo(app: AppEntry, groupId: String) {
         onConfigChange(config.copy(
             appOverrides = config.appOverrides + (app.owner to groupId),
-            folders = foldersWithout(setOf(app.key()))
+            folders = foldersWithout(setOf(app.key())),
+            dash = dashWithout(setOf(app.key()))
         ))
     }
 
@@ -251,7 +255,8 @@ fun DrawerScreen(
         val sel = selectedApps()
         onConfigChange(config.copy(
             appOverrides = config.appOverrides + sel.associate { it.owner to groupId },
-            folders = foldersWithout(sel.map { it.key() }.toSet())
+            folders = foldersWithout(sel.map { it.key() }.toSet()),
+            dash = dashWithout(selected)
         ))
         selectMode = false; selected = emptySet()
     }
@@ -265,12 +270,14 @@ fun DrawerScreen(
         when (target) {
             is FolderItem -> onConfigChange(config.copy(
                 appOverrides = overrides,
+                dash = dashWithout(selected),
                 folders = base.map { if (it.id == target.folder.id) it.copy(apps = (it.apps + keys).distinct()) else it }
             ))
             is AppItem -> {
                 val f = FolderDef(UUID.randomUUID().toString().take(8), "Folder", groupId, listOf(target.key) + keys)
                 onConfigChange(config.copy(
                     appOverrides = overrides + (target.app.owner to groupId),
+                    dash = dashWithout(selected),
                     folders = foldersWithout(setOf(target.key), base) + f
                 ))
             }
@@ -284,7 +291,8 @@ fun DrawerScreen(
         val f = FolderDef(UUID.randomUUID().toString().take(8), "Folder", groupId, keys)
         onConfigChange(config.copy(
             appOverrides = config.appOverrides + selectedApps().associate { it.owner to groupId },
-            folders = foldersWithout(keys.toSet()) + f
+            folders = foldersWithout(keys.toSet()) + f,
+            dash = dashWithout(keys.toSet())
         ))
         selectMode = false; selected = emptySet()
     }
@@ -302,6 +310,7 @@ fun DrawerScreen(
         when (target) {
             is FolderItem -> onConfigChange(config.copy(
                 appOverrides = config.appOverrides + (dragged.app.owner to groupId),
+                dash = dashWithout(setOf(dk)),
                 folders = base.map { if (it.id == target.folder.id) it.copy(apps = it.apps + dk) else it }
             ))
             is AppItem -> {
@@ -316,10 +325,22 @@ fun DrawerScreen(
                     appOverrides = config.appOverrides +
                         (dragged.app.owner to groupId) + (target.app.owner to groupId),
                     folders = base + f,
+                    dash = dashWithout(setOf(dk)),
                     appOrder = if (order != null) config.appOrder + (groupId to order) else config.appOrder
                 ))
             }
         }
+    }
+
+    /** Puts an app in the widget area of a group, at a cell or the nearest free one. */
+    fun dropToArea(a: AppItem, catId: String, x: Int, y: Int) {
+        val inGroup = config.dash.filter { it.groupId == catId }
+        val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRowsFor(catId), (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
+            x to y else com.quickdrawer.app.data.DashGrid.place(inGroup, 1, 1, config.dashRowsFor(catId))
+        onConfigChange(config.copy(
+            dash = dashWithout(setOf(a.key)) + com.quickdrawer.app.data.DashItem("a${UUID.randomUUID().toString().take(6)}", catId, appKey = a.key, x = px, y = py),
+            folders = foldersWithout(setOf(a.key))
+        ))
     }
 
     /** Search the store for [query]; blank just opens the store. */
@@ -754,6 +775,7 @@ fun DrawerScreen(
                             // Area shows when it has items, or while an app is being dragged (to drop into it)
                             val showDash = groupDash.isNotEmpty() || selectMode
                             val rowH = dashRowHeight(config)
+                            val toggle: (AppItem) -> Unit = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key }
                             val dashBlock: @Composable () -> Unit = {
                                 Dashboard(
                                     items = groupDash,
@@ -779,6 +801,19 @@ fun DrawerScreen(
                                     onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
                                     onMenuDismiss = { appForMenu = null },
                                     menuBorder = drawerBorder,
+                                    scrolls = !config.widgetsPinned,
+                                    picked = selected,
+                                    onPick = toggle,
+                                    onDropOut = { a, tab, target ->
+                                        val many = a.key in selected
+                                        when {
+                                            tab != null -> if (many) moveSelectionTo(tab) else moveAppTo(a.app, tab)
+                                            target != null -> if (many) mergeSelection(target, catId) else merge(a, target, catId)
+                                            else -> moveAppTo(a.app, catId) // back into the list
+                                        }
+                                    },
+                                    onDragHome = { draggingHome = true; onDismissProgress(1f) },
+                                    onDragHomeEnd = onDismiss,
                                     onRemove = { r ->
                                         if (!r.isApp) com.quickdrawer.app.Widgets.delete(context, r.widgetId)
                                         onConfigChange(config.copy(dash = config.dash.filterNot { it.id == r.id }))
@@ -799,15 +834,7 @@ fun DrawerScreen(
                                 resetSignal = resetSignal,
                                 header = if (!config.widgetsPinned && showDash && !dashBottom) dashBlock else null,
                                 footer = if (!config.widgetsPinned && showDash && dashBottom) dashBlock else null,
-                                onDropToDash = { a, x, y ->
-                                    val inGroup = config.dash.filter { it.groupId == catId }
-                                    val (px, py) = if (com.quickdrawer.app.data.DashGrid.fits(inGroup, null, x, y, 1, 1, maxOf(config.dashRowsFor(catId), (inGroup.maxOfOrNull { it.y + it.h } ?: 0))))
-                                        x to y else com.quickdrawer.app.data.DashGrid.place(inGroup, 1, 1, config.dashRowsFor(catId))
-                                    onConfigChange(config.copy(
-                                        dash = config.dash + com.quickdrawer.app.data.DashItem("a${UUID.randomUUID().toString().take(6)}", catId, appKey = a.key, x = px, y = py),
-                                        folders = foldersWithout(setOf(a.key))
-                                    ))
-                                },
+                                onDropToDash = { a, x, y -> dropToArea(a, catId, x, y) },
                                 items = list,
                                 showNames = config.showAppNames,
                                 anim = anim,
@@ -826,7 +853,7 @@ fun DrawerScreen(
                                 hiddenKey = openFolderId?.let { "folder:$it" },
                                 selectMode = selectMode,
                                 selected = selected,
-                                onToggleSelect = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key },
+                                onToggleSelect = toggle,
                                 onLaunch = launchIfNormal,
                                 onOpenFolder = { f, r -> folderOrigin = r; openFolderId = f.folder.id },
                                 onDragHome = { draggingHome = true; onDismissProgress(1f) },
@@ -1098,9 +1125,41 @@ fun DrawerScreen(
                 iconFilter = iconFilter,
                 iconShape = appIconShape,
                 onLaunch = { launchIfNormal(it, null) },
-                onRemoveApp = remove@{ app ->
-                    // like everywhere else, things only move in edit mode; otherwise a long-press is the app menu
-                    if (!selectMode) { appMenuAnchor = null; appForMenu = app; return@remove }
+                // like everywhere else, things only move in edit mode; otherwise a long-press is the app menu
+                onMenu = if (selectMode) null else { app -> appMenuAnchor = null; appForMenu = app },
+                onMenuDismiss = { appForMenu = null },
+                dragOut = FolderDragOut(
+                    possible = { selectMode || com.quickdrawer.app.HomeDrag.possible },
+                    start = { app, at ->
+                        if (selectMode) { drag.item = AppItem(app); drag.hover(at) }
+                        else {
+                            com.quickdrawer.app.HomeDrag.state = com.quickdrawer.app.HomeDrag.State(app.key(), at)
+                            draggingHome = true; onDismissProgress(1f)
+                        }
+                    },
+                    move = { at -> if (draggingHome) com.quickdrawer.app.HomeDrag.move(at) else drag.hover(at) },
+                    end = { dropped ->
+                        openFolderId = null
+                        if (draggingHome) {
+                            com.quickdrawer.app.HomeDrag.end(if (dropped) com.quickdrawer.app.HomeDrag.Phase.DROPPED else com.quickdrawer.app.HomeDrag.Phase.CANCELLED)
+                            onDismiss()
+                        } else {
+                            val app = drag.item as? AppItem
+                            val target = if (app != null) drag.hover(drag.pointer) else null
+                            val cell = drag.dashHover
+                            val tab = drag.hoverTabId
+                            if (dropped && app != null) when {
+                                cell != null -> dropToArea(app, selectedCategoryId, cell.first, cell.second)
+                                tab != null -> moveAppTo(app.app, tab)
+                                target?.key == "folder:$fid" -> Unit // back where it came from
+                                target != null -> merge(app, target, selectedCategoryId)
+                                drag.overList -> moveAppTo(app.app, selectedCategoryId)
+                            }
+                            drag.reset()
+                        }
+                    }
+                ),
+                onRemoveApp = { app ->
                     val remaining = foldersWithout(setOf(app.key()))
                     onConfigChange(config.copy(folders = remaining))
                     if (remaining.none { it.id == fid }) openFolderId = null

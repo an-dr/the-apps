@@ -99,12 +99,61 @@ class DragState {
     var dashHover by mutableStateOf<Pair<Int, Int>?>(null)
     val tabBounds = mutableStateMapOf<String, Rect>()
 
+    /** The app list, for icons dragged out of the widget area: where it is and what lies under a point of it. */
+    var listBounds: Rect? = null
+    var itemAt: ((Offset) -> GridItem?)? = null
+    /** The area the icon came from scrolls with the list; scrolling it away would end the drag. */
+    var holdScroll = false
+
+    /** Moves the dragged app to [p] and marks what it would land on; returns the item of the list, if it's one. */
+    fun hover(p: Offset): GridItem? {
+        pointer = p
+        val area = dashTarget?.takeIf { it.bounds.contains(p) }
+        dashHover = area?.let {
+            ((p.x - it.bounds.left) / it.cellW).toInt().coerceIn(0, com.quickdrawer.app.data.DashGrid.COLS - 1) to
+                ((p.y - it.bounds.top) / it.cellH).toInt().coerceIn(0, it.rows - 1)
+        }
+        hoverTabId = if (area != null) null else tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
+        val item = if (area == null && hoverTabId == null && overList) itemAt?.invoke(p) else null
+        mergeKey = item?.key
+        return item
+    }
+    val overList: Boolean get() = listBounds?.contains(pointer) == true
+    /** Changes whenever the target does; a reason to tick. */
+    val over: Any? get() = dashHover ?: hoverTabId ?: mergeKey
+
     fun reset() {
+        holdScroll = false
         item = null
         hoverTabId = null
         mergeKey = null
         overSplit = false
         dashHover = null
+    }
+}
+
+/** The middle of an icon: dropping here makes a folder, dropping beside it doesn't. */
+private fun mergeArea(r: Rect) = Rect(
+    r.left + r.width * 0.25f, r.top + r.height * 0.1f,
+    r.right - r.width * 0.25f, r.bottom - r.height * 0.3f
+)
+
+/** Edit mode: whether an app is selected, on the corner of its icon. */
+@Composable
+internal fun SelectMark(on: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .offset(x = 4.dp, y = (-4).dp)
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(if (on) Accent else Color.Black.copy(alpha = 0.45f))
+            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+    ) {
+        if (on) androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Rounded.Check, null,
+            tint = Color.Black, modifier = Modifier.size(14.dp)
+        )
     }
 }
 
@@ -234,8 +283,8 @@ fun AppGrid(
     onMerge: (AppItem, GridItem) -> Unit,
     onDropSplit: (AppItem) -> Unit = {},
     onDropToDash: (AppItem, Int, Int) -> Unit = { _, _, _ -> },
-    /** Outside edit mode: an app is being dragged out to the home screen (null = not possible). */
-    onDragHome: ((AppItem) -> Unit)? = null,
+    /** Outside edit mode: an app or folder is being dragged out to the home screen (null = not possible). */
+    onDragHome: (() -> Unit)? = null,
     onDragHomeEnd: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
@@ -256,6 +305,14 @@ fun AppGrid(
     val currentOnSplit by rememberUpdatedState(onDropSplit)
     val currentOnDash by rememberUpdatedState(onDropToDash)
     val currentItems by rememberUpdatedState(items)
+    androidx.compose.runtime.DisposableEffect(drag) {
+        val find: (Offset) -> GridItem? = { p ->
+            itemBounds.entries.firstOrNull { mergeArea(it.value).contains(p) }?.let { e -> currentItems.firstOrNull { it.key == e.key } }
+        }
+        drag.itemAt = find
+        // while groups change there are two lists; the new one has already taken over
+        onDispose { if (drag.itemAt === find) drag.itemAt = null }
+    }
     val currentOnDragHome by rememberUpdatedState(onDragHome)
     val currentOnDragHomeEnd by rememberUpdatedState(onDragHomeEnd)
 
@@ -274,7 +331,7 @@ fun AppGrid(
                 val overDash = drag.dashTarget?.bounds?.contains(drag.pointer) == true
                 val overSplit = drag.splitZone?.contains(drag.pointer) == true
                 val speed = when {
-                    overDash || overSplit || y < b.top || y > b.bottom -> 0f
+                    drag.holdScroll || overDash || overSplit || y < b.top || y > b.bottom -> 0f
                     y < b.top + edgePx -> -((b.top + edgePx - y) / edgePx).coerceIn(0f, 1.5f)
                     y > b.bottom - edgePx -> ((y - (b.bottom - edgePx)) / edgePx).coerceIn(0f, 1.5f)
                     else -> 0f
@@ -291,7 +348,7 @@ fun AppGrid(
         contentPadding = PaddingValues(horizontal = PaneBleed, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(rowSpacing),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxSize().bleed().onGloballyPositioned { gridBounds = it.boundsInRoot() }
+        modifier = Modifier.fillMaxSize().bleed().onGloballyPositioned { gridBounds = it.boundsInRoot(); drag.listBounds = gridBounds }
     ) {
         if (header != null) item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
         items(items = order, key = { it.key }) { item ->
@@ -363,15 +420,18 @@ fun AppGrid(
                                 change.consume()
                                 if (!movable) {
                                     // nothing moves inside the drawer, but a clear drag takes the app out to the home screen
-                                    if (item !is AppItem || (!toHome && (currentOnDragHome == null || !home.possible))) return@detectDragGesturesAfterLongPress
+                                    if (!toHome && (currentOnDragHome == null || !home.possible)) return@detectDragGesturesAfterLongPress
                                     travelled += amount
                                     if (toHome) home.move(start + travelled)
                                     else if (travelled.getDistance() > 28.dp.toPx()) {
                                         toHome = true
                                         currentOnMenuDismiss()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        home.state = com.quickdrawer.app.HomeDrag.State(item.key, start + travelled)
-                                        currentOnDragHome?.invoke(item)
+                                        home.state = when (item) {
+                                            is AppItem -> com.quickdrawer.app.HomeDrag.State(item.key, start + travelled)
+                                            is FolderItem -> com.quickdrawer.app.HomeDrag.State("", start + travelled, folderName = item.label, folderApps = item.apps.map { it.key() })
+                                        }
+                                        currentOnDragHome?.invoke()
                                     }
                                     return@detectDragGesturesAfterLongPress
                                 }
@@ -412,12 +472,7 @@ fun AppGrid(
                                     lastSwap = null
                                     return@detectDragGesturesAfterLongPress
                                 }
-                                val r = target.value
-                                val centre = Rect(
-                                    r.left + r.width * 0.25f, r.top + r.height * 0.1f,
-                                    r.right - r.width * 0.25f, r.bottom - r.height * 0.3f
-                                )
-                                if (item is AppItem && centre.contains(p)) {
+                                if (item is AppItem && mergeArea(target.value).contains(p)) {
                                     if (drag.mergeKey != target.key) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     drag.mergeKey = target.key
                                 } else {
@@ -509,23 +564,7 @@ fun AppGrid(
                             colorFilter = iconFilter,
                             modifier = iconMod.size(iconSize).graphicsLayer { scaleX = selScale; scaleY = selScale }.clip(iconShape)
                         )
-                        if (selectMode) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 4.dp, y = (-4).dp)
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSel) Accent else Color.Black.copy(alpha = 0.45f))
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                            ) {
-                                if (isSel) androidx.compose.material3.Icon(
-                                    androidx.compose.material.icons.Icons.Rounded.Check, null,
-                                    tint = Color.Black, modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
+                        if (selectMode) SelectMark(isSel, Modifier.align(Alignment.TopEnd))
                     }
                     is FolderItem -> FolderIcon(item.apps, iconSize, iconFor, iconFilter, folderLook, iconMod)
                 }

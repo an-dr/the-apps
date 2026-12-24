@@ -143,10 +143,14 @@ data class HomeLayout(
     }
 
     /** Takes an app out of a folder and puts it on the home screen next to it. */
+    /** The layout without an app of a folder; a folder with one app left becomes that app. */
+    fun without(folderId: String, appKey: String): HomeLayout =
+        get(folderId)?.let { f -> replace(f.copy(folderApps = f.folderApps - appKey)).unfoldSingles() } ?: this
+
     fun takeOut(folderId: String, appKey: String, newId: String): HomeLayout {
         val f = get(folderId) ?: return this
         if (appKey !in f.folderApps) return this
-        return replace(f.copy(folderApps = f.folderApps - appKey)).unfoldSingles()
+        return without(folderId, appKey)
             .add(HomeItem(newId, appKey = appKey), fromPage = maxOf(0, f.page))
     }
 
