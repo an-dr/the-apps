@@ -215,7 +215,7 @@ fun HomeScreen(
     val turned = remember { Animatable(0f) }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
     /** Where in its cells each icon is. Unlike [iconBounds] this knows nothing of zooming, swiping or gliding. */
-    val iconInCells = remember { mutableMapOf<String, Rect>() }
+    val iconInCells = remember { mutableMapOf<String, Pair<Rect, IntSize>>() } // and how large those cells are, upright
     /** The pictures enlarged or reshaped icons are drawn from. */
     val tileIcons = remember { mutableMapOf<String, ImageBitmap>() }
     // leaving for an app and coming back: the whole screen zooms and fades a little
@@ -479,10 +479,10 @@ fun HomeScreen(
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
                 if (i < 0) null else {
                     // where it is at rest: right now the screen is still zoomed, as it was left for the app
-                    val cells = geoNow.rect(item)
-                    val upright = Upright(quarterNow, cells.size)
-                    val box = iconInCells.getValue(item.id)
-                    fun landing(at: Rect, picture: android.graphics.Bitmap) = Landing(upright.toScreen(at).translate(cells.topLeft), picture.turned(quarterNow))
+                    val cells = geoNow.rect(item).topLeft.let { Offset(it.x.roundToInt().toFloat(), it.y.roundToInt().toFloat()) } // as it is placed
+                    val (box, whole) = iconInCells.getValue(item.id)
+                    val upright = Upright(quarterNow, if (quarterNow == 0) Size(whole.width.toFloat(), whole.height.toFloat()) else Size(whole.height.toFloat(), whole.width.toFloat()))
+                    fun landing(at: Rect, picture: android.graphics.Bitmap) = Landing(upright.toScreen(at).translate(cells), picture.turned(quarterNow))
                     closingInto = item.id
                     settled = true
                     // exactly what is there, as it takes its place until it has landed
@@ -755,7 +755,7 @@ fun HomeScreen(
                 .onGloballyPositioned {
                     iconBounds[item.id] = it.boundsInWindow()
                     // the one under the finger while dragging isn't in any cells
-                    if (!inAir) cells[0]?.takeIf { c -> c.isAttached }?.let { c -> iconInCells[item.id] = Rect(c.localPositionOf(it, Offset.Zero), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+                    if (!inAir) cells[0]?.takeIf { c -> c.isAttached }?.let { c -> iconInCells[item.id] = Rect(c.localPositionOf(it, Offset.Zero), Size(it.size.width.toFloat(), it.size.height.toFloat())) to c.size }
                 }
                 .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = if (item.id == seeThrough || item.id == closingInto || (item.id == launching && item.isApp && config.opening == com.quickdrawer.app.data.AppOpening.GROW)) 0f else morphs.shows(item.id) }
             val icon = place.size(config.iconSize.dp).formingFolder(folderLook) { forming }

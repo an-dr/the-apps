@@ -156,7 +156,7 @@ class ActivitiesTest {
         val a = home(HomeLayout(seeded = true, items = listOf(HomeItem("n", 0, 1, 1, appKey = "com.notes/com.notes.Main"))), DrawerConfig(keepAlive = false, marginV = 0)).get()
         fun held(d: Int) { ui.runOnUiThread { a.held(d) }; go(1500) }
         fun place() = icon("Notes").fetchSemanticsNode().boundsInRoot
-        val upright = place(); auto(0); held(90); assertEquals(0, a.turning.quarter) // auto-rotate is off
+        until("apps loaded") { has("Notes") }; val upright = place(); auto(0); held(90); assertEquals(0, a.turning.quarter) // auto-rotate is off
         auto(1); held(90); assertEquals(-1, a.turning.quarter); assertEquals(upright, place())
         a.showDrawer(); go(1500); until("apps shown") { has("Clock") }; icon("More").performClick(); go(900); until("menu") { ui.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
         ui.runOnUiThread { a.onBackPressedDispatcher.onBackPressed() }; go(900); icon("Clock").performClick(); go(300)

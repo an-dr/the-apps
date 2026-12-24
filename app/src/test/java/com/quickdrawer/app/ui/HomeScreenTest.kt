@@ -321,8 +321,8 @@ class HomeScreenTest : ScreenTest() {
             val flying = icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle())!!.at
             assertTrue("$flying", (flying.center - centre(icon("Maps"))).getDistance() < cellW() / 2) // exactly: see flyingIconsLookLikeTheRealOnes; change { icons.landed() }
             touch { click(centre(icon("Notes"))) }; assertEquals("Notes", launched.last()); change { returns++ }; go(1500)
-            hold(centre(icon("Maps"))); assertShows("Remove from home screen"); back()
-            hold(Offset(size.width * 0.4f, size.height * 0.75f)); assertShows("Widgets"); back()
+            hold(centre(icon("Maps"))); assertShows("Remove from home screen"); press("Resize"); back()
+            hold(Offset(size.width * 0.4f, size.height * 0.75f)); assertShows("Add widget"); press("Home settings")
             touch { click(centre(icon("Radio"))) }; assertEquals("Radio", launched.last()); change { returns++ }; go(1500) // straight from the enlarged folder
         }
         carry(centre(icon("Maps")), centre(icon("Notes")) + Offset(cellW(), 0f)); assertEquals(2, layout["Maps"]!!.x)
