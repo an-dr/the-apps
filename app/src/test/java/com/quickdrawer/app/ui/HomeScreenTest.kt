@@ -301,7 +301,7 @@ class HomeScreenTest : ScreenTest() {
         hold(centre(icon("Folder "))); press("Open folder"); assertTrue(hasField()); back(); assertFalse(hasField())
     }
 
-    @Test fun widgetOnTheHomeScreenKeeps    @Test fun widgetOnTheHomeScreenKeepsSwipes() { withWidget(); open(); drag(cell(0.5f, 2.5f), Offset(0f, -900f)); assertTrue(slide.open) }
+    @Test fun widgetOnTheHomeScreenKeepsSwipes() { withWidget(); open(); drag(cell(0.5f, 2.5f), Offset(0f, -900f)); assertTrue(slide.open) }
 
     @Test fun appsDraggedOutOfTheDrawerLand() {
         open()
