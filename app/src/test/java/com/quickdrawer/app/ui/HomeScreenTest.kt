@@ -323,7 +323,9 @@ class HomeScreenTest : ScreenTest() {
             touch { click(centre(icon("Notes"))) }; assertEquals("Notes", launched.last()); change { returns++ }; go(1500)
             hold(centre(icon("Maps"))); assertShows("Remove from home screen"); press("Resize"); back()
             hold(Offset(size.width * 0.4f, size.height * 0.75f)); assertShows("Add widget"); press("Home settings")
-            touch { click(centre(icon("Radio"))) }; assertEquals("Radio", launched.last()); change { returns++ }; go(1500) // straight from the enlarged folder
+            for ((n, side) in listOf("Radio" to -1, "Bank" to 1)) { // straight from the enlarged folder, where they are next to each other for whoever looks at it
+                touch { click(centre(icon("Trip")) + Offset(0f, side * q * cellW() * 0.3f)) }; assertEquals(n, launched.last()); change { returns++ }; go(1500)
+            }
         }
         carry(centre(icon("Maps")), centre(icon("Notes")) + Offset(cellW(), 0f)); assertEquals(2, layout["Maps"]!!.x)
         change { quarter = 0 }; go(1500); assertTrue((centre(icon("Notes")) - cells.getValue("Notes")).getDistance() < 1f)
