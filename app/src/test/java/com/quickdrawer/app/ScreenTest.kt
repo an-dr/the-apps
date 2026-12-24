@@ -3,7 +3,12 @@ package com.quickdrawer.app
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -43,8 +48,8 @@ abstract class ScreenTest {
     fun showsIcon(desc: String) = ui.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
     /** Everything readable on screen, for failure messages. */
     fun screenText(): String = ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }).fetchSemanticsNodes().mapNotNull { n ->
-        (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("+")
-            ?: n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString("+")?.let { "[$it]" })
+        (n.config.getOrNull(SemanticsProperties.Text)?.joinToString("+")
+            ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("+")?.let { "[$it]" })
     }.joinToString(" ").take(900)
     fun assertShows(t: String, substring: Boolean = false) = assertTrue("Not on screen: $t, but: ${screenText()}", shows(t, substring))
     fun assertGone(t: String) = assertTrue("Still on screen: $t", !shows(t))
@@ -56,6 +61,24 @@ abstract class ScreenTest {
      * nor, in the simulator only, for any dialog with a text field.
      */
     fun byHand() { ui.mainClock.autoAdvance = false }
+
+    /**
+     * Presses something in an alert dialog. The simulator never considers one with a text field "idle", which the
+     * normal way of finding things waits for, so this looks through the windows itself.
+     */
+    fun pressInDialog(what: String) { act(what) { it.config[SemanticsActions.OnClick].action!!() } }
+    fun typeInDialog(t: String) { act(null) { it.config[SemanticsActions.SetText].action!!(AnnotatedString(t)) } }
+
+    private fun act(what: String?, action: (SemanticsNode) -> Unit) {
+        ui.runOnUiThread {
+            val found = Phone.composeRoots().flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true) }.lastOrNull { n ->
+                val texts = n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                if (what == null) SemanticsActions.SetText in n.config else what in texts && SemanticsActions.OnClick in n.config
+            }
+            action(found ?: throw AssertionError("Not in the dialog: $what"))
+        }
+        settle()
+    }
 
     private fun layOut() = ui.runOnUiThread { Phone.layOutWindows() }
 
@@ -76,6 +99,7 @@ abstract class ScreenTest {
     fun waitFor(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 8000
         while (!ok()) {
+            if (System.currentTimeMillis() > end) Phone.dumpWorkers()
             if (System.currentTimeMillis() > end) throw AssertionError("Never happened: $what, on screen: ${screenText()}")
             Thread.sleep(10); settle(20)
         }

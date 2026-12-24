@@ -17,15 +17,7 @@ import org.junit.Test
 class DrawerEditTest : DrawerTest() {
     private fun type(t: String) { ui.onAllNodes(hasSetTextAction())[0].performTextReplacement(t); settle(200) }
 
-    /**
-     * Types into a dialog's field and presses a button. The button is looked up first: the simulator can't find
-     * anything in an alert dialog any more once its text has changed.
-     */
-    private fun typeThen(t: String, button: String) {
-        val press = topText(button).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
-        ui.onAllNodes(hasSetTextAction())[0].performTextReplacement(t)
-        ui.runOnUiThread { press() }; settle()
-    }
+    private fun typeThen(t: String, button: String) { typeInDialog(t); pressInDialog(button) }
 
     @Test fun nothingLaunchesInEditMode() {
         open(); editMode(); tapIcon("Maps")
@@ -141,13 +133,13 @@ class DrawerEditTest : DrawerTest() {
 
     @Test fun groupMenuEditsAndCreatesGroups() {
         open(); byHand(); press(icon("Social")); tap("Edit group"); assertShows("Delete group")
-        tapIcon("music"); typeThen("People", "Save")
+        pressInDialog("music"); typeThen("People", "Save")
         assertEquals("People", config.categories.first { it.id == "social" }.name)
-        press(icon("Media")); tap("New group"); tap("Create")
+        press(icon("Media")); tap("New group"); pressInDialog("Create")
         val made = config.categories.last()
-        press(icon(made.name.ifBlank { made.iconKey })); tap("Edit group"); tap("Cancel")
+        press(icon(made.name.ifBlank { made.iconKey })); tap("Edit group"); pressInDialog("Cancel")
         press(icon(made.name.ifBlank { made.iconKey })); tap("Edit group")
-        tap("Delete group"); tap("Tap again to delete (its apps become ungrouped)")
+        pressInDialog("Delete group"); pressInDialog("Tap again to delete (its apps become ungrouped)")
         assertTrue(config.categories.none { it.id == made.id })
         press(icon("Media")); tap("Close"); assertGone("New group")
     }

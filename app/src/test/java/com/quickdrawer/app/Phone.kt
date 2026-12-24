@@ -18,7 +18,11 @@ import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.test.core.app.ApplicationProvider
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
@@ -130,19 +134,24 @@ object Phone {
     /** The simulator forgets to lay out dialogs whose content changed; a real phone does it before the next frame. */
     fun layOutWindows() {
         if (android.os.Build.VERSION.SDK_INT < 29) return
-        fun walk(v: android.view.View) {
-            if (v is androidx.compose.ui.platform.ViewRootForTest) v.measureAndLayoutForTest()
-            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        android.view.inspector.WindowInspector.getGlobalWindowViews().forEach { v ->
+        WindowInspector.getGlobalWindowViews().forEach { v ->
             if (v.width > 0 && v.isLayoutRequested) {
-                val exact = android.view.View.MeasureSpec.EXACTLY
-                v.measure(android.view.View.MeasureSpec.makeMeasureSpec(v.width, exact), android.view.View.MeasureSpec.makeMeasureSpec(v.height, exact))
+                val exact = View.MeasureSpec.EXACTLY
+                v.measure(View.MeasureSpec.makeMeasureSpec(v.width, exact), View.MeasureSpec.makeMeasureSpec(v.height, exact))
                 v.layout(v.left, v.top, v.right, v.bottom)
             }
-            walk(v)
         }
+        composeRoots().forEach { it.measureAndLayoutForTest() }
     }
+
+    /** The Compose content of every window, topmost last. */
+    fun composeRoots(): List<ViewRootForTest> {
+        fun find(v: View): List<ViewRootForTest> =
+            if (v is ViewRootForTest) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { find(v.getChildAt(it)) } else emptyList()
+        return WindowInspector.getGlobalWindowViews().flatMap(::find)
+    }
+
+    fun dumpWorkers() = Thread.getAllStackTraces().filterKeys { it.name.startsWith("DefaultDisp") }.forEach { (t, s) -> println("DBG ${t.name} ${t.state} ${s.take(14).joinToString(" < ") { it.toString().substringAfterLast("/") }}") }
 
     /** Waits for work on another thread. */
     fun until(what: String, ok: () -> Boolean) {

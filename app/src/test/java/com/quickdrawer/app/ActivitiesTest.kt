@@ -48,7 +48,7 @@ class ActivitiesTest {
     private fun go(ms: Long = 1000) { ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; if (ui.mainClock.autoAdvance) ui.waitForIdle(); var t = 0L; while (t < ms) { ui.mainClock.advanceTimeBy(50); Phone.pass(50); if (!ui.mainClock.autoAdvance) ui.runOnUiThread { Phone.layOutWindows() }; t += 50 } }
     private fun has(desc: String) = ui.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
     private fun icon(desc: String) = ui.onAllNodesWithContentDescription(desc).onFirst()
-    private fun until(what: String, ok: () -> Boolean) { repeat(300) { if (ok()) return; go(50); Thread.sleep(10) }; throw AssertionError("Never happened: $what") }
+    private fun until(what: String, ok: () -> Boolean) { repeat(300) { if (ok()) return; go(50); Thread.sleep(10) }; Phone.dumpWorkers(); throw AssertionError("Never happened: $what") }
 
     private fun drawer(c: DrawerConfig = DrawerConfig(keepAlive = false, marginV = 0)): ActivityController<MainActivity> {
         CategoryStore(Phone.ctx).save(c)
@@ -100,7 +100,6 @@ class ActivitiesTest {
         ui.mainClock.autoAdvance = false
         icon("Social").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
         ui.onAllNodesWithText("Add widget").onLast().performClick()
-        go(2000); println("DBG act ${ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }).fetchSemanticsNodes().map { it.config.toString().replace("\n", " ").take(90) }}"); println("DBG act ${Widgets.providers(Phone.ctx).size}")
         until("listed") { ui.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
         ui.onAllNodesWithText("Notes").onLast().performClick(); go(); ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
         val ask = shadowOf(c.get()).nextStartedActivityForResult
