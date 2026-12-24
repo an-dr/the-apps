@@ -111,8 +111,8 @@ class DragState {
         pointer = p
         val area = dashTarget?.takeIf { it.bounds.contains(p) }
         dashHover = area?.let {
-            ((p.x - it.bounds.left) / it.cellW).toInt().coerceIn(0, com.quickdrawer.app.data.DashGrid.COLS - 1) to
-                ((p.y - it.bounds.top) / it.cellH).toInt().coerceIn(0, it.rows - 1)
+            ((p.x - it.origin.x) / it.cellW).toInt().coerceIn(0, com.quickdrawer.app.data.DashGrid.COLS - 1) to
+                ((p.y - it.origin.y) / it.cellH).toInt().coerceIn(0, it.rows - 1)
         }
         hoverTabId = if (area != null) null else tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
         val item = if (area == null && hoverTabId == null && overList) itemAt?.invoke(p) else null
@@ -459,10 +459,10 @@ fun AppGrid(
                                         toHome = true
                                         currentOnMenuDismiss()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        home.begin(when (item) {
+                                        home.state = when (item) {
                                             is AppItem -> com.quickdrawer.app.HomeDrag.State(item.key, start + travelled)
                                             is FolderItem -> com.quickdrawer.app.HomeDrag.State("", start + travelled, folderName = item.label, folderApps = item.apps.map { it.key() })
-                                        })
+                                        }
                                         currentOnDragHome?.invoke()
                                     }
                                     return@detectDragGesturesAfterLongPress
@@ -484,8 +484,8 @@ fun AppGrid(
                                 // over the group's top area: show the target cell
                                 val dt = drag.dashTarget
                                 if (item is AppItem && dt != null && dt.bounds.contains(p)) {
-                                    val cx = ((p.x - dt.bounds.left) / dt.cellW).toInt().coerceIn(0, com.quickdrawer.app.data.DashGrid.COLS - 1)
-                                    val cy = ((p.y - dt.bounds.top) / dt.cellH).toInt().coerceIn(0, dt.rows - 1)
+                                    val cx = ((p.x - dt.origin.x) / dt.cellW).toInt().coerceIn(0, com.quickdrawer.app.data.DashGrid.COLS - 1)
+                                    val cy = ((p.y - dt.origin.y) / dt.cellH).toInt().coerceIn(0, dt.rows - 1)
                                     if (drag.dashHover != (cx to cy)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     drag.dashHover = cx to cy
                                     drag.mergeKey = null; drag.hoverTabId = null

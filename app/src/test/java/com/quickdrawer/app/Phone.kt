@@ -40,8 +40,13 @@ object Phone {
     val ctx: Context get() = ApplicationProvider.getApplicationContext()
     val workUser: UserHandle = UserHandle.getUserHandleForUid(10 * 100_000)
 
+    /** Rotates the display, in quarter turns. */
+    @Suppress("DEPRECATION")
+    fun turn(rotation: Int) = org.robolectric.Shadows.shadowOf((ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay).setRotation(rotation)
+
     /** The app keeps its state in singletons for the life of the process; each test must start with a new one. */
     fun reset() {
+        turn(0)
         com.quickdrawer.app.ui.Background.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined // at once, on the same thread
         ReflectionHelpers.setStaticField(CategoryStore::class.java, "current", null)
         HomeStore.set(ctx, HomeLayout())

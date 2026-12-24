@@ -31,16 +31,15 @@ abstract class DrawerTest : ScreenTest() {
     protected fun app(label: String): AppEntry = apps.first { it.label == label }
     protected fun key(label: String) = app(label).key()
 
-    protected fun open(hosted: Boolean = false, blur: Boolean = true, quarter: Int = 0) {
+    protected fun open(hosted: Boolean = false, blur: Boolean = true) {
         ui.setContent { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) {
-            val drawer = @androidx.compose.runtime.Composable { DrawerScreen(
+            DrawerScreen(
                 apps = apps, isLoading = loading, config = config, onConfigChange = { config = it },
                 onLaunchApp = { a, _ -> launched += a.label }, onLaunchSplit = { split += it.label },
                 onAddWidget = { g, i -> widgets += g to i }, onAddHomeWidget = { homeWidgets += it }, onDismiss = { closed++ }, blurSupported = blur, appVersion = "9.9",
                 onExport = { "backup" }, onImport = { it == "backup" }, onDismissProgress = { pulled = maxOf(pulled, it) },
                 closeSignal = closeSignal, hosted = hosted
-            ) }
-            androidx.compose.runtime.CompositionLocalProvider(LocalQuarter provides quarter) { if (quarter == 0) drawer() else TurnedArea(quarter) { drawer() } }
+            )
         } }
         settle(1000)
     }

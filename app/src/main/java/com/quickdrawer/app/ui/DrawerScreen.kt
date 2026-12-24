@@ -116,6 +116,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.openFolder
@@ -536,7 +538,8 @@ fun DrawerScreen(
             enter = drawerEnter(config.animation, config.animationMs),
             exit = drawerExit(config.animation, config.animationMs)
         ) {
-        val bars = WindowInsets.systemBars.asPaddingValues()
+        // in landscape the camera is at the side
+        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
         val dir = LocalLayoutDirection.current
         val mH = config.marginH.dp
         val mTop = config.marginV.dp
@@ -618,7 +621,72 @@ fun DrawerScreen(
                 }
 
                 val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
-                    Column(
+                    val toggle: (AppItem) -> Unit = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key }
+                    val dashBlock: @Composable (String, Side?, androidx.compose.foundation.gestures.ScrollableState?) -> Unit = { catId, side, scroll ->
+                        Dashboard(
+                            items = config.dash.filter { it.groupId == catId },
+                            rows = config.dashRowsFor(catId),
+                            onRowsChange = { r -> onConfigChange(config.copy(dashRowsByGroup = config.dashRowsByGroup + (catId to r))) },
+                            cellH = dashRowHeight(config),
+                            style = if (!config.dashTinted) com.quickdrawer.app.data.DashStyle.NONE else config.dashStyle,
+                            apps = appsByKey,
+                            iconFor = iconFor,
+                            iconSize = config.iconSize.dp,
+                            drag = drag,
+                            editable = selectMode,
+                            atBottom = config.dashAtBottomFor(catId),
+                            joinRail = config.widgetsPinned && config.dashAtBottomFor(catId) && config.tabPosition == TabPosition.BOTTOM,
+                            onPositionChange = { b -> onConfigChange(config.copy(dashBottomByGroup = config.dashBottomByGroup + (catId to b))) },
+                            gestureBounds = widgetBounds,
+                            onLaunch = launchIfNormal,
+                            onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
+                            onUpdateAll = { l ->
+                                val byId = l.associateBy { it.id }
+                                onConfigChange(config.copy(dash = config.dash.map { byId[it.id] ?: it }))
+                            },
+                            onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
+                            onMenuDismiss = { appForMenu = null },
+                            menuBorder = drawerBorder,
+                            scrolls = side == null && !config.widgetsPinned,
+                            side = side,
+                            scroll = scroll,
+                            picked = selected,
+                            onPick = toggle,
+                            onDropOut = { a, tab, target ->
+                                val many = a.key in selected
+                                when {
+                                    tab != null -> if (many) moveSelectionTo(tab) else moveAppTo(a.app, tab)
+                                    target != null -> if (many) mergeSelection(target, catId) else merge(a, target, catId)
+                                    else -> moveAppTo(a.app, catId) // back into the list
+                                }
+                            },
+                            onDragHome = { draggingHome = true; onDismissProgress(1f) },
+                            onDragHomeEnd = onDismiss,
+                            onRemove = { r ->
+                                if (!r.isApp) com.quickdrawer.app.Widgets.delete(context, r.widgetId)
+                                onConfigChange(config.copy(dash = config.dash.filterNot { it.id == r.id }))
+                            }
+                        )
+                    }
+
+                    fun hasDash(catId: String) = selectMode || config.dash.any { it.groupId == catId }
+                    // With the phone on its side the area is a column at the left or right, and its widgets keep their size
+                    val screen = LocalConfiguration.current
+                    val paneW = screen.screenWidthDp.dp - padStart - padEnd - 24.dp - if (vertical) 66.dp else 0.dp
+                    val sideW = minOf(screen.screenHeightDp.dp - mH * 2 - 24.dp, paneW * 0.45f)
+                    val dashSideNow = dashSide(config.dashAtBottomFor(selectedCategoryId))
+                    val sideArea: @Composable (Side) -> Unit = { side ->
+                        AnimatedContent(
+                            targetState = selectedCategoryId.takeIf { !isLoading && dashSideNow == side && hasDash(it) },
+                            transitionSpec = {
+                                // the apps take their new width at once: they have an animation of their own
+                                (if (config.inAppAnimations) fadeIn(tween(200, 40)) togetherWith fadeOut(tween(120)) else EnterTransition.None togetherWith ExitTransition.None)
+                                    .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
+                            },
+                            label = "side"
+                        ) { id -> if (id != null) SideArea(side, if (config.dashTinted) config.dashStyle else com.quickdrawer.app.data.DashStyle.NONE, sideW) { dashBlock(id, side, it) } }
+                    }
+                    Row(
                         modifier = paneModifier
                             .onGloballyPositioned { paneOrigin = it.positionInRoot() }
                             .nestedScroll(pullConn)
@@ -667,6 +735,8 @@ fun DrawerScreen(
                             }
                             .padding(12.dp)
                     ) {
+                        sideArea(Side.LEFT)
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
                         val groupName = config.categories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
                         val barIcon: @Composable (androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit) -> Unit = { icon, desc, action ->
                             IconButton(onClick = action, modifier = Modifier.size(40.dp)) {
@@ -704,9 +774,12 @@ fun DrawerScreen(
                             barIcon(Icons.Rounded.Shop, "Play Store") { openPlayStore("") }
                             Box {
                                 var barMenu by remember { mutableStateOf(false) }
-                                var place by remember { mutableStateOf<Rect?>(null) }
-                                Box(Modifier.onGloballyPositioned { place = it.boundsInWindow() }) { barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true } }
-                                TurnableMenu(barMenu, place, { barMenu = false }) {
+                                barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true }
+                                androidx.compose.material3.DropdownMenu(
+                                    expanded = barMenu,
+                                    onDismissRequest = { barMenu = false },
+                                    containerColor = DialogBg
+                                ) {
                                     androidx.compose.material3.DropdownMenuItem(
                                         text = { Text(if (selectMode) "Edit mode: On" else "Edit mode: Off", color = TextPrimary) },
                                         leadingIcon = { Icon(Icons.Rounded.Checklist, null, tint = if (selectMode) Accent else TextSecondary) },
@@ -775,55 +848,11 @@ fun DrawerScreen(
                             val groupDash = config.dash.filter { it.groupId == catId }
                             // Area shows when it has items, or while an app is being dragged (to drop into it)
                             val showDash = groupDash.isNotEmpty() || selectMode
-                            val rowH = dashRowHeight(config)
-                            val toggle: (AppItem) -> Unit = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key }
-                            val dashBlock: @Composable () -> Unit = {
-                                Dashboard(
-                                    items = groupDash,
-                                    rows = config.dashRowsFor(catId),
-                                    onRowsChange = { r -> onConfigChange(config.copy(dashRowsByGroup = config.dashRowsByGroup + (catId to r))) },
-                                    cellH = rowH,
-                                    style = if (!config.dashTinted) com.quickdrawer.app.data.DashStyle.NONE else config.dashStyle,
-                                    apps = appsByKey,
-                                    iconFor = iconFor,
-                                    iconSize = config.iconSize.dp,
-                                    drag = drag,
-                                    editable = selectMode,
-                                    atBottom = config.dashAtBottomFor(catId),
-                                    joinRail = config.widgetsPinned && config.dashAtBottomFor(catId) && config.tabPosition == TabPosition.BOTTOM,
-                                    onPositionChange = { b -> onConfigChange(config.copy(dashBottomByGroup = config.dashBottomByGroup + (catId to b))) },
-                                    gestureBounds = widgetBounds,
-                                    onLaunch = launchIfNormal,
-                                    onUpdate = { u -> onConfigChange(config.copy(dash = config.dash.map { if (it.id == u.id) u else it })) },
-                                    onUpdateAll = { l ->
-                                        val byId = l.associateBy { it.id }
-                                        onConfigChange(config.copy(dash = config.dash.map { byId[it.id] ?: it }))
-                                    },
-                                    onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
-                                    onMenuDismiss = { appForMenu = null },
-                                    menuBorder = drawerBorder,
-                                    scrolls = !config.widgetsPinned,
-                                    picked = selected,
-                                    onPick = toggle,
-                                    onDropOut = { a, tab, target ->
-                                        val many = a.key in selected
-                                        when {
-                                            tab != null -> if (many) moveSelectionTo(tab) else moveAppTo(a.app, tab)
-                                            target != null -> if (many) mergeSelection(target, catId) else merge(a, target, catId)
-                                            else -> moveAppTo(a.app, catId) // back into the list
-                                        }
-                                    },
-                                    onDragHome = { draggingHome = true; onDismissProgress(1f) },
-                                    onDragHomeEnd = onDismiss,
-                                    onRemove = { r ->
-                                        if (!r.isApp) com.quickdrawer.app.Widgets.delete(context, r.widgetId)
-                                        onConfigChange(config.copy(dash = config.dash.filterNot { it.id == r.id }))
-                                    }
-                                )
-                            }
                             Column(Modifier.fillMaxSize()) {
                             val dashBottom = config.dashAtBottomFor(catId)
-                            if (config.widgetsPinned && showDash && !dashBottom) dashBlock()
+                            val beside = dashSide(dashBottom) != null
+                            val dashHere: (@Composable () -> Unit)? = if (showDash && !beside) { { dashBlock(catId, null, null) } } else null
+                            if (config.widgetsPinned && !dashBottom) dashHere?.invoke()
                             Box(
                                 Modifier
                                     .weight(1f)
@@ -833,8 +862,8 @@ fun DrawerScreen(
                             ) {
                             AppGrid(
                                 resetSignal = resetSignal,
-                                header = if (!config.widgetsPinned && showDash && !dashBottom) dashBlock else null,
-                                footer = if (!config.widgetsPinned && showDash && dashBottom) dashBlock else null,
+                                header = dashHere.takeIf { !config.widgetsPinned && !dashBottom },
+                                footer = dashHere.takeIf { !config.widgetsPinned && dashBottom },
                                 onDropToDash = { a, x, y -> dropToArea(a, catId, x, y) },
                                 items = list,
                                 showNames = config.showAppNames,
@@ -849,8 +878,12 @@ fun DrawerScreen(
                                 labelSize = config.labelSize,
                                 labelLines = config.labelLines,
                                 rowSpacing = config.rowSpacing.dp,
-                                columns = if (LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
-                                    config.columnsLandscape else config.columnsPortrait,
+                                columns = when {
+                                    LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE -> config.columnsPortrait
+                                    // beside the widgets there is less room; the icons stay about as far apart
+                                    beside && showDash && config.columnsLandscape > 0 -> (config.columnsLandscape * (1f - (sideW + 12.dp) / paneW)).roundToInt().coerceAtLeast(2)
+                                    else -> config.columnsLandscape
+                                },
                                 hiddenKey = openFolderId?.let { "folder:$it" },
                                 selectMode = selectMode,
                                 selected = selected,
@@ -877,7 +910,7 @@ fun DrawerScreen(
                                 }
                             )
                             }
-                            if (config.widgetsPinned && showDash && dashBottom) dashBlock()
+                            if (config.widgetsPinned && dashBottom) dashHere?.invoke()
                             }
                         }
                         }
@@ -902,6 +935,8 @@ fun DrawerScreen(
                                 onDone = exitSelect
                             )
                         }
+                        }
+                        sideArea(Side.RIGHT)
                     }
                 }
 
@@ -1138,7 +1173,7 @@ fun DrawerScreen(
                     start = { app, at ->
                         if (selectMode) { drag.item = AppItem(app); drag.hover(at) }
                         else {
-                            com.quickdrawer.app.HomeDrag.begin(com.quickdrawer.app.HomeDrag.State(app.key(), at))
+                            com.quickdrawer.app.HomeDrag.state = com.quickdrawer.app.HomeDrag.State(app.key(), at)
                             draggingHome = true; onDismissProgress(1f)
                         }
                     },

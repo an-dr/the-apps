@@ -1,5 +1,6 @@
 package com.quickdrawer.app.ui
 
+import com.quickdrawer.app.LAND
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -10,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.click
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performTextReplacement
@@ -37,7 +40,6 @@ class HomeScreenTest : ScreenTest() {
     private var config by mutableStateOf(DrawerConfig(iconModelV2 = true))
     private var homePresses by mutableIntStateOf(0)
     private var returns by mutableIntStateOf(1)
-    private var quarter by mutableIntStateOf(0)
     private val slide = DrawerSlide()
     private val icons = HomeIcons()
     private val launched = mutableListOf<String>()
@@ -52,7 +54,7 @@ class HomeScreenTest : ScreenTest() {
             SideEffect { slide.scope = scope }
             HomeScreen(
                 apps, config, layout, { layout = it }, homePresses, returns, slide,
-                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }, icons, quarter
+                { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }, icons
             )
         }
         settle(800)
@@ -312,29 +314,52 @@ class HomeScreenTest : ScreenTest() {
         }
     }
 
-    @Test fun turningKeepsEverythingInItsPlace() {
-        layout = layout.copy(items = layout.items + HomeItem("f", y = 3, w = 2, h = 1, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
-        open(); val all = listOf("Maps", "Notes", "Clock"); val cells = all.associateWith { centre(icon(it)) }
-        for (q in listOf(-1, 1)) {
-            change { quarter = q }; go(1500)
-            for (n in all) assertTrue("$n: ${cells[n]} ${centre(icon(n))}", (centre(icon(n)) - cells.getValue(n)).getDistance() < cellW() / 2)
-            val flying = icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle())!!.at
-            assertTrue("$flying", (flying.center - centre(icon("Maps"))).getDistance() < cellW() / 2) // exactly: see flyingIconsLookLikeTheRealOnes; change { icons.landed() }
-            touch { click(centre(icon("Notes"))) }; assertEquals("Notes", launched.last()); change { returns++ }; go(1500)
-            hold(centre(icon("Maps"))); assertShows("Remove from home screen"); press("Resize"); back()
-            hold(Offset(size.width * 0.4f, size.height * 0.75f)); assertShows("Add widget"); press("Home settings")
-            for ((n, side) in listOf("Radio" to -1, "Bank" to 1)) { // straight from the enlarged folder, where they are next to each other for whoever looks at it
-                touch { click(centre(icon("Folder Trip")) + Offset(0f, side * q * cellW() * 0.3f)) }; assertEquals(n, launched.last()); change { returns++ }; go(1500)
-            }
-        }
-        carry(centre(icon("Maps")), centre(icon("Notes")) + Offset(cellW(), 0f)); assertEquals(2, layout["Maps"]!!.x)
-        change { quarter = 0 }; go(1500); assertTrue((centre(icon("Notes")) - cells.getValue("Notes")).getDistance() < 1f)
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun landscapeKeepsEveryPlaceOnThePhone() {
+        Phone.turn(1) // the top of the phone is on the left, so its left edge is at the bottom
+        layout = layout.copy(items = layout.items + item("Radio", 0, page = 1)); open()
+        val maps = centre(icon("Maps")); val notes = centre(icon("Notes")); val clock = centre(icon("Clock"))
+        val step = maps.y - notes.y; assertEquals((size.height - 48f) / layout.cols, step, 1f); assertEquals(maps.x, notes.x, 1f); assertTrue(clock.x > size.width * 0.8f)
+        touch { click(maps) }; assertEquals(listOf("Maps"), launched); change { returns++ }; go(1500)
+        // three places further along the same edge of the phone, then into the dock, then away over what is the top of the phone
+        carry(maps, maps - Offset(0f, step * 3)); assertEquals(3 to 0, layout["Maps"]!!.let { it.x to it.y })
+        carry(centre(icon("Maps")), clock - Offset(0f, (size.height - 48f) / layout.dockSlots * 2)); assertEquals(HomeLayout.DOCK to 2, layout["Maps"]!!.let { it.page to it.x })
+        carry(notes, Offset(50f, size.height / 2)); assertNull(layout["Notes"])
+        // it is used like any screen in landscape
+        val mid = Offset(size.width * 0.6f, size.height * 0.5f); drag(mid, Offset(-600f, 0f)); assertTrue(centre(icon("Radio")).x in 0f..size.width)
+        drag(Offset(size.width / 2, size.height * 0.8f), Offset(0f, -500f)); assertTrue(slide.open)
     }
 
-    @Test fun foldersOpenUpright() {
-        layout = layout.copy(items = layout.items + HomeItem("f", y = 3, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main"))); quarter = -1
-        open(); touch { click(centre(ui.onAllNodes(androidx.compose.ui.test.hasContentDescription("Trip") or androidx.compose.ui.test.hasText("Trip"))[0])) }; go(1500)
-        assertShows("Radio"); tapIcon("Radio"); go(); assertEquals("Radio", launched.last())
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun resizingInLandscape() {
+        Phone.turn(3); layout = layout.copy(items = layout.items + item("Bank", 1, 3)); open()
+        val b = { icon("Bank").fetchSemanticsNode().boundsInRoot }; val first = b(); Phone.install("com.bank", "Bank"); hold(first.center); press("Resize")
+        fun pull(from: Offset, by: Offset) { screen().performTouchInput { down(from); glide(from, from + by); up() }; go() }
+        // the top of the phone is on the right: down on the screen is right on the phone
+        pull(b().bottomCenter, Offset(0f, first.height)); assertEquals(listOf(1, 3, 2, 1), layout["Bank"]!!.let { listOf(it.x, it.y, it.w, it.h) })
+        pull(b().centerRight, Offset(first.width, 0f)); assertEquals(listOf(1, 2, 2, 2), layout["Bank"]!!.let { listOf(it.x, it.y, it.w, it.h) })
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = "w900dp-h900dp-xhdpi") fun turningThePhoneMovesNothing() {
+        var wide by mutableStateOf(false)
+        ui.setContent {
+            val scope = rememberCoroutineScope(); SideEffect { slide.scope = scope }
+            val c = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply { orientation = if (wide) android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides c) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(if (wide) 800.dp else 400.dp, if (wide) 400.dp else 800.dp)) {
+                    HomeScreen(apps, config, layout, { layout = it }, homePresses, returns, slide, { a, _ -> launched += a.label }, {}, {}, { _, _, _ -> }, icons)
+                }
+            }
+        }
+        settle(800); byHand(); val all = listOf("Maps", "Notes", "Clock"); val before = all.associateWith { centre(icon(it)) }
+        for ((rotation, turn) in listOf(1 to Turn.LEFT, 0 to Turn.NONE, 3 to Turn.RIGHT, 0 to Turn.NONE)) {
+            Phone.turn(rotation); change { wide = rotation != 0 }; go(1500)
+            val held = Held(turn, androidx.compose.ui.geometry.Size(400f, 800f) * ui.density.density)
+            for (n in all) assertTrue("$turn $n: ${before[n]} ${centre(icon(n))}", (held.portrait(centre(icon(n))) - before.getValue(n)).getDistance() < 2f)
+        }
+    }
+
+    @Test fun placesTranslateBothWays() {
+        for (t in Turn.entries) { val h = Held(t, androidx.compose.ui.geometry.Size(400f, 900f)); val r = androidx.compose.ui.geometry.Rect(10f, 20f, 60f, 140f); assertEquals(r, h.portrait(h.now(r))) }
+        assertEquals(listOf(Turn.NONE, Turn.LEFT, Turn.RIGHT, Turn.NONE), listOf(turnFor(false, 1), turnFor(true, 1), turnFor(true, 3), turnFor(true, 0)))
     }
 
     @Test fun shortcutsBehaveLikeApps() {

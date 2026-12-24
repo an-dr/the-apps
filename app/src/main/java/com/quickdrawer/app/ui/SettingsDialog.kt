@@ -368,7 +368,7 @@ private fun WidgetsPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         MenuSelect("Style", DashStyle.entries, if (c.dashTinted) c.dashStyle else DashStyle.NONE, { prettyEnum(it) }) {
             set(c.copy(dashStyle = it, dashTinted = true))
         }
-        ToggleRow("Pinned", "Off: the area scrolls with the apps", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
+        ToggleRow("Pinned", "Off: the area scrolls with the apps. With the phone on its side it is always beside them", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
         MenuSelect("Default position", listOf(false, true), c.dashAtBottom, { if (it) "Below the apps" else "Above the apps" }) { set(c.copy(dashAtBottom = it)) }
         MenuSelect("Default height", (1..8).toList(), c.dashRows, { if (it == 1) "1 row" else "$it rows" }) { set(c.copy(dashRows = it)) }
         val own = c.categories.count { it.id in c.dashRowsByGroup || it.id in c.dashBottomByGroup }
@@ -480,7 +480,7 @@ internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
     MenuSelect("Rows", (4..8).toList(), l.rows, { "$it" }) { set(l.regrid(rows = it)) }
     MenuSelect("Dock icons", (3..6).toList(), l.dockSlots, { "$it" }) { set(l.regrid(dockSlots = it)) }
     ToggleRow("App names", null, l.showLabels) { set(l.copy(showLabels = it)) }
-    ToggleRow("Turn with the phone", "Icons and widgets turn upright, each in its place. Needs Android's auto-rotate.", l.turns) { set(l.copy(turns = it)) }
+    ToggleRow("Turn with the phone", "Icons and widgets keep their place on the phone. Needs Android's auto-rotate", l.turns) { set(l.copy(turns = it)) }
     ToggleRow("Lock layout", "Nothing moves or gets removed by accident", l.locked) { set(l.copy(locked = it)) }
 }
 

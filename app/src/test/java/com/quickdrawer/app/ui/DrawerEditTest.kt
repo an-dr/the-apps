@@ -1,5 +1,6 @@
 package com.quickdrawer.app.ui
 
+import com.quickdrawer.app.LAND
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
@@ -255,6 +256,35 @@ class DrawerEditTest : DrawerTest() {
         ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { val s = Offset(mid.x, mid.y + rowH / 2); down(s); glide(s, s + Offset(0f, rowH)); up() }
         settle(); assertEquals(2, config.dash.single().h)
         tapIcon("Remove"); assertTrue(config.dash.isEmpty())
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun widgetsStandBesideTheAppsWhenTurned() {
+        // what was at the top of the phone is on the right when it was turned clockwise
+        assertEquals(listOf(Side.RIGHT, Side.LEFT, Side.LEFT, Side.RIGHT), listOf(sideFor(false, true), sideFor(true, true), sideFor(false, false), sideFor(true, false)))
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes"), x = 2), DashItem("s", "social", appKey = key("Chat"))), dashRows = 3); Phone.turn(3); open()
+        fun x(n: String) = centre(icon(n)).x
+        for (pinned in listOf(true, false)) for (s in com.quickdrawer.app.data.DashStyle.entries) {
+            config = config.copy(widgetsPinned = pinned, dashStyle = s, dashAtBottom = false); settle(); assertTrue(x("Notes") > x("Clock"))
+            config = config.copy(dashAtBottom = true); settle(); assertTrue(x("Notes") < x("Bank"))
+        }
+        tapIcon("Notes"); assertEquals(listOf("Notes"), launched)
+        tap("Social"); assertTrue(x("Chat") < x("Forum")); tap("Ungrouped"); settle(900)
+        editMode(); tap("→  Move to right"); assertEquals(false, config.dashBottomByGroup["all"]); assertTrue(x("Notes") > x("Clock"))
+        // moving within the area and into it
+        fun at(x: Int, y: Int) = centre(icon("Notes")).let { n -> val step = centre(icon("Radio")).x - n.x; Offset(n.x + (x - 2) * step, n.y + with(ui.density) { y * dashRowHeight(config).toPx() }) }
+        config = config.copy(dash = config.dash + DashItem("r", "all", appKey = key("Radio"), x = 3), columnsLandscape = 8); settle()
+        carry(icon("Clock"), at(0, 1)); assertEquals(0 to 1, config.dash.first { it.appKey == key("Clock") }.let { it.x to it.y })
+        carry(icon("Notes"), at(1, 1)); assertEquals(1 to 1, config.dash.first { it.id == "a" }.let { it.x to it.y })
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun aHighAreaScrollsAtTheSide() {
+        config = config.copy(dash = listOf(DashItem("a", "all", appKey = key("Notes")), DashItem("b", "all", appKey = key("Clock"), y = 7)), dashRows = 8); Phone.turn(1); open()
+        fun y() = icon("Notes").fetchSemanticsNode().positionInRoot.y
+        for (edit in listOf(false, true)) {
+            if (edit) editMode()
+            val before = y(); swipe(icon("Notes"), Offset(0f, -90f)); val after = y(); assertTrue("edit $edit: $before to $after", after < before)
+            swipe(icon("Notes"), Offset(0f, 90f)); assertEquals(0, config.dash.first().y); assertEquals(0, closed)
+        }
     }
 
     @Test fun areaHeightAndPosition() {

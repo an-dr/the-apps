@@ -176,56 +176,30 @@ fun AppMenu(
 
 /** The frame of a menu: a popup next to [anchor], above it if there is room, with a title. */
 @Composable
-private fun MenuPopup(title: String, icon: ImageBitmap?, anchor: Rect?, border: BorderStroke?, onDismiss: () -> Unit, items: @Composable () -> Unit) =
-    PopupFrame(anchor, border, onDismiss) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
-            if (icon != null) Spacer(Modifier.width(12.dp))
-            Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
-        items()
-    }
-
-/** Android's own small menu; it can't be turned, so with the phone on its side it is one of ours next to [anchor]. */
-@Composable
-internal fun TurnableMenu(open: Boolean, anchor: Rect?, onDismiss: () -> Unit, items: @Composable () -> Unit) {
-    if (LocalQuarter.current == 0) androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = DialogBg, shape = RoundedCornerShape(20.dp)) { items() }
-    else if (open) PopupFrame(anchor, null, onDismiss, items)
-}
-
-/** Next to [anchor] (in the window), and upright however the phone is held. */
-@Composable
-private fun PopupFrame(anchor: Rect?, border: BorderStroke?, onDismiss: () -> Unit, items: @Composable () -> Unit) {
-    val quarter = LocalQuarter.current
+private fun MenuPopup(title: String, icon: ImageBitmap?, anchor: Rect?, border: BorderStroke?, onDismiss: () -> Unit, items: @Composable () -> Unit) {
     val density = LocalDensity.current
-    // turned, the bars are at the sides
-    val topInset = if (quarter != 0) 0 else androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
-    val bottomInset = if (quarter != 0) 0 else androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
-    val sideInset = if (quarter == 0) 0 else with(density) { 40.dp.roundToPx() }
+    val topInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
     var above by remember { mutableStateOf(true) }
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 700f)) }
 
     val margin = with(density) { 12.dp.roundToPx() }
     val gap = with(density) { 8.dp.roundToPx() }
-    val provider = remember(anchor, quarter) {
+    val provider = remember(anchor) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                val upright = Upright(quarter, androidx.compose.ui.geometry.Size(windowSize.width.toFloat(), windowSize.height.toFloat()))
-                val w = upright.content.width.roundToInt(); val h = upright.content.height.roundToInt()
-                val size = if (quarter == 0) popupContentSize else IntSize(popupContentSize.height, popupContentSize.width)
-                val a = anchor?.let(upright::toContent) ?: Rect(w / 2f, h / 2f, w / 2f, h / 2f)
+                val w = windowSize.width; val h = windowSize.height
+                val a = anchor ?: Rect(w / 2f, h / 2f, w / 2f, h / 2f)
                 val top = topInset + margin
                 val bottom = h - bottomInset - margin
-                val x = (a.center.x - size.width / 2f).roundToInt()
-                    .coerceIn(margin + sideInset, (w - size.width - margin - sideInset).coerceAtLeast(margin + sideInset))
-                val fitsAbove = a.top - gap - size.height >= top
+                val x = (a.center.x - popupContentSize.width / 2f).roundToInt()
+                    .coerceIn(margin, (w - popupContentSize.width - margin).coerceAtLeast(margin))
+                val fitsAbove = a.top - gap - popupContentSize.height >= top
                 above = fitsAbove
-                val y = (if (fitsAbove) a.top - gap - size.height else a.bottom + gap).roundToInt()
-                    .coerceIn(top, (bottom - size.height).coerceAtLeast(top))
-                val at = upright.toScreen(Rect(x.toFloat(), y.toFloat(), (x + size.width).toFloat(), (y + size.height).toFloat()))
-                return IntOffset(at.left.roundToInt(), at.top.roundToInt())
+                val y = (if (fitsAbove) a.top - gap - popupContentSize.height else a.bottom + gap).roundToInt()
+                    .coerceIn(top, (bottom - popupContentSize.height).coerceAtLeast(top))
+                return IntOffset(x, y)
             }
         }
     }
@@ -234,7 +208,6 @@ private fun PopupFrame(anchor: Rect?, border: BorderStroke?, onDismiss: () -> Un
         val shape = RoundedCornerShape(24.dp)
         Column(
             Modifier
-                .turned(quarter)
                 .width(260.dp)
                 .graphicsLayer {
                     val s = 0.85f + 0.15f * appear.value
@@ -244,10 +217,14 @@ private fun PopupFrame(anchor: Rect?, border: BorderStroke?, onDismiss: () -> Un
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
                 .clip(shape)
                 .background(DialogBg)
-                .heightIn(max = if (quarter == 0) androidx.compose.ui.unit.Dp.Unspecified else 340.dp)
-                .verticalScroll(rememberScrollState(), enabled = quarter != 0)
                 .padding(vertical = 8.dp)
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                if (icon != null) Spacer(Modifier.width(12.dp))
+                Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 4.dp))
             items()
         }
     }

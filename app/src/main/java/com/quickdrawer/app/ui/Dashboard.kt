@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,11 +77,56 @@ import kotlin.math.roundToInt
 fun dashRowHeight(c: com.quickdrawer.app.data.DrawerConfig): Dp =
     (c.iconSize + c.rowSpacing + (if (c.showAppNames) (c.labelSize * 1.4f + 17).toInt() else 12)).dp
 
+enum class Side { LEFT, RIGHT }
+
+/**
+ * Where the widget area above ([atBottom]: below) the apps goes with the phone on its side: it stays at the edge of
+ * the phone where it was. Null while the phone is upright.
+ */
+@Composable
+internal fun dashSide(atBottom: Boolean): Side? {
+    val turn = rememberTurn()
+    return if (androidx.compose.ui.platform.LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) null
+    else sideFor(atBottom, turn == Turn.RIGHT)
+}
+
+/** Turned [clockwise], the top of the phone is on the right. */
+internal fun sideFor(atBottom: Boolean, clockwise: Boolean) = if (atBottom == clockwise) Side.LEFT else Side.RIGHT
+
+/** The widget area as a column of its own, as high as the pane, scrolling if it has to. */
+@Composable
+internal fun SideArea(side: Side, style: com.quickdrawer.app.data.DashStyle, width: Dp, content: @Composable (androidx.compose.foundation.gestures.ScrollableState) -> Unit) {
+    val state = androidx.compose.foundation.rememberScrollState()
+    val line = TextSecondary.copy(alpha = 0.25f)
+    val left = side == Side.LEFT
+    Box(
+        Modifier
+            .padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp)
+            .width(width)
+            .then(
+                when (style) {
+                    com.quickdrawer.app.data.DashStyle.CARD -> Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.22f))
+                    // up to the edges of the panel, over the padding of the pane
+                    com.quickdrawer.app.data.DashStyle.BAND -> Modifier.fillMaxHeight().drawBehind {
+                        val b = PaneBleed.toPx()
+                        drawRect(Color.Black.copy(alpha = 0.22f), Offset(if (left) -b else 0f, -b), androidx.compose.ui.geometry.Size(size.width + b, size.height + b * 2))
+                    }
+                    com.quickdrawer.app.data.DashStyle.LINE -> Modifier.fillMaxHeight().drawBehind {
+                        val x = if (left) size.width + 5.dp.toPx() else -5.dp.toPx()
+                        drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                    }
+                    com.quickdrawer.app.data.DashStyle.NONE -> Modifier
+                }
+            )
+            .verticalScroll(state, enabled = state.maxValue in 1 until Int.MAX_VALUE)
+    ) { content(state) }
+}
+
 /** Numbers the areas so each only cleans up after itself. */
 private var nextSlot = 0
 
 /** Where the area sits on screen, so app drags from the grid below can drop into a cell. */
-data class DashTarget(val bounds: Rect, val cellW: Float, val cellH: Float, val rows: Int)
+data class DashTarget(val bounds: Rect, val cellW: Float, val cellH: Float, val rows: Int, /** Of the first cell, which may be scrolled out of [bounds]. */ val origin: Offset = bounds.topLeft)
 
 /**
  * A group's top area: a 4-column grid of widgets and label-less app icons.
@@ -99,6 +148,10 @@ fun Dashboard(
     liveWidgets: Boolean = true,
     atBottom: Boolean = false,
     joinRail: Boolean = false,
+    /** Beside the apps instead of above or below them; [SideArea] draws the background then. */
+    side: Side? = null,
+    /** Edit mode takes all touches here, so a swipe over an item has to scroll through this. */
+    scroll: androidx.compose.foundation.gestures.ScrollableState? = null,
     gestureBounds: MutableMap<Int, Rect>,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onUpdate: (DashItem) -> Unit,
@@ -139,22 +192,23 @@ fun Dashboard(
     val onDragHomeNow by rememberUpdatedState(onDragHome)
     val onDragHomeEndNow by rememberUpdatedState(onDragHomeEnd)
     val onUpdateAllNow by rememberUpdatedState(onUpdateAll)
+    val scrollNow by rememberUpdatedState(scroll)
     val slot = remember { nextSlot++ }
     androidx.compose.runtime.DisposableEffect(slot) { onDispose { gestureBounds.remove(slot); drag.dashTargets.remove(slot) } }
     // live layout while an item is dragged: other items shift out of the way
     var preview by remember { mutableStateOf<List<DashItem>?>(null) }
     val previewPos = preview?.associate { it.id to (it.x to it.y) }
 
-    val toEdges = style == com.quickdrawer.app.data.DashStyle.BAND || style == com.quickdrawer.app.data.DashStyle.LINE
+    val toEdges = side == null && (style == com.quickdrawer.app.data.DashStyle.BAND || style == com.quickdrawer.app.data.DashStyle.LINE)
     val lineColour = TextSecondary.copy(alpha = 0.25f)
     BoxWithConstraints(
         Modifier
             .then(if (toEdges) Modifier.bleed() else Modifier)
             // a band at the bottom next to bottom tabs reaches down to the rail and takes its colour
             .fillMaxWidth()
-            .padding(bottom = if (atBottom) 0.dp else 10.dp, top = if (atBottom) 10.dp else 0.dp)
+            .padding(bottom = if (atBottom || side != null) 0.dp else 10.dp, top = if (atBottom && side == null) 10.dp else 0.dp)
             .then(
-                when (style) {
+                if (side != null) Modifier else when (style) {
                     com.quickdrawer.app.data.DashStyle.CARD -> Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.22f))
                     com.quickdrawer.app.data.DashStyle.BAND -> if (joinRail) Modifier.drawBehind {
                         // paint over the pane's bottom padding so the band runs into the tab rail
@@ -171,7 +225,7 @@ fun Dashboard(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { selected = null }
             .padding(
                 horizontal = if (toEdges) PaneBleed + 4.dp else 4.dp,
-                vertical = if (style == com.quickdrawer.app.data.DashStyle.BAND) 8.dp else 4.dp
+                vertical = if (side == null && style == com.quickdrawer.app.data.DashStyle.BAND) 8.dp else 4.dp
             )
     ) {
         val cellW = maxWidth / DashGrid.COLS
@@ -186,7 +240,7 @@ fun Dashboard(
                 .onGloballyPositioned {
                     val b = it.boundsInRoot()
                     gestureBounds[slot] = b
-                    if (editable) drag.dashTargets[slot] = DashTarget(b, cellWpx, cellHpx, allRows) else drag.dashTargets.remove(slot)
+                    if (editable) drag.dashTargets[slot] = DashTarget(b, cellWpx, cellHpx, allRows, it.positionInRoot()) else drag.dashTargets.remove(slot)
                 }
         ) {
             // Drop hint for an app being dragged from the list
@@ -270,6 +324,12 @@ fun Dashboard(
                                         false
                                     } ?: true
                                     if (!long) {
+                                        if (moved && editable && scrollNow != null) while (true) {
+                                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                            val ch = ev.changes.firstOrNull { it.id == down.id }?.takeIf { it.pressed } ?: break
+                                            scrollNow?.dispatchRawDelta(ch.previousPosition.y - ch.position.y)
+                                            ev.changes.forEach { it.consume() }
+                                        }
                                         if (!moved && item.isApp && !editable) appsNow[item.appKey]?.let { onLaunchNow(it, iconBounds) }
                                         if (!moved && item.isApp && editable) appsNow[item.appKey]?.let { onPickNow(AppItem(it)) }
                                         // edit mode: a tap on a widget is enough to get its menu
@@ -303,7 +363,7 @@ fun Dashboard(
                                                     toHome = true
                                                     onMenuDismissNow()
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    home.begin(com.quickdrawer.app.HomeDrag.State(item.appKey, start + travelled))
+                                                    home.state = com.quickdrawer.app.HomeDrag.State(item.appKey, start + travelled)
                                                     onDragHomeNow?.invoke()
                                                 }
                                             }
@@ -500,7 +560,7 @@ fun Dashboard(
                             .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPositionChange(!atBottom) }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text(if (atBottom) "↑  Move to top" else "↓  Move to bottom", color = TextPrimary, fontSize = 13.sp)
+                        Text(when (side) { null -> if (atBottom) "↑  Move to top" else "↓  Move to bottom"; Side.LEFT -> "→  Move to right"; Side.RIGHT -> "←  Move to left" }, color = TextPrimary, fontSize = 13.sp)
                     }
                 }
                 SizeStepper("Height", allRows, {
@@ -518,7 +578,7 @@ fun Dashboard(
 private fun key(k: Any, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
 
 @Composable
-internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, quarter: Int = 0, onView: (android.view.View) -> Unit = {}) {
+internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (AppWidgetHostView) -> Unit = {}) {
     val ctx = LocalContext.current
     // looked up again on [refresh]: right after a reboot or during an update the widget can be briefly missing
     val info = remember(id, refresh) { Widgets.info(ctx, id) }
@@ -529,17 +589,8 @@ internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, quarter: In
         return
     }
     AndroidView(
-        factory = { c ->
-            TurnedFrame(c).apply {
-                addView(Widgets.createView(c, id, info).apply { setPadding(0, 0, 0, 0) })
-                turn(quarter, animate = false)
-                onView(this)
-            }
-        },
-        update = { f ->
-            f.turn(quarter, animate = true)
-            (f.getChildAt(0) as AppWidgetHostView).run { if (quarter == 0) reportSize(w.value, h.value) else reportSize(h.value, w.value) }
-        },
+        factory = { c -> Widgets.createView(c, id, info).apply { setPadding(0, 0, 0, 0); onView(this) } },
+        update = { v -> v.reportSize(w.value, h.value) },
         modifier = Modifier.fillMaxSize()
     )
 }
