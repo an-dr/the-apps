@@ -70,6 +70,7 @@ import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.createView
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.DashGrid
+import com.quickdrawer.app.data.DashStrip
 import com.quickdrawer.app.data.DashItem
 import kotlin.math.roundToInt
 
@@ -93,40 +94,43 @@ internal fun dashSide(atBottom: Boolean): Side? {
 /** Turned [clockwise], the top of the phone is on the right. */
 internal fun sideFor(atBottom: Boolean, clockwise: Boolean) = if (atBottom == clockwise) Side.LEFT else Side.RIGHT
 
-/** The widget area as a column of its own, as high as the pane, scrolling if it has to. */
+/** The widget area as a strip as high as the pane. [content] gets the height of a cell, a quarter of it unless that is less than [minCell]. */
 @Composable
-internal fun SideArea(side: Side, style: com.quickdrawer.app.data.DashStyle, width: Dp, content: @Composable (androidx.compose.foundation.gestures.ScrollableState) -> Unit) {
+internal fun SideArea(side: Side, style: com.quickdrawer.app.data.DashStyle, width: Dp, minCell: Dp, content: @Composable (Dp, androidx.compose.foundation.gestures.ScrollableState) -> Unit) {
     val state = androidx.compose.foundation.rememberScrollState()
     val line = TextSecondary.copy(alpha = 0.25f)
     val left = side == Side.LEFT
-    Box(
+    BoxWithConstraints(
         Modifier
             .padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp)
             .width(width)
+            .fillMaxHeight()
             .then(
                 when (style) {
                     com.quickdrawer.app.data.DashStyle.CARD -> Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.22f))
                     // up to the edges of the panel, over the padding of the pane
-                    com.quickdrawer.app.data.DashStyle.BAND -> Modifier.fillMaxHeight().drawBehind {
+                    com.quickdrawer.app.data.DashStyle.BAND -> Modifier.drawBehind {
                         val b = PaneBleed.toPx()
                         drawRect(Color.Black.copy(alpha = 0.22f), Offset(if (left) -b else 0f, -b), androidx.compose.ui.geometry.Size(size.width + b, size.height + b * 2))
                     }
-                    com.quickdrawer.app.data.DashStyle.LINE -> Modifier.fillMaxHeight().drawBehind {
+                    com.quickdrawer.app.data.DashStyle.LINE -> Modifier.drawBehind {
                         val x = if (left) size.width + 5.dp.toPx() else -5.dp.toPx()
                         drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
                     }
                     com.quickdrawer.app.data.DashStyle.NONE -> Modifier
                 }
             )
-            .verticalScroll(state, enabled = state.maxValue in 1 until Int.MAX_VALUE)
-    ) { content(state) }
+    ) {
+        val cell = maxOf((maxHeight - 8.dp) / DashGrid.COLS, minCell)
+        Box(Modifier.verticalScroll(state, enabled = state.maxValue in 1 until Int.MAX_VALUE)) { content(cell, state) }
+    }
 }
 
 /** Numbers the areas so each only cleans up after itself. */
 private var nextSlot = 0
 
 /** Where the area sits on screen, so app drags from the grid below can drop into a cell. */
-data class DashTarget(val bounds: Rect, val cellW: Float, val cellH: Float, val rows: Int, /** Of the first cell, which may be scrolled out of [bounds]. */ val origin: Offset = bounds.topLeft)
+data class DashTarget(val bounds: Rect, val cellW: Float, val cellH: Float, val rows: Int, val cols: Int = DashGrid.COLS, /** Of the first cell, which may be scrolled out of [bounds]. */ val origin: Offset = bounds.topLeft)
 
 /**
  * A group's top area: a 4-column grid of widgets and label-less app icons.
@@ -148,8 +152,8 @@ fun Dashboard(
     liveWidgets: Boolean = true,
     atBottom: Boolean = false,
     joinRail: Boolean = false,
-    /** Beside the apps instead of above or below them; [SideArea] draws the background then. */
-    side: Side? = null,
+    /** Beside the apps instead of above or below them: [SideArea] draws the background and [AreaControls] are elsewhere. */
+    strip: DashStrip? = null,
     /** Edit mode takes all touches here, so a swipe over an item has to scroll through this. */
     scroll: androidx.compose.foundation.gestures.ScrollableState? = null,
     gestureBounds: MutableMap<Int, Rect>,
@@ -173,12 +177,21 @@ fun Dashboard(
     onDragHomeEnd: () -> Unit = {},
     onRemove: (DashItem) -> Unit
 ) {
+    // From here on everything is as it's shown; what is stored is the area in portrait
+    val stored = items
+    @Suppress("NAME_SHADOWING") val items = if (strip == null) items else remember(items, strip.clockwise, strip.rows) { items.map(strip::shown) }
+    val stripNow by rememberUpdatedState(strip)
+    val storedNow by rememberUpdatedState(stored)
+    fun toStored(i: DashItem) = stripNow?.stored(i) ?: i
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     var selected by remember { mutableStateOf<String?>(null) }
     /** Widget whose menu is open, and where it is in the window. */
     var widgetMenu by remember { mutableStateOf<Pair<String, Rect?>?>(null) }
-    val allRows = maxOf(rows, items.maxOfOrNull { it.y + it.h } ?: 0)
+    val allRows = if (strip != null) DashGrid.COLS else maxOf(rows, items.maxOfOrNull { it.y + it.h } ?: 0)
+    val cols = strip?.rows ?: DashGrid.COLS
+    /** Free for [i], as shown? In portrait an area grows when something in it does; a strip keeps its width. */
+    fun fits(i: DashItem) = toStored(i).let { DashGrid.fits(storedNow, it.id, it.x, it.y, it.w, it.h, stripNow?.rows ?: (allRows + 2)) }
     val currentItems by rememberUpdatedState(items)
     // Gesture handlers live longer than one composition. Calling an old callback would save an old config
     // and undo everything changed since, so they only use these.
@@ -199,16 +212,16 @@ fun Dashboard(
     var preview by remember { mutableStateOf<List<DashItem>?>(null) }
     val previewPos = preview?.associate { it.id to (it.x to it.y) }
 
-    val toEdges = side == null && (style == com.quickdrawer.app.data.DashStyle.BAND || style == com.quickdrawer.app.data.DashStyle.LINE)
+    val toEdges = strip == null && (style == com.quickdrawer.app.data.DashStyle.BAND || style == com.quickdrawer.app.data.DashStyle.LINE)
     val lineColour = TextSecondary.copy(alpha = 0.25f)
     BoxWithConstraints(
         Modifier
             .then(if (toEdges) Modifier.bleed() else Modifier)
             // a band at the bottom next to bottom tabs reaches down to the rail and takes its colour
             .fillMaxWidth()
-            .padding(bottom = if (atBottom || side != null) 0.dp else 10.dp, top = if (atBottom && side == null) 10.dp else 0.dp)
+            .padding(bottom = if (atBottom || strip != null) 0.dp else 10.dp, top = if (atBottom && strip == null) 10.dp else 0.dp)
             .then(
-                if (side != null) Modifier else when (style) {
+                if (strip != null) Modifier else when (style) {
                     com.quickdrawer.app.data.DashStyle.CARD -> Modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.22f))
                     com.quickdrawer.app.data.DashStyle.BAND -> if (joinRail) Modifier.drawBehind {
                         // paint over the pane's bottom padding so the band runs into the tab rail
@@ -225,10 +238,10 @@ fun Dashboard(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { selected = null }
             .padding(
                 horizontal = if (toEdges) PaneBleed + 4.dp else 4.dp,
-                vertical = if (side == null && style == com.quickdrawer.app.data.DashStyle.BAND) 8.dp else 4.dp
+                vertical = if (strip == null && style == com.quickdrawer.app.data.DashStyle.BAND) 8.dp else 4.dp
             )
     ) {
-        val cellW = maxWidth / DashGrid.COLS
+        val cellW = maxWidth / cols
         val selItem = items.firstOrNull { it.id == selected && !it.isApp }
         val cellWpx = with(density) { cellW.toPx() }
         val cellHpx = with(density) { cellH.toPx() }
@@ -240,7 +253,7 @@ fun Dashboard(
                 .onGloballyPositioned {
                     val b = it.boundsInRoot()
                     gestureBounds[slot] = b
-                    if (editable) drag.dashTargets[slot] = DashTarget(b, cellWpx, cellHpx, allRows, it.positionInRoot()) else drag.dashTargets.remove(slot)
+                    if (editable) drag.dashTargets[slot] = DashTarget(b, cellWpx, cellHpx, allRows, cols, it.positionInRoot()) else drag.dashTargets.remove(slot)
                 }
         ) {
             // Drop hint for an app being dragged from the list
@@ -303,7 +316,7 @@ fun Dashboard(
                             .size(cellW * shownW, cellH * shownH)
                             .onGloballyPositioned { itemBounds = it.boundsInWindow(); coords = it }
                             .padding(4.dp)
-                            .pointerInput(item, editable, cellWpx, cellHpx, allRows) {
+                            .pointerInput(item, editable, cellWpx, cellHpx, allRows, cols) {
                                 // Runs before the widget: tap on apps launches, long-press selects + drags to move
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -408,12 +421,13 @@ fun Dashboard(
                                                 continue
                                             }
                                             if (away) { away = false; target = null; drag.reset() }
-                                            val cell = (item.x + move.x / cellWpx).roundToInt().coerceIn(0, DashGrid.COLS - item.w) to
+                                            val cell = (item.x + move.x / cellWpx).roundToInt().coerceIn(0, cols - item.w) to
                                                 (item.y + move.y / cellHpx).roundToInt().coerceIn(0, allRows - 1)
                                             if (cell != lastCell) {
                                                 lastCell = cell
                                                 preview = if (cell == (item.x to item.y)) null
-                                                    else DashGrid.reflow(currentItems, item.id, cell.first, cell.second, allRows)
+                                                    else toStored(item.copy(x = cell.first, y = cell.second)).let { to -> DashGrid.reflow(storedNow, item.id, to.x, to.y, stripNow?.rows ?: allRows) }
+                                                        ?.map { stripNow?.shown(it) ?: it }
                                             }
                                         }
                                         val result = preview
@@ -421,7 +435,7 @@ fun Dashboard(
                                         if (away && app != null) {
                                             // anywhere else (title, buttons) it goes back where it was
                                             if (dropped && (tab != null || drag.overList)) { selected = null; onDropOutNow(app, tab, target) }
-                                        } else if (dropped && dragging && result != null) onUpdateAllNow(result)
+                                        } else if (dropped && dragging && result != null) onUpdateAllNow(result.map(::toStored))
                                     } finally {
                                         preview = null
                                         move = Offset.Zero
@@ -483,20 +497,20 @@ fun Dashboard(
                         // The widget snaps cell by cell while dragging, so release always lands on the grid.
                         if (!item.isApp) {
                             val resize: Modifier.(Boolean, Boolean) -> Modifier = { horiz, vert ->
-                                pointerInput(item, horiz, vert, cellWpx, cellHpx, allRows) {
+                                pointerInput(item, horiz, vert, cellWpx, cellHpx, allRows, cols) {
                                     detectDragGestures(
                                         onDrag = { ch, amount ->
                                             ch.consume()
                                             grow += Offset(if (horiz) amount.x else 0f, if (vert) amount.y else 0f)
-                                            val nw = (item.w + grow.x / cellWpx).roundToInt().coerceIn(1, DashGrid.COLS - item.x)
-                                            val nh = (item.h + grow.y / cellHpx).roundToInt().coerceIn(1, 6)
-                                            if ((nw to nh) != sizePreview && DashGrid.fits(currentItems, item.id, item.x, item.y, nw, nh, allRows + 2)) {
+                                            val nw = (item.w + grow.x / cellWpx).roundToInt().coerceIn(1, cols - item.x)
+                                            val nh = (item.h + grow.y / cellHpx).roundToInt().coerceIn(1, if (stripNow != null) allRows - item.y else 6)
+                                            if ((nw to nh) != sizePreview && fits(item.copy(w = nw, h = nh))) {
                                                 sizePreview = nw to nh
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
                                         },
                                         onDragEnd = {
-                                            if (sizePreview != (item.w to item.h)) onUpdateNow(item.copy(w = sizePreview.first, h = sizePreview.second))
+                                            if (sizePreview != (item.w to item.h)) onUpdateNow(toStored(item.copy(w = sizePreview.first, h = sizePreview.second)))
                                             grow = Offset.Zero
                                         },
                                         onDragCancel = { grow = Offset.Zero; sizePreview = item.w to item.h }
@@ -525,11 +539,12 @@ fun Dashboard(
             }
         }
         // Precise size controls for the selected widget
-        if (selItem != null) {
+        if (strip != null) Unit // too narrow for them
+        else if (selItem != null) {
             val step: (Int, Int) -> Unit = { dw, dh ->
                 val nw = (selItem.w + dw).coerceIn(1, DashGrid.COLS - selItem.x)
                 val nh = (selItem.h + dh).coerceIn(1, 6)
-                if ((nw != selItem.w || nh != selItem.h) && DashGrid.fits(items, selItem.id, selItem.x, selItem.y, nw, nh, allRows + 2)) {
+                if ((nw != selItem.w || nh != selItem.h) && fits(selItem.copy(w = nw, h = nh))) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onUpdate(selItem.copy(w = nw, h = nh))
                 }
@@ -543,34 +558,39 @@ fun Dashboard(
                 SizeStepper("Height", selItem.h, { step(0, -1) }, { step(0, 1) })
             }
         } else if (editable && onRowsChange != null) {
-            // Height of this group's widget area; can't shrink below the items in it
-            val minRows = maxOf(1, items.maxOfOrNull { it.y + it.h } ?: 0)
+            AreaControls(null, atBottom, allRows, items.maxOfOrNull { it.y + it.h } ?: 0, onRowsChange, onPositionChange, Modifier.padding(top = 6.dp))
+        }
+        }
+    }
+}
+
+/** Edit mode: how large a group's widget area is, [used] rows of it by the items in it, and where it is. */
+@Composable
+internal fun AreaControls(side: Side?, atBottom: Boolean, rows: Int, used: Int, onRowsChange: (Int) -> Unit, onPositionChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticFeedback.current
+    androidx.compose.foundation.layout.Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        if (onPositionChange != null) {
+            // move this group's area above / below the apps
             androidx.compose.foundation.layout.Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SearchBg)
+                    .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPositionChange(!atBottom) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                if (onPositionChange != null) {
-                    // move this group's area above / below the apps
-                    androidx.compose.foundation.layout.Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(SearchBg)
-                            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPositionChange(!atBottom) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text(when (side) { null -> if (atBottom) "↑  Move to top" else "↓  Move to bottom"; Side.LEFT -> "→  Move to right"; Side.RIGHT -> "←  Move to left" }, color = TextPrimary, fontSize = 13.sp)
-                    }
-                }
-                SizeStepper("Height", allRows, {
-                    if (allRows - 1 >= minRows) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(allRows - 1) }
-                }, {
-                    if (allRows < 8) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(allRows + 1) }
-                })
+                Text(when (side) { null -> if (atBottom) "↑  Move to top" else "↓  Move to bottom"; Side.LEFT -> "→  Move to right"; Side.RIGHT -> "←  Move to left" }, color = TextPrimary, fontSize = 13.sp)
             }
         }
-        }
+        SizeStepper(if (side == null) "Height" else "Width", rows, {
+            if (rows - 1 >= maxOf(1, used)) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(rows - 1) }
+        }, {
+            if (rows < 8) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRowsChange(rows + 1) }
+        })
     }
 }
 

@@ -622,12 +622,12 @@ fun DrawerScreen(
 
                 val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     val toggle: (AppItem) -> Unit = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key }
-                    val dashBlock: @Composable (String, Side?, androidx.compose.foundation.gestures.ScrollableState?) -> Unit = { catId, side, scroll ->
+                    val dashBlock: @Composable (String, com.quickdrawer.app.data.DashStrip?, Dp, androidx.compose.foundation.gestures.ScrollableState?) -> Unit = { catId, strip, cell, scroll ->
                         Dashboard(
                             items = config.dash.filter { it.groupId == catId },
                             rows = config.dashRowsFor(catId),
                             onRowsChange = { r -> onConfigChange(config.copy(dashRowsByGroup = config.dashRowsByGroup + (catId to r))) },
-                            cellH = dashRowHeight(config),
+                            cellH = cell,
                             style = if (!config.dashTinted) com.quickdrawer.app.data.DashStyle.NONE else config.dashStyle,
                             apps = appsByKey,
                             iconFor = iconFor,
@@ -647,8 +647,8 @@ fun DrawerScreen(
                             onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
                             onMenuDismiss = { appForMenu = null },
                             menuBorder = drawerBorder,
-                            scrolls = side == null && !config.widgetsPinned,
-                            side = side,
+                            scrolls = strip == null && !config.widgetsPinned,
+                            strip = strip,
                             scroll = scroll,
                             picked = selected,
                             onPick = toggle,
@@ -670,10 +670,13 @@ fun DrawerScreen(
                     }
 
                     fun hasDash(catId: String) = selectMode || config.dash.any { it.groupId == catId }
-                    // With the phone on its side the area is a column at the left or right, and its widgets keep their size
+                    // With the phone on its side the area is a strip at the left or right, turned like the home screen
                     val screen = LocalConfiguration.current
                     val paneW = screen.screenWidthDp.dp - padStart - padEnd - 24.dp - if (vertical) 66.dp else 0.dp
-                    val sideW = minOf(screen.screenHeightDp.dp - mH * 2 - 24.dp, paneW * 0.45f)
+                    fun usedRows(catId: String) = config.dash.filter { it.groupId == catId }.maxOfOrNull { it.y + it.h } ?: 0
+                    fun allRows(catId: String) = maxOf(config.dashRowsFor(catId), usedRows(catId))
+                    fun sideW(catId: String) = minOf(dashRowHeight(config) * allRows(catId) + 8.dp, paneW * 0.5f)
+                    val clockwise = rememberTurn() == Turn.RIGHT
                     val dashSideNow = dashSide(config.dashAtBottomFor(selectedCategoryId))
                     val sideArea: @Composable (Side) -> Unit = { side ->
                         AnimatedContent(
@@ -684,7 +687,9 @@ fun DrawerScreen(
                                     .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
                             },
                             label = "side"
-                        ) { id -> if (id != null) SideArea(side, if (config.dashTinted) config.dashStyle else com.quickdrawer.app.data.DashStyle.NONE, sideW) { dashBlock(id, side, it) } }
+                        ) { id -> if (id != null) SideArea(side, if (config.dashTinted) config.dashStyle else com.quickdrawer.app.data.DashStyle.NONE, sideW(id), config.iconSize.dp + 10.dp) { cell, scroll ->
+                            dashBlock(id, com.quickdrawer.app.data.DashStrip(clockwise, allRows(id)), cell, scroll)
+                        } }
                     }
                     Row(
                         modifier = paneModifier
@@ -851,7 +856,7 @@ fun DrawerScreen(
                             Column(Modifier.fillMaxSize()) {
                             val dashBottom = config.dashAtBottomFor(catId)
                             val beside = dashSide(dashBottom) != null
-                            val dashHere: (@Composable () -> Unit)? = if (showDash && !beside) { { dashBlock(catId, null, null) } } else null
+                            val dashHere: (@Composable () -> Unit)? = if (showDash && !beside) { { dashBlock(catId, null, dashRowHeight(config), null) } } else null
                             if (config.widgetsPinned && !dashBottom) dashHere?.invoke()
                             Box(
                                 Modifier
@@ -864,7 +869,11 @@ fun DrawerScreen(
                                 resetSignal = resetSignal,
                                 header = dashHere.takeIf { !config.widgetsPinned && !dashBottom },
                                 footer = dashHere.takeIf { !config.widgetsPinned && dashBottom },
-                                onDropToDash = { a, x, y -> dropToArea(a, catId, x, y) },
+                                onDropToDash = { a, x, y ->
+                                    val at = com.quickdrawer.app.data.DashItem("", catId, x = x, y = y)
+                                    val to = if (beside) com.quickdrawer.app.data.DashStrip(clockwise, allRows(catId)).stored(at) else at
+                                    dropToArea(a, catId, to.x, to.y)
+                                },
                                 items = list,
                                 showNames = config.showAppNames,
                                 anim = anim,
@@ -881,7 +890,7 @@ fun DrawerScreen(
                                 columns = when {
                                     LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE -> config.columnsPortrait
                                     // beside the widgets there is less room; the icons stay about as far apart
-                                    beside && showDash && config.columnsLandscape > 0 -> (config.columnsLandscape * (1f - (sideW + 12.dp) / paneW)).roundToInt().coerceAtLeast(2)
+                                    beside && showDash && config.columnsLandscape > 0 -> (config.columnsLandscape * (1f - (sideW(catId) + 12.dp) / paneW)).roundToInt().coerceAtLeast(2)
                                     else -> config.columnsLandscape
                                 },
                                 hiddenKey = openFolderId?.let { "folder:$it" },
@@ -919,6 +928,12 @@ fun DrawerScreen(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
+                            Column {
+                            dashSideNow?.let { side ->
+                                val id = selectedCategoryId
+                                AreaControls(side, config.dashAtBottomFor(id), allRows(id), usedRows(id), { r -> onConfigChange(config.copy(dashRowsByGroup = config.dashRowsByGroup + (id to r))) },
+                                    { b -> onConfigChange(config.copy(dashBottomByGroup = config.dashBottomByGroup + (id to b))) }, Modifier.padding(bottom = 6.dp))
+                            }
                             SelectionBar(
                                 count = selected.size,
                                 onAddWidget = { widgetPickerFor = selectedCategoryId },
@@ -934,6 +949,7 @@ fun DrawerScreen(
                                 },
                                 onDone = exitSelect
                             )
+                            }
                         }
                         }
                         sideArea(Side.RIGHT)

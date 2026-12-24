@@ -214,6 +214,18 @@ object DashGrid {
     }
 }
 
+/**
+ * A widget area [rows] high as a strip at the side of a phone in landscape: 4 cells high and [rows] wide, with
+ * everything where it is on the phone in portrait. [clockwise]: the top of the phone is on the right.
+ */
+class DashStrip(val clockwise: Boolean, val rows: Int) {
+    fun shown(i: DashItem): DashItem =
+        if (clockwise) i.copy(x = rows - i.y - i.h, y = i.x, w = i.h, h = i.w) else i.copy(x = i.y, y = DashGrid.COLS - i.x - i.w, w = i.h, h = i.w)
+
+    fun stored(i: DashItem): DashItem =
+        if (clockwise) i.copy(x = i.y, y = rows - i.x - i.w, w = i.h, h = i.w) else i.copy(x = DashGrid.COLS - i.y - i.h, y = i.x, w = i.h, h = i.w)
+}
+
 /** An Android widget hosted at the top of a group. span = quarters of the width (1..4), rows = icon rows. */
 @Serializable
 data class WidgetDef(val id: Int, val groupId: String, val span: Int = 4, val rows: Int = 2)
