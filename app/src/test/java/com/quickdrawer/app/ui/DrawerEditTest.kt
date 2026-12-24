@@ -215,10 +215,9 @@ class DrawerEditTest : DrawerTest() {
         Phone.install("com.maps", "Maps"); Phone.install("com.clock", "Clock")
         Phone.offerWidget(Phone.widget("com.maps", "Traffic")); Phone.offerWidget(Phone.widget("com.clock", "Alarm", 250, 110, cells = 3 to 2))
         open(); byHand(); editMode(); tapIcon("Add widget")
-        waitFor("widgets listed") { shows("Search apps or widgets") && shows("1") }
-        type("alarm"); waitFor("found") { shows("Alarm") }; tap("Alarm")
+        searchWidgets("Alarm"); assertGone("Traffic"); tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
-        press(icon("Media")); tap("Add widget"); waitFor("listed") { shows("1") }; tap("Maps"); tap("Maps"); tapIcon("Back")
+        press(icon("Media")); tap("Add widget"); searchWidgets("Traffic"); typeInDialog(""); assertGone("Traffic"); pressInDialog("Maps"); assertShows("Traffic"); pressInDialog("Maps"); assertGone("Traffic"); tapIcon("Back")
         tapIcon("Ungrouped"); press(icon("Maps")); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }

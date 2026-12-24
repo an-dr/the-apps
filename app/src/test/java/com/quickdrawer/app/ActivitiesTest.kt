@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.quickdrawer.app.data.BackgroundMode
@@ -38,8 +39,7 @@ import org.robolectric.annotation.Config
 /** The real drawer and home screen windows, with apps installed on the simulated phone. */
 @RunWith(AndroidJUnit4::class)
 class ActivitiesTest {
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
-    private val ui = createEmptyComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
+    private val ui = createEmptyComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
         override fun before() { Phone.reset(); Phone.installSome(); Phone.pass(2000) }
     }).around(ui)
@@ -101,8 +101,10 @@ class ActivitiesTest {
         ui.mainClock.autoAdvance = false
         icon("Social").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
         ui.onAllNodesWithText("Add widget").onLast().performClick()
-        until("listed") { ui.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty() }
-        ui.onAllNodesWithText("Notes").onLast().performClick(); go(); ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
+        Thread.sleep(500); go()
+        ui.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextReplacement("Traffic") // see ScreenTest.searchWidgets
+        until("listed") { ui.onAllNodesWithText("Traffic").fetchSemanticsNodes().size > 1 }
+        ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
         val ask = shadowOf(c.get()).nextStartedActivityForResult
         shadowOf(c.get()).receiveResult(ask.intent, android.app.Activity.RESULT_OK, null); go()
         assertEquals("social", CategoryStore(Phone.ctx).load().dash.single().groupId)

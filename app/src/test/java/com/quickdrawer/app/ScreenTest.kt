@@ -29,9 +29,7 @@ import org.robolectric.Shadows.shadowOf
 /** Base for tests that show a screen and touch it like a finger would. */
 @RunWith(AndroidJUnit4::class)
 abstract class ScreenTest {
-    // this dispatcher returns to the main thread after background work, as on a phone; the default one does not
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
-    val ui = createAndroidComposeRule<ComponentActivity>(kotlinx.coroutines.test.StandardTestDispatcher())
+    val ui = createAndroidComposeRule<ComponentActivity>()
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(object : ExternalResource() {
         override fun before() {
@@ -70,6 +68,15 @@ abstract class ScreenTest {
      */
     fun pressInDialog(what: String) { act(what) { it.config[SemanticsActions.OnClick].action!!() } }
     fun typeInDialog(t: String) { act(null) { it.config[SemanticsActions.SetText].action!!(AnnotatedString(t)) } }
+
+    /**
+     * Looks for a widget in the picker. In the simulator the list arrives from another thread and can go unnoticed
+     * until something else changes; typing is that something.
+     */
+    fun searchWidgets(name: String) {
+        Thread.sleep(500); settle(200)
+        typeInDialog(name); waitFor("$name listed") { ui.onAllNodesWithText(name).fetchSemanticsNodes().size > 1 }
+    }
 
     private fun act(what: String?, action: (SemanticsNode) -> Unit) {
         ui.runOnUiThread {

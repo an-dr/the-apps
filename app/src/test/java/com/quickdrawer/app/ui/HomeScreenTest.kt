@@ -152,7 +152,7 @@ class HomeScreenTest : ScreenTest() {
         hold(free); topText("Wallpaper").performTouchInput { click() }; go(); assertNotNull(Phone.nextActivity())
         hold(free); topText("Home settings").performTouchInput { click() }; go(); assertShows("Lock layout"); topText("Done").performTouchInput { click() }; go()
         hold(free); topText("Add widget").performTouchInput { click() }; go()
-        waitFor("listed") { go(50); shows("1") }; topText("Maps").performTouchInput { click() }; go(); topText("Traffic").performTouchInput { click() }; go()
+        searchWidgets("Traffic"); topText("Traffic").performTouchInput { click() }; go()
         assertEquals(0, widget!!.second)
     }
 
