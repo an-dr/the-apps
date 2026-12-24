@@ -9,6 +9,8 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
@@ -35,6 +37,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -103,6 +106,7 @@ import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeLayout.Companion.DOCK
 import com.quickdrawer.app.data.TileShape
+import com.quickdrawer.app.data.openFolder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -188,13 +192,18 @@ fun HomeScreen(
     /** Stack being swiped, and how far, in widths. */
     var turning by remember { mutableStateOf<String?>(null) }
     val turned = remember { Animatable(0f) }
-    /** Where the apps inside enlarged folders are, by "folder/app". */
-    val spots = remember { mutableMapOf<String, Rect>() }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
     // leaving for an app and coming back: the whole screen zooms and fades a little
     val zoom = remember { Animatable(1f) }
     val fade = remember { Animatable(1f) }
     var launching by remember { mutableStateOf<String?>(null) }
+    /** App that was just dropped and where, for a folder taking it in. */
+    var dropped by remember { mutableStateOf<Pair<String, Rect>?>(null) }
+    /** Folders being made or coming apart. */
+    var morphs by remember { mutableStateOf(emptyList<FolderMorph>()) }
+    /** Edges of the item being resized, exactly under the finger. */
+    var pulled by remember { mutableStateOf<Rect?>(null) }
+    var widgetsOf by remember { mutableStateOf<AppEntry?>(null) }
     /** Item that was just dropped and where, so it glides from the finger into its cell. */
     var landing by remember { mutableStateOf<Pair<String, Offset>?>(null) }
     /** Folder that just took an app in: it bounces. */
@@ -222,6 +231,55 @@ fun HomeScreen(
         }
     }
 
+    /** Where the apps of a folder are in its closed icon [box]; null for those that aren't shown. */
+    fun spotsIn(item: HomeItem, box: Rect): List<Rect?> {
+        val n = item.folderApps.mapNotNull(appOf).size
+        if (!item.isTile) return List(n) { previewRect(box, it, folderLook.style, n) }
+        val plan = folderPlan(item, n, config, box.width, box.height, density.density)
+        return List(n) { plan.spot(it)?.translate(box.topLeft) }
+    }
+    /** The background of a folder within [box], which is wider or taller than it for some enlarged ones. */
+    fun plateIn(item: HomeItem, box: Rect): Rect =
+        if (item.isTile) folderPlan(item, item.folderApps.size, config, box.width, box.height, density.density).plate.translate(box.topLeft) else box
+
+    // An item that turned from an app into a folder or back: animate from what was on screen a moment ago
+    val before = remember { arrayOf(layout) }
+    if (before[0] !== layout) {
+        val old = before[0]
+        before[0] = layout
+        val drop = dropped
+        dropped = null
+        if (config.inAppAnimations) layout.items.forEach { now ->
+            val was = old[now.id] ?: return@forEach
+            val folder = if (now.isFolder) now else was
+            if (!folder.isFolder || iconBounds[now.id] == null) return@forEach
+            val box = { iconBounds[now.id] }
+            val shape = tileShape(folder.shape, config, with(density) { plateIn(folder, box()!!).minDimension.toDp() }).let { if (folder.shape == null) folderLook.shape ?: it else it }
+            val apps = folder.folderApps.mapNotNull(appOf)
+            val change = when {
+                was.isApp && now.isFolder -> FolderMorph(true, setOf(now.id), folderLook, shape, { box()?.let { plateIn(now, it) } }, apps.mapIndexedNotNull { i, a ->
+                    val from = drop?.second?.takeIf { appOf(drop.first) == a } ?: iconBounds[now.id]?.square()?.takeIf { appOf(was.appKey) == a }?.let { if (drop != null && !was.isTile) it.scaled(FORMING_ICON) else it }
+                    from?.let { Flight(a, it) { box()?.let { b -> spotsIn(now, b).getOrNull(i) ?: b.scaled(0.1f) } } }
+                })
+                was.isFolder && now.isApp -> {
+                    val from = spotsIn(was, box()!!)
+                    val plate = plateIn(was, box()!!)
+                    // one goes on in the folder's place; another that was let go in place finds its own
+                    val out = layout.items.filter { old[it.id] == null && it.isApp && it.appKey in was.folderApps && it.id != landing?.first }
+                    val stays = listOf(now) + out
+                    FolderMorph(false, stays.mapTo(HashSet()) { it.id }, folderLook, shape, { plate }, stays.mapNotNull { s ->
+                        val app = appOf(s.appKey) ?: return@mapNotNull null
+                        Flight(app, from.getOrNull(apps.indexOf(app)) ?: plate.scaled(0.1f)) { iconBounds[s.id]?.square() }
+                    }, soft = now.isTile)
+                }
+                was.isFolder && now.isFolder && drop != null && drop.first !in was.folderApps && drop.first in now.folderApps ->
+                    appOf(drop.first)?.let { FolderMorph(true, emptySet(), folderLook, shape, null, listOf(Flight(it, drop.second, vanish = true) { box()?.square()?.scaled(0.3f) })) }
+                else -> null
+            }
+            if (change != null) morphs = morphs + change
+        }
+    }
+
     // The gesture handler and drag loop outlive recompositions, and references to the functions below can be kept
     // from an earlier one. So they never use the parameters directly, only these always-current values.
     val geoNow by rememberUpdatedState(geo)
@@ -231,6 +289,7 @@ fun HomeScreen(
     val appOfNow by rememberUpdatedState(appOf)
     val notificationsNow by rememberUpdatedState(onNotifications)
     val animateNow by rememberUpdatedState(config.inAppAnimations)
+    val configNow by rememberUpdatedState(config)
     val removeBelow by rememberUpdatedState(statusTop + removeH)
     val iconPx by rememberUpdatedState(with(density) { config.iconSize.dp.toPx() })
     val navNow by rememberUpdatedState(navBottom)
@@ -262,11 +321,14 @@ fun HomeScreen(
         }
     }
     /** The app under the finger in an enlarged folder. */
-    fun appAt(item: HomeItem, at: Offset?): Pair<AppEntry, Rect>? = if (at == null || !item.isTile) null else item.folderApps.firstNotNullOfOrNull { k ->
-        val app = appOfNow(k)
-        val r = app?.let { spots["${item.id}/${it.key()}"] }
-        // a bit of room around it counts too
-        if (app != null && r != null && r.inflate(r.width * 0.12f).contains(at)) app to r else null
+    fun appAt(item: HomeItem, at: Offset?): Pair<AppEntry, Rect>? {
+        val box = iconBounds[item.id]
+        if (at == null || box == null || !item.isTile) return null
+        val apps = item.folderApps.mapNotNull(appOfNow)
+        val large = folderPlan(item, apps.size, configNow, box.width, box.height, density.density).large
+        // a bit of room around it counts too; the small ones open the folder
+        val i = large.indexOfFirst { it.translate(box.topLeft).inflate(it.width * 0.07f).contains(at) }
+        return if (i < 0) null else apps[i] to large[i].translate(box.topLeft)
     }
     fun open(item: HomeItem, at: Offset? = null) {
         val inside = if (item.isFolder) appAt(item, at) else null
@@ -298,11 +360,15 @@ fun HomeScreen(
 
     fun drop(d: Drag) {
         landing = d.item.id to d.at - d.grab
-        popped = null
+        popped = null; dropped = null
         when (val t = targetFor(d)) {
             DropTarget.Remove -> if (d.folder != null) commit(carrying(d).remove(d.item.id)) else remove(d.item)
             // dropped back on its own folder: nothing changes
-            is DropTarget.Merge -> if (t.id != d.folder) { popped = t.id; commit(carrying(d).merge(d.item.id, t.id)) }
+            is DropTarget.Merge -> if (t.id != d.folder) {
+                if (layoutNow[t.id]?.isApp != true) popped = t.id
+                if (d.item.isApp) dropped = d.item.appKey to Rect(d.center - Offset(iconPx * 0.55f, iconPx * 0.55f), Size(iconPx * 1.1f, iconPx * 1.1f))
+                commit(carrying(d).merge(d.item.id, t.id))
+            }
             is DropTarget.Cell -> commit(carrying(d).move(d.item.id, t.page, t.x, t.y))
             null -> Unit
         }
@@ -364,11 +430,18 @@ fun HomeScreen(
 
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
-        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false
+        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false; widgetsOf = null
         pager.animateScrollToPage(0)
     }
     // a folder that dissolved (one app left) must not count as open any more
     LaunchedEffect(layout) { if (openFolder != null && layout[openFolder!!]?.isFolder != true) openFolder = null }
+    // a widget that was just added, from here or from the drawer, may be on another page
+    val widgetsSeen = remember { layout.items.filter { it.isWidget }.mapTo(HashSet()) { it.id } }
+    LaunchedEffect(layout) {
+        val new = layout.items.lastOrNull { it.isWidget && it.id !in widgetsSeen }
+        layout.items.forEach { if (it.isWidget) widgetsSeen += it.id }
+        if (new != null && new.page != pager.currentPage) pager.animateScrollToPage(new.page)
+    }
     // Back never leaves the home screen
     BackHandler { if (resizing != null) resizing = null else scope.launch { pager.animateScrollToPage(0) } }
 
@@ -399,19 +472,37 @@ fun HomeScreen(
                 val item = layoutNow[id]
                 if (item != null && item.page == pager.currentPage) {
                     val r = geoNow.rect(item)
-                    val right = abs(start.x - r.right) < handle && start.y > r.top - handle && start.y < r.bottom + handle
-                    val bottom = abs(start.y - r.bottom) < handle && start.x > r.left - handle && start.x < r.right + handle
-                    if (right || bottom) {
+                    val beside = start.y > r.top - handle && start.y < r.bottom + handle
+                    val over = start.x > r.left - handle && start.x < r.right + handle
+                    // near a corner both edges move; on a narrow item the closer one of two opposite edges does
+                    val right = beside && abs(start.x - r.right) < handle && start.x > r.center.x
+                    val left = beside && abs(start.x - r.left) < handle && !right
+                    val bottom = over && abs(start.y - r.bottom) < handle && start.y > r.center.y
+                    val top = over && abs(start.y - r.top) < handle && !bottom
+                    if (left || right || top || bottom) {
                         down.consume()
+                        val g = geoNow
+                        pulled = r
                         val done = follow { p, _, _ ->
-                            val w = if (right) ((p.x - r.left) / geoNow.cellW).roundToInt() else item.w
-                            val h = if (bottom) ((p.y - r.top) / geoNow.cellH).roundToInt() else item.h
+                            val by = p - start
+                            val at = Rect(
+                                if (left) (r.left + by.x).coerceIn(g.grid.left, r.right - g.cellW) else r.left,
+                                if (top) (r.top + by.y).coerceIn(g.grid.top, r.bottom - g.cellH) else r.top,
+                                if (right) (r.right + by.x).coerceIn(r.left + g.cellW, g.grid.right) else r.right,
+                                if (bottom) (r.bottom + by.y).coerceIn(r.top + g.cellH, g.grid.bottom) else r.bottom
+                            )
+                            pulled = at
+                            val x = ((at.left - g.grid.left) / g.cellW).roundToInt()
+                            val y = ((at.top - g.grid.top) / g.cellH).roundToInt()
+                            val w = ((at.right - g.grid.left) / g.cellW).roundToInt() - x
+                            val h = ((at.bottom - g.grid.top) / g.cellH).roundToInt() - y
                             val now = preview?.get(id) ?: item
-                            if (w != now.w || h != now.h) layoutNow.resize(id, w, h)?.let {
+                            if (x != now.x || y != now.y || w != now.w || h != now.h) layoutNow.resize(id, x, y, w, h)?.let {
                                 preview = it
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
+                        pulled = null
                         if (done) preview?.let(onLayoutNow)
                         preview = null
                         return@awaitEachGesture
@@ -543,17 +634,20 @@ fun HomeScreen(
         shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 5f)
     )
 
+    // an open folder that lets something shine through must not show its own closed icon
+    val seeThrough = openFolder?.takeIf { config.openFolder.opacity < 1f && drag == null }
     val face: @Composable (HomeItem, Boolean, Boolean) -> Unit = { item, named, merging ->
         val name = if (item.isFolder) item.folderName else appOf(item.appKey)?.label.orEmpty()
         val scale by animateFloatAsState(
             when {
                 launching == item.id -> 1.3f
-                merging -> 1.18f
+                merging && !(item.isApp && !item.isTile) -> 1.18f
                 pressed == item.id -> 0.88f
                 else -> 1f
             },
             spring(dampingRatio = 0.55f, stiffness = 700f), label = "press"
         )
+        val forming by animateFloatAsState(if (merging && item.isApp && !item.isTile) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "forming")
         val bounce = remember { Animatable(1f) }
         LaunchedEffect(popped) { if (popped == item.id && config.inAppAnimations) { bounce.snapTo(1.25f); bounce.animateTo(1f, spring(0.4f, 420f)) } }
         Column(
@@ -563,13 +657,14 @@ fun HomeScreen(
         ) {
             val place = Modifier
                 .onGloballyPositioned { iconBounds[item.id] = it.boundsInWindow() }
-                .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX }
-            val icon = place.size(config.iconSize.dp)
+                .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = if (item.id == seeThrough) 0f else morphs.shows(item.id) }
+            val icon = place.size(config.iconSize.dp).formingFolder(folderLook) { forming }
+                .graphicsLayer { val s = 1f - (1f - FORMING_ICON) * forming; scaleX = s; scaleY = s }
             val app = if (item.isApp) appOf(item.appKey) else null
             val inside = item.folderApps.mapNotNull(appOf)
             when {
                 item.isTile && item.isFolder -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    FolderTile(inside, item.shape, config, folderLook, iconFor, { a -> Modifier.onGloballyPositioned { spots["${item.id}/${a.key()}"] = it.boundsInWindow() } }, place)
+                    FolderTile(item, inside, config, folderLook, iconFor, place)
                 }
                 item.isTile && app != null -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
                     AppTile(app, item.shape, config, iconFor(app), place)
@@ -593,7 +688,7 @@ fun HomeScreen(
         val at = remember { Animatable(landed?.second ?: r.topLeft, Offset.VectorConverter) }
         LaunchedEffect(r.topLeft, landed) {
             if (landed != null) { at.snapTo(landed.second); landing = null }
-            if (config.inAppAnimations) at.animateTo(r.topLeft, spring(dampingRatio = 0.78f, stiffness = 420f)) else at.snapTo(r.topLeft)
+            if (config.inAppAnimations && resizing != item.id) at.animateTo(r.topLeft, spring(dampingRatio = 0.78f, stiffness = 420f)) else at.snapTo(r.topLeft)
         }
         val grow = remember { Animatable(if (item.id in known || landed != null || !config.inAppAnimations) 1f else 0.3f) }
         LaunchedEffect(Unit) { known += item.id; grow.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 420f)) }
@@ -601,7 +696,8 @@ fun HomeScreen(
         val h = with(density) { r.height.toDp() }
         Box(
             Modifier
-                .offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }
+                // while its size changes, position and size have to change in the same frame
+                .offset { (if (resizing == item.id && landing == null) r.topLeft else at.value).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .size(w, h)
                 .graphicsLayer { alpha = if (drag?.item?.id == item.id) 0f else 1f; scaleX = grow.value; scaleY = grow.value }
                 .then(
@@ -662,8 +758,9 @@ fun HomeScreen(
             }
             shown.items.filter { it.page == DOCK }.forEach { key(it.id) { placed(it) } }
 
-            // resize frame around a widget
-            shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { ResizeFrame(geo.rect(it)) }
+            MorphLayer(morphs, iconFor) { done -> morphs = morphs - done }
+            // resize frame around an item
+            shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { key(it.id) { ResizeFrame(geo.rect(it), pulled) } }
 
           }
             if (drag != null) Row(
@@ -705,6 +802,7 @@ fun HomeScreen(
             } else AppMenu(
                 app = app, icon = iconFor(app), anchor = iconBounds[item.id], categories = emptyList(), currentGroupId = "",
                 border = drawerBorderFor(config), onMoveTo = null, onEdit = {}, onHide = {}, onSelect = {}, onSplit = null,
+                onHomeWidgets = if (layout.locked) null else { { widgetsOf = app } },
                 onRemoveFromHome = if (layout.locked) null else { { remove(item) } },
                 onResize = if (layout.locked || item.page == DOCK) null else { { resizing = item.id } },
                 shape = item.shape, onShape = if (layout.locked) null else { { onLayout(layout.replace(item.copy(shape = it))) } },
@@ -746,6 +844,9 @@ fun HomeScreen(
                 HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; onSettings() }
             }
         }
+        widgetsOf?.let { app ->
+            AppWidgetsDialog(app, iconFor(app), drawerBorderFor(config), onPick = { widgetsOf = null; onAddWidget(it, pager.currentPage, null) }, onDismiss = { widgetsOf = null })
+        }
         if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage, stackOn); stackOn = null }, onDismiss = { picking = false; stackOn = null })
         layout.items.firstOrNull { it.id == openFolder && it.isFolder }?.let { f ->
             FolderDialog(
@@ -772,12 +873,14 @@ fun HomeScreen(
                     }
                 ),
                 onRename = { onLayoutNow(layoutNow.replace(f.copy(folderName = it))) },
-                origin = iconBounds[f.id], border = drawerBorderFor(config), anchored = config.folderAnchored,
+                origin = iconBounds[f.id]?.let { plateIn(f, it) }, border = drawerBorderFor(config), view = config.openFolder,
                 tileCornerFraction = when (f.shape) {
                     TileShape.CIRCLE -> 0.5f; TileShape.ROUNDED -> 0.26f; TileShape.SQUARE -> 0.07f; null -> folderLook.cornerFraction
                 },
-                starts = if (f.isTile) f.folderApps.mapNotNull(appOf).mapNotNull { a -> spots["${f.id}/${a.key()}"]?.let { a.key() to it } }.toMap() else emptyMap(),
-                icons = FolderIconsStyle(config.iconSize.dp, config.labelSize, config.labelLines, config.folderColumns, config.showAppNames),
+                starts = iconBounds[f.id]?.takeIf { f.isTile }?.let { box ->
+                    f.folderApps.mapNotNull(appOf).zip(spotsIn(f, box)).mapNotNull { (a, r) -> r?.let { a.key() to it } }.toMap()
+                }.orEmpty(),
+                icons = folderIcons(config),
                 onDismiss = { openFolder = null }
             )
         }
@@ -803,20 +906,25 @@ private fun Landing(r: Rect) {
     )
 }
 
-/** Outline with grips on the right and bottom edges; dragging them is handled by the screen's gesture code. */
+/** Outline with a grip on every side; dragging them is handled by the screen's gesture code. */
 @Composable
-private fun ResizeFrame(r: Rect) {
+private fun ResizeFrame(r: Rect, pulled: Rect?) {
     val d = LocalDensity.current
+    // under the finger while it pulls, then into the cells
+    val at by animateRectAsState(pulled ?: r, if (pulled != null) snap() else spring(dampingRatio = 0.75f, stiffness = 500f), label = "frame")
     Box(
         Modifier
-            .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
-            .size(with(d) { r.width.toDp() }, with(d) { r.height.toDp() })
+            .offset { IntOffset(at.left.roundToInt(), at.top.roundToInt()) }
+            .size(with(d) { at.width.toDp() }, with(d) { at.height.toDp() })
             .border(2.dp, Accent, RoundedCornerShape(22.dp))
     ) {
-        val grip = Modifier.clip(CircleShape).background(Accent)
-        Box(Modifier.align(Alignment.CenterEnd).offset(x = 4.dp).then(grip).size(8.dp, 28.dp))
-        Box(Modifier.align(Alignment.BottomCenter).offset(y = 4.dp).then(grip).size(28.dp, 8.dp))
-        Box(Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp).then(grip).size(20.dp).border(2.dp, Color.White, CircleShape))
+        val grip = Modifier.clip(CircleShape).background(Accent).border(1.5.dp, Color.White, CircleShape)
+        // the side grips can be right at the edge of the screen, where a swipe would otherwise mean "back"
+        val side = Modifier.systemGestureExclusion().size(48.dp, 96.dp)
+        Box(Modifier.align(Alignment.CenterStart).offset(x = (-24).dp).then(side), contentAlignment = Alignment.Center) { Box(grip.size(10.dp, 34.dp)) }
+        Box(Modifier.align(Alignment.CenterEnd).offset(x = 24.dp).then(side), contentAlignment = Alignment.Center) { Box(grip.size(10.dp, 34.dp)) }
+        Box(Modifier.align(Alignment.TopCenter).offset(y = (-5).dp).then(grip).size(34.dp, 10.dp))
+        Box(Modifier.align(Alignment.BottomCenter).offset(y = 5.dp).then(grip).size(34.dp, 10.dp))
     }
 }
 

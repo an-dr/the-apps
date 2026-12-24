@@ -122,7 +122,11 @@ class DragState {
     /** Changes whenever the target does; a reason to tick. */
     val over: Any? get() = dashHover ?: hoverTabId ?: mergeKey
 
+    /** App that was just let go over another app or a folder, and where; whoever animates it takes it. */
+    var dropped: Pair<String, Offset>? = null
+
     fun reset() {
+        dropped = item?.key?.takeIf { mergeKey != null }?.let { it to pointer }
         holdScroll = false
         item = null
         hoverTabId = null
@@ -316,6 +320,21 @@ fun AppGrid(
     val currentOnDragHome by rememberUpdatedState(onDragHome)
     val currentOnDragHomeEnd by rememberUpdatedState(onDragHomeEnd)
 
+    // folders being made or coming apart
+    val iconSpots = remember { mutableMapOf<String, Rect>() }
+    var morphs by remember { mutableStateOf(emptyList<FolderMorph>()) }
+    val before = remember { arrayOf(items) }
+    if (before[0] !== items) {
+        if (anim) {
+            val px = with(androidx.compose.ui.platform.LocalDensity.current) { (iconSize + 10.dp).toPx() }
+            val dropped = drag.dropped?.let { (k, p) -> k to Rect(p - Offset(px / 2, px / 2), androidx.compose.ui.geometry.Size(px, px)) }
+            val changes = folderChanges(before[0], items, folderLook, dropped) { iconSpots[it] }
+            if (changes.isNotEmpty()) morphs = morphs + changes
+            drag.dropped = null
+        }
+        before[0] = items
+    }
+
     // Auto-scroll while dragging near the top/bottom edge; faster the closer the finger is to the edge
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     androidx.compose.runtime.LaunchedEffect(resetSignal) { if (resetSignal > 0) gridState.scrollToItem(0) }
@@ -342,6 +361,7 @@ fun AppGrid(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         state = gridState,
         columns = if (columns > 0) GridCells.Fixed(columns) else GridCells.Adaptive(iconSize + 30.dp),
@@ -361,7 +381,7 @@ fun AppGrid(
             var suppressClick by remember { mutableStateOf(false) }
             val isDragged = drag.item?.key == k
             // icons scrolled out of view must not stay behind as invisible drop targets
-            androidx.compose.runtime.DisposableEffect(k) { onDispose { itemBounds.remove(k) } }
+            androidx.compose.runtime.DisposableEffect(k) { onDispose { itemBounds.remove(k); iconSpots.remove(k) } }
             // the dragged icon holds the gesture: keep it alive when auto-scroll moves its place off screen
             val pinnable = androidx.compose.ui.layout.LocalPinnableContainer.current
             androidx.compose.runtime.DisposableEffect(isDragged, pinnable) {
@@ -371,7 +391,7 @@ fun AppGrid(
             val isMergeTarget = drag.mergeKey == k
             val scale by animateFloatAsState(
                 targetValue = when {
-                    isMergeTarget -> 1.2f
+                    isMergeTarget -> if (item is FolderItem) 1.2f else 1f
                     !anim -> 1f
                     launching -> 1.18f
                     pressed -> 0.86f
@@ -380,8 +400,9 @@ fun AppGrid(
                 animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
                 label = "iconScale"
             )
+            val forming by animateFloatAsState(if (isMergeTarget && item is AppItem) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "forming")
             val mergeBg by animateColorAsState(
-                if (isMergeTarget) Accent.copy(alpha = 0.25f) else Color.Transparent, label = "mergeBg"
+                if (isMergeTarget && item is FolderItem) Accent.copy(alpha = 0.25f) else Color.Transparent, label = "mergeBg"
             )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -552,8 +573,8 @@ fun AppGrid(
                     .padding(vertical = 6.dp, horizontal = 2.dp)
             ) {
                 val iconMod = Modifier
-                    .onGloballyPositioned { iconBounds = it.boundsInWindow() }
-                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .onGloballyPositioned { iconBounds = it.boundsInWindow(); iconSpots[k] = it.boundsInRoot() }
+                    .graphicsLayer { scaleX = scale; scaleY = scale; alpha = morphs.shows(k) }
                 when (item) {
                     is AppItem -> Box {
                         val isSel = k in selected
@@ -562,7 +583,8 @@ fun AppGrid(
                             bitmap = iconFor(item.app),
                             contentDescription = item.label,
                             colorFilter = iconFilter,
-                            modifier = iconMod.size(iconSize).graphicsLayer { scaleX = selScale; scaleY = selScale }.clip(iconShape)
+                            modifier = iconMod.size(iconSize).formingFolder(folderLook) { forming }
+                                .graphicsLayer { val s = selScale * (1f - (1f - FORMING_ICON) * forming); scaleX = s; scaleY = s }.clip(iconShape)
                         )
                         if (selectMode) SelectMark(isSel, Modifier.align(Alignment.TopEnd))
                     }
@@ -585,6 +607,8 @@ fun AppGrid(
         if (footer != null) item(key = "footer", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             Box(Modifier.padding(top = 10.dp)) { footer() }
         }
+    }
+    MorphLayer(morphs, iconFor, iconFilter) { done -> morphs = morphs - done }
     }
 }
 

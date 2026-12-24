@@ -107,6 +107,19 @@ class DrawerUseTest : DrawerTest() {
         assertEquals(key("Maps"), HomeStore.layout.items.single().appKey)
     }
 
+    @Test fun menuShowsTheAppsWidgetsForTheHomeScreen() {
+        Phone.install("com.maps", "Maps"); for (n in listOf("Traffic", "Nearby")) Phone.offerWidget(Phone.widget("com.maps", n)); Phone.offerWidget(Phone.widget("com.maps", "Route", w = 300))
+        open(); press(icon("Notes")); assertGone("Add widget to home screen"); tap("App info")
+        press(icon("Maps")); tap("Add widget to home screen"); assertShows("Traffic"); assertShows("Route"); tap("Nearby"); assertEquals("Nearby", homeWidgets.single().loadLabel(Phone.ctx.packageManager)); assertGone("Traffic")
+    }
+
+    @Test fun folderNamesComeAfterTheIcons() {
+        config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", listOf(key("Maps"), key("Notes"))))); open(); tap("Trip")
+        for (v in listOf(FolderView(wide = false, title = false, names = false, iconSize = 60, opacity = 0.5f, outline = false), FolderView(anchored = false, columns = 5, colour = 0xFF112233))) {
+            back(); config = config.copy(folderView = v); settle(); tapIcon("Ungrouped"); tap("Trip"); assertTrue(showsIcon("Maps")); assertEquals(v.names == null, shows("Maps"))
+        }
+    }
+
     @Test fun workAppMenu() {
         apps = listOf(Phone.entry("Desk", work = true)); open()
         press(icon("Desk")); assertShows("App info"); assertGone("Open in split screen")

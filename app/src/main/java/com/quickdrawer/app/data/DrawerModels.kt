@@ -84,7 +84,7 @@ data class DrawerConfig(
     val recentSearches: List<String> = emptyList(),
     /** Put the scrolling app list in its own rounded card, like the widget area. */
     val appsCard: Boolean = false,
-    val folderAnchored: Boolean = true,  // open folder over its icon (native) vs screen centre
+    val folderAnchored: Boolean = true,  // before [folderView]
     val customLabels: Map<String, String> = emptyMap(), // app key -> name
     val iconSize: Int = 46,       // dp
     val labelSize: Int = 11,      // sp
@@ -92,8 +92,9 @@ data class DrawerConfig(
     val rowSpacing: Int = 12,     // dp between rows
     val columnsPortrait: Int = 0, // 0 = auto
     val columnsLandscape: Int = 0,
-    // Open folder
-    val folderColumns: Int = 0,              // 0 = auto (up to 4)
+    val folderColumns: Int = 0,          // before [folderView]
+    /** How an open folder looks; null = never changed. Read it through [openFolder]. */
+    val folderView: FolderView? = null,
     val marginBottom: Int = -1,              // -1 = same as marginV (top)
     val keepAlive: Boolean = true,           // foreground service keeps the drawer loaded
     // Themed icons
@@ -225,6 +226,29 @@ enum class GlyphColour { WHITE, APP, ACCENT, CUSTOM }
 
 @Serializable
 enum class BorderStyle { SUBTLE, ACCENT, LIGHT }
+
+/** An open folder: where it opens, how big it is and how it looks. */
+@Serializable
+data class FolderView(
+    /** Over its icon; off = in the middle of the screen. */
+    val anchored: Boolean = true,
+    val columns: Int = 0,            // 0 = auto (up to 4)
+    /** As wide as the screen allows; off = only as wide as its apps need. */
+    val wide: Boolean = true,
+    val iconSize: Int = 0,           // dp, 0 = as outside
+    /** App names; null = as outside. */
+    val names: Boolean? = null,
+    val title: Boolean = true,
+    val colour: Long? = null,        // null = from the panel colour
+    val opacity: Float = 1f,
+    val corners: Int = 28,
+    val rowSpacing: Int = 10,
+    /** How dark the screen behind it gets. */
+    val dim: Float = 0.45f,
+    val outline: Boolean = true
+)
+
+val DrawerConfig.openFolder: FolderView get() = folderView ?: FolderView(anchored = folderAnchored, columns = folderColumns)
 
 @Serializable
 enum class FolderStyle { GRID4, GRID9, STACK, FIRST }

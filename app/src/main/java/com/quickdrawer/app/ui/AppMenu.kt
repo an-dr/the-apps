@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
@@ -100,6 +101,8 @@ fun AppMenu(
     onAddWidget: (android.appwidget.AppWidgetProviderInfo) -> Unit = {},
     editMode: Boolean = false,
     onAddToHome: (() -> Unit)? = null,
+    /** Shows the app's widgets to put one on the home screen; the entry is left out if it has none. */
+    onHomeWidgets: (() -> Unit)? = null,
     onRemoveFromHome: (() -> Unit)? = null,
     /** On the home screen: size and outline of the icon. */
     onResize: (() -> Unit)? = null,
@@ -110,23 +113,20 @@ fun AppMenu(
     val context = LocalContext.current
     var showGroups by remember { mutableStateOf(false) }
     var showWidgets by remember { mutableStateOf(false) }
-    val appWidgets = remember(app.owner) {
-        runCatching {
-            Widgets.manager(context).getInstalledProvidersForPackage(app.packageName, app.work ?: android.os.Process.myUserHandle())
-        }.getOrNull().orEmpty()
-    }
+    val appWidgets = remember(app.owner) { Widgets.of(context, app) }
     val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
 
     MenuPopup(app.label, icon, anchor, border, onDismiss) {
         // Android has no way to open a work app next to another one
         if (onSplit != null && app.work == null) MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
         if (onAddToHome != null) MenuItem(Icons.Rounded.Home, "Add to home screen") { run(onAddToHome) }
+        if (onHomeWidgets != null && appWidgets.isNotEmpty()) MenuItem(Icons.Rounded.Widgets, "Add widget to home screen") { run(onHomeWidgets) }
         if (onShape != null) ShapeRow(shape) { run { onShape(it) } }
         if (onResize != null) MenuItem(Icons.Rounded.OpenInFull, "Resize") { run(onResize) }
         if (onRemoveFromHome != null) MenuItem(Icons.Rounded.Close, "Remove from home screen") { run(onRemoveFromHome) }
         if (editMode && appWidgets.isNotEmpty()) {
             MenuItem(
-                Icons.Rounded.Widgets, "Widgets (${appWidgets.size})",
+                Icons.Rounded.Dashboard, "Drawer widgets (${appWidgets.size})",
                 trailing = if (showWidgets) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore
             ) { showWidgets = !showWidgets; if (showWidgets) showGroups = false }
             if (showWidgets) {

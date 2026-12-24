@@ -85,6 +85,18 @@ class HomeLayoutTest {
         val full = empty.copy(items = (0 until 24).map { app("a$it", it % 4, it / 4) }); assertNull(full.resize("a0", 2, 2))
     }
 
+    @Test fun everyEdgeCanMove() {
+        val l = empty.copy(items = listOf(HomeItem("w", x = 1, y = 1, w = 2, h = 2, widgetId = 1), app("a")))
+        val up = l.resize("w", 0, 0, 3, 3)!!; assertValid(up); assertEquals(listOf(0, 0, 3, 3), up["w"]!!.let { listOf(it.x, it.y, it.w, it.h) })
+        assertNull(l.resize("w", -1, 0, 3, 3)); assertNull(l.resize("w", 0, 5, 1, 2)); assertNull(l.resize("x", 0, 0, 1, 1))
+    }
+
+    @Test fun oldSettingsForOpenFoldersStillCount() {
+        val c = DrawerConfig(folderColumns = 3, folderAnchored = false)
+        assertEquals(FolderView(anchored = false, columns = 3), c.openFolder)
+        assertEquals(c.openFolder, empty.copy(icons = IconLook.of(DrawerConfig()).copy(folderView = null)).styled(c).openFolder)
+    }
+
     @Test fun widgetsStackTurnAndComeApart() {
         val l = empty.copy(items = listOf(HomeItem("w", w = 2, h = 2, widgetId = 5), HomeItem("v", x = 2, w = 2, widgetId = 6), app("a", 0, 4)))
         val s = l.merge("v", "w")!!

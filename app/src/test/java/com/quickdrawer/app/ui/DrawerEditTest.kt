@@ -119,6 +119,16 @@ class DrawerEditTest : DrawerTest() {
         press(icon("Notes")); assertTrue(config.folders.isEmpty())
     }
 
+    @Test fun foldersFormAndComeApartInView() {
+        open(); editMode(); val notes = centre(icon("Notes")); byHand()
+        icon("Maps").performTouchInput { down(center); advanceEventTime(700); move() }; settle(100)
+        val o = icon("Maps").fetchSemanticsNode().boundsInRoot.topLeft
+        icon("Maps").performTouchInput { glide(center, notes - o) }; settle(400) // the folder shows around the other icon
+        icon("Maps").performTouchInput { up() }; settle(150); assertEquals(1, config.folders.size); settle(1500)
+        config = config.copy(folders = config.folders.map { it.copy(apps = it.apps + key("Clock")) }); settle(900)
+        config = config.copy(folders = emptyList()); settle(150); settle(1500); assertTrue(showsIcon("Maps") && showsIcon("Notes") && showsIcon("Clock"))
+    }
+
     @Test fun folderVariantsOpenAndClose() {
         withFolder(); open()
         for (s in FolderStyle.entries) {
@@ -261,6 +271,6 @@ class DrawerEditTest : DrawerTest() {
         searchWidgets("Alarm"); assertGone("Traffic"); tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
         press(icon("Media")); tap("Add widget"); searchWidgets("Traffic"); typeInDialog(""); assertGone("Traffic"); pressInDialog("Maps"); assertShows("Traffic"); pressInDialog("Maps"); assertGone("Traffic"); tapIcon("Back")
-        tapIcon("Ungrouped"); press(icon("Maps")); assertShows("Widgets (1)"); tap("Widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
+        tapIcon("Ungrouped"); press(icon("Maps")); assertShows("Drawer widgets (1)"); tap("Drawer widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }

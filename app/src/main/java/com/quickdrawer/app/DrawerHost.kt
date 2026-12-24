@@ -157,6 +157,13 @@ fun DrawerHost(
                 change(c.copy(dash = c.dash + DashItem("w$id", gid, widgetId = id, x = x, y = y, w = w, h = h)))
             }
         },
+        onAddHomeWidget = if (!HomeRole.isEnabled(activity)) null else { info ->
+            widgetAdder.start(info) { id ->
+                WidgetAdder.toHome(activity, info, id)
+                // the home screen is right behind: show it there
+                if (hosted) onDismiss() else Toast.makeText(activity, "Added to the home screen", Toast.LENGTH_SHORT).show()
+            }
+        },
         onLaunchSplit = { entry ->
             SplitScreen.open(activity, entry, config.splitMethod, onDismiss)?.let { Toast.makeText(activity, it, Toast.LENGTH_LONG).show() }
         },

@@ -1,6 +1,7 @@
 package com.quickdrawer.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,16 +70,19 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.FolderStyle
+import com.quickdrawer.app.data.FolderView
+import com.quickdrawer.app.data.openFolder
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
-private fun lerpRect(a: Rect, b: Rect, t: Float) =
+internal fun lerpRect(a: Rect, b: Rect, t: Float) =
     Rect(lerpF(a.left, b.left, t), lerpF(a.top, b.top, t), lerpF(a.right, b.right, t), lerpF(a.bottom, b.bottom, t))
 
 /** Where app #i sits inside the closed folder tile, so it can fly from there to its place in the open folder. */
-private fun previewRect(tile: Rect, i: Int, style: FolderStyle, count: Int): Rect {
+internal fun previewRect(tile: Rect, i: Int, style: FolderStyle, count: Int): Rect {
     val s = tile.width
     fun sq(l: Float, t: Float, size: Float) = Rect(Offset(tile.left + l, tile.top + t), Size(size, size))
     val hidden = Rect(tile.center - Offset(s * 0.05f, s * 0.05f), Size(s * 0.1f, s * 0.1f))
@@ -110,14 +115,28 @@ private fun previewCount(style: FolderStyle) = when (style) {
     FolderStyle.FIRST -> 1
 }
 
-/** How an open folder lays out its apps. */
+/** Size of the icons and names in an open folder. */
 data class FolderIconsStyle(
     val iconSize: Dp = 48.dp,
     val labelSize: Int = 11,
     val labelLines: Int = 1,
-    val columns: Int = 0,   // 0 = auto (up to 4)
     val showNames: Boolean = true
 )
+
+fun folderIcons(c: DrawerConfig): FolderIconsStyle = c.openFolder.let { v ->
+    FolderIconsStyle(if (v.iconSize > 0) v.iconSize.dp else c.iconSize.dp, c.labelSize, c.labelLines, v.names ?: c.showAppNames)
+}
+
+internal fun folderColumns(view: FolderView, count: Int): Int =
+    if (view.columns > 0) view.columns else if (count <= 4) count.coerceAtLeast(2) else 4
+
+internal fun Modifier.folderWidth(view: FolderView, icons: FolderIconsStyle, count: Int): Modifier {
+    val cols = folderColumns(view, count)
+    return if (view.wide) fillMaxWidth(0.86f).widthIn(max = 460.dp)
+    else fillMaxWidth(0.94f).wrapContentWidth().widthIn(max = (icons.iconSize + 34.dp) * cols + 32.dp).fillMaxWidth()
+}
+
+internal fun folderColour(view: FolderView): Color = (view.colour?.let { colourOf(it) } ?: SearchBg).copy(alpha = view.opacity)
 
 /** Dragging an app out of an open folder. The folder disappears, but stays until [end] because the finger is on it. */
 class FolderDragOut(
@@ -150,7 +169,7 @@ fun FolderDialog(
     onRename: (String) -> Unit,
     origin: Rect?,
     border: BorderStroke?,
-    anchored: Boolean = true,
+    view: FolderView = FolderView(),
     tileCornerFraction: Float = 0.28f,
     icons: FolderIconsStyle = FolderIconsStyle(),
     /** Where the apps are inside the closed folder, if it shows them in its own way. */
@@ -164,7 +183,7 @@ fun FolderDialog(
     var cardBounds by remember { mutableStateOf<Rect?>(null) }
     val finalIcon = remember { mutableStateMapOf<String, Rect>() }
     val density = LocalDensity.current
-    val cardRadiusPx = with(density) { 28.dp.toPx() }
+    val cardRadiusPx = with(density) { view.corners.dp.toPx() }
     val topInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getTop(density)
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
 
@@ -172,17 +191,18 @@ fun FolderDialog(
         if (cardBounds != null) progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 320f))
     }
     val saveName = { if (name.trim() != folder.folder.name) onRename(name.trim()) }
-    val close: () -> Unit = {
+    fun close(then: () -> Unit) {
         if (!closing) {
             closing = true
             saveName()
             scope.launch {
                 progress.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
                 onDismiss()
+                then()
             }
         }
     }
-    BackHandler(onBack = close)
+    BackHandler { close {} }
 
     var out by remember { mutableStateOf(false) }
     val presence by androidx.compose.animation.core.animateFloatAsState(if (out) 0f else 1f, tween(120), label = "folderOut")
@@ -192,27 +212,33 @@ fun FolderDialog(
     val removeNow by androidx.compose.runtime.rememberUpdatedState(onRemoveApp)
     val dragNow by androidx.compose.runtime.rememberUpdatedState(dragOut)
 
+    /** With only two apps the folder ends here: it closes first, and comes apart where it was. */
+    fun takeOut(app: AppEntry) { if (folder.apps.size > 2) removeNow(app) else if (dragNow != null) close { removeNow(app) } }
+
     // Only flips twice per open/close, so this is the only per-animation recomposition
     val settled by remember { derivedStateOf { progress.value >= 0.999f } }
     val showReal = settled && !closing
+    val showRealNow by androidx.compose.runtime.rememberUpdatedState(showReal)
+
+    // the names come once every icon is in its place, and are gone before the icons leave
+    val names = androidx.compose.animation.core.animateFloatAsState(if (showReal) 1f else 0f, tween(if (showReal) 180 else 80), label = "names")
 
     val card = cardBounds
     val tile = origin ?: card?.let { Rect(it.center - Offset(60f, 60f), Size(120f, 120f)) }
     val tileBg = if (look.fill == Color.Unspecified) SearchBg else look.fill
-    val cardBg = SearchBg
-    val cols = if (icons.columns > 0) icons.columns
-               else if (folder.apps.size <= 4) folder.apps.size.coerceAtLeast(2) else 4
+    val cardBg = folderColour(view)
+    val cols = folderColumns(view, folder.apps.size)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = presence }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close {} }
     ) {
         // Scrim + growing tile/background, all drawn from the animation value at draw time
         Canvas(Modifier.fillMaxSize()) {
             val p = progress.value
-            drawRect(Color.Black.copy(alpha = 0.45f * p.coerceIn(0f, 1f)))
+            drawRect(Color.Black.copy(alpha = view.dim * p.coerceIn(0f, 1f)))
             if (card != null && tile != null) {
                 val r = lerpRect(tile, card, p.coerceIn(0f, 1.04f))
                 val radius = lerpF(tile.width * tileCornerFraction, cardRadiusPx, p.coerceIn(0f, 1f))
@@ -221,7 +247,7 @@ fun FolderDialog(
                     color = lerp(tileBg, cardBg, p.coerceIn(0f, 1f)),
                     topLeft = r.topLeft, size = r.size, cornerRadius = CornerRadius(radius)
                 )
-                if (border != null) {
+                if (border != null && view.outline) {
                     drawRoundRect(
                         brush = border.brush, topLeft = r.topLeft, size = r.size,
                         cornerRadius = CornerRadius(radius), style = Stroke(border.width.toPx()),
@@ -236,7 +262,7 @@ fun FolderDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .then(
-                    if (anchored && origin != null) Modifier.layout { measurable, c ->
+                    if (view.anchored && origin != null) Modifier.layout { measurable, c ->
                         val pl = measurable.measure(c.copy(minWidth = 0, minHeight = 0))
                         val margin = 8.dp.roundToPx()
                         val top = topInset + margin
@@ -248,13 +274,14 @@ fun FolderDialog(
                         layout(c.maxWidth, c.maxHeight) { pl.place(x, y) }
                     } else Modifier.align(Alignment.Center)
                 )
-                .fillMaxWidth(0.86f)
-                .widthIn(max = 460.dp)
-                .onGloballyPositioned { if (cardBounds == null) cardBounds = it.boundsInRoot() }
+                .folderWidth(view, icons, folder.apps.size)
+                // it can shrink while open, when an app is taken out
+                .onGloballyPositioned { if (cardBounds == null || showRealNow) cardBounds = it.boundsInRoot() }
+                .animateContentSize()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 16.dp, vertical = 18.dp)
         ) {
-            BasicTextField(
+            if (view.title) BasicTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
@@ -265,10 +292,10 @@ fun FolderDialog(
                     .fillMaxWidth()
                     .graphicsLayer { alpha = ((progress.value - 0.55f) / 0.45f).coerceIn(0f, 1f) }
             )
-            Spacer(Modifier.height(16.dp))
+            if (view.title) Spacer(Modifier.height(16.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(view.rowSpacing.dp),
                 userScrollEnabled = showReal,
                 modifier = Modifier.heightIn(max = 420.dp)
             ) {
@@ -280,6 +307,7 @@ fun FolderDialog(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
+                            .animateItem()
                             .clip(RoundedCornerShape(12.dp))
                             .onGloballyPositioned { coords = it }
                             .pointerInput(k) {
@@ -312,7 +340,7 @@ fun FolderDialog(
                                             }
                                         },
                                         onDragEnd = {
-                                            if (!carrying && menuNow == null && travelled.getDistance() < 12.dp.toPx()) removeNow(app)
+                                            if (!carrying && menuNow == null && travelled.getDistance() < 12.dp.toPx()) takeOut(app)
                                             finish(true)
                                         },
                                         onDragCancel = { finish(false) }
@@ -321,7 +349,7 @@ fun FolderDialog(
                             }
                             .clickable {
                                 // a long-press released without the slightest movement ends up here
-                                if (held) { held = false; if (menuNow == null) removeNow(app) }
+                                if (held) { held = false; if (menuNow == null) takeOut(app) }
                                 else { saveName(); onLaunch(app) }
                             }
                             .padding(6.dp)
@@ -342,7 +370,7 @@ fun FolderDialog(
                                 app.label, color = TextPrimary, fontSize = icons.labelSize.sp,
                                 lineHeight = (icons.labelSize + 2).sp, maxLines = icons.labelLines,
                                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                                modifier = Modifier.graphicsLayer { alpha = ((progress.value - 0.55f) / 0.45f).coerceIn(0f, 1f) }
+                                modifier = Modifier.graphicsLayer { alpha = names.value }
                             )
                         }
                     }
@@ -355,7 +383,7 @@ fun FolderDialog(
             folder.apps.forEachIndexed { i, app ->
                 val f = finalIcon[app.key()] ?: return@forEachIndexed
                 val own = starts[app.key()]
-                val start = own ?: previewRect(tile, i, look.style, folder.apps.size)
+                val start = own ?: if (starts.isNotEmpty()) tile.scaled(0.08f) else previewRect(tile, i, look.style, folder.apps.size)
                 val inPreview = own != null || (starts.isEmpty() && i < previewCount(look.style))
                 Image(
                     bitmap = iconFor(app),

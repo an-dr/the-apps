@@ -102,10 +102,13 @@ data class HomeLayout(
         return out
     }
 
-    fun resize(id: String, w: Int, h: Int): HomeLayout? {
+    fun resize(id: String, w: Int, h: Int): HomeLayout? = get(id)?.let { resize(id, it.x, it.y, w, h) }
+
+    /** Gives an item new edges; its top left corner can move too. */
+    fun resize(id: String, x: Int, y: Int, w: Int, h: Int): HomeLayout? {
         val i = get(id) ?: return null
-        if (w < 1 || h < 1 || i.x + w > colsOf(i.page) || i.y + h > rowsOf(i.page)) return null
-        return settle(i.copy(w = w, h = h))
+        if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > colsOf(i.page) || y + h > rowsOf(i.page)) return null
+        return settle(i.copy(x = x, y = y, w = w, h = h))
     }
 
     /** Drops an app onto another app (making a folder) or into a folder, or a widget onto a widget (making a stack). */

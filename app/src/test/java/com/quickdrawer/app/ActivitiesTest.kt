@@ -180,6 +180,16 @@ class ActivitiesTest {
         assertEquals(listOf("com.notes/com.notes.Main"), HomeStore.layout.items.map { it.appKey }); assertFalse(a.drawerOpen)
     }
 
+    @Test fun widgetsOfAnAppGoToTheHomeScreen() {
+        shadowOf(Widgets.manager(Phone.ctx)).setAllowedToBindAppWidgets(true)
+        Phone.offerWidget(Phone.widget("com.notes", "List", 250, 40))
+        fun add(on: android.app.Activity) { icon("Notes").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go(); ui.onAllNodesWithText("Add widget to home screen").onLast().performClick(); go(); ui.onAllNodesWithText("List").onLast().performClick(); go()
+            shadowOf(on).run { receiveResult(nextStartedActivityForResult.intent, android.app.Activity.RESULT_OK, null) }; go(1500) }
+        val h = home(HomeLayout(seeded = true)); val a = h.get(); a.showDrawer(); go(1500); until("apps shown") { has("Notes") }
+        add(a); assertFalse(a.drawerOpen); assertEquals(4 to 1, HomeStore.layout.items.single().let { it.w to it.h })
+        h.pause().stop(); add(drawer().get()); assertEquals(2, HomeStore.layout.items.size)
+    }
+
     @Test fun foldersAndTheirAppsAreDraggedOutOfTheDrawer() {
         val apps = listOf("com.notes/com.notes.Main", "com.clock/com.clock.Main")
         val trip = com.quickdrawer.app.data.FolderDef("f", "Trip", "all", apps)

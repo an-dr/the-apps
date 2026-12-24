@@ -111,14 +111,19 @@ class SettingsTest : DrawerTest() {
         choose("Type", "Outline"); choose("Shape", "Square"); colour("Outline colour", "#FFFFFF"); slide(0, 1.5f)
         assertEquals(PlateType.OUTLINE to IconShape.SQUARE, config.folderPlateType to config.folderShape)
         choose("Type", "Fill"); colour("Fill colour", "#161922"); assertEquals(0xFF161922, config.folderPlateColor)
-        toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.folderColumns)
+        toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.openFolder.columns); assertFalse(config.openFolder.anchored)
+        toggle("Full width"); toggle("Folder name"); choose("App names in folders", "Hide"); toggle("Same icon size as outside"); toggle("Colour from the panel"); colour("Folder colour", "#E5484D"); toggle("Border")
+        slide(0, 60f); slide(1, 20f); slide(2, 0.5f); slide(3, 10f); slide(4, 0.2f)
+        assertEquals(FolderView(false, 4, false, 60, false, false, 0xFFE5484D, 0.5f, 10, 20, 0.2f, false), config.openFolder)
+        toggle("Colour from the panel"); toggle("Same icon size as outside"); assertNull(config.openFolder.colour); assertEquals(0, config.openFolder.iconSize)
     }
 
     @Test fun homeScreenIconsCanDiffer() {
-        HomeRole.setEnabled(Phone.ctx, true); settings("Icons & folders")
+        HomeRole.setEnabled(Phone.ctx, true); settings("Home icons")
         assertGone("Theme"); tap("Own look"); assertNotNull(HomeStore.layout.icons)
         val before = config; row("Pastel").performScrollTo(); tap("Pastel")
         assertEquals(IconColour.APP, HomeStore.layout.icons!!.colour); assertEquals(before, config)
+        goTo("Home folders"); toggle("Full width"); assertFalse(HomeStore.layout.styled(config).openFolder.wide); assertTrue(config.openFolder.wide)
         row("Same as drawer").performScrollTo(); tap("Same as drawer"); assertNull(HomeStore.layout.icons)
     }
 

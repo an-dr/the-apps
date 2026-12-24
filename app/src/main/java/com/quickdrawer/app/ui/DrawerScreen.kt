@@ -118,6 +118,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.quickdrawer.app.data.FolderDef
+import com.quickdrawer.app.data.openFolder
 import androidx.compose.material.icons.rounded.Edit
 import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.IconShape
@@ -166,6 +167,8 @@ fun DrawerScreen(
     onLaunchApp: (AppEntry, Rect?) -> Unit,
     onLaunchSplit: (AppEntry) -> Unit = {},
     onAddWidget: (groupId: String, info: android.appwidget.AppWidgetProviderInfo) -> Unit = { _, _ -> },
+    /** Null when The Apps isn't used as the home screen. */
+    onAddHomeWidget: ((android.appwidget.AppWidgetProviderInfo) -> Unit)? = null,
     onDismiss: () -> Unit,
     blurSupported: Boolean = false,
     appVersion: String = "",
@@ -192,6 +195,7 @@ fun DrawerScreen(
     var appForMenu by remember { mutableStateOf<AppEntry?>(null) }
     var appMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var appToRename by remember { mutableStateOf<AppEntry?>(null) }
+    var homeWidgetsOf by remember { mutableStateOf<AppEntry?>(null) }
     // Multi-select (Nothing OS style)
     val context = androidx.compose.ui.platform.LocalContext.current
     var selectMode by remember { mutableStateOf(false) }
@@ -977,7 +981,7 @@ fun DrawerScreen(
     LaunchedEffect(resetSignal) {
         if (resetSignal == 0) return@LaunchedEffect
         exitSelect(); searchOpen = false; showSettings = false; showMovePicker = false; showAddCategory = false
-        appForMenu = null; appToRename = null; groupMenuFor = null; categoryToManage = null; widgetPickerFor = null; openFolderId = null
+        appForMenu = null; appToRename = null; homeWidgetsOf = null; groupMenuFor = null; categoryToManage = null; widgetPickerFor = null; openFolderId = null
         drag.reset(); draggingHome = false; pullPx = 0f; dismissPx = 0f
         swipeFlag[0] = false
         selectedCategoryId = config.categories.firstOrNull()?.id ?: CategoryIds.ALL
@@ -1045,8 +1049,12 @@ fun DrawerScreen(
                 home.set(context, home.layout.add(com.quickdrawer.app.data.HomeItem(UUID.randomUUID().toString(), appKey = app.key())))
                 android.widget.Toast.makeText(context, "Added ${app.label} to the home screen", android.widget.Toast.LENGTH_SHORT).show()
             } },
+            onHomeWidgets = if (onAddHomeWidget == null) null else { { homeWidgetsOf = app } },
             onDismiss = { appForMenu = null }
         )
+    }
+    homeWidgetsOf?.let { app ->
+        AppWidgetsDialog(app, iconFor(app), drawerBorder, onPick = { homeWidgetsOf = null; onAddHomeWidget?.invoke(it) }, onDismiss = { homeWidgetsOf = null })
     }
 
     appToRename?.let { app ->
@@ -1166,16 +1174,12 @@ fun DrawerScreen(
                 },
                 onRename = { n -> onConfigChange(config.copy(folders = config.folders.map { if (it.id == fid) it.copy(name = n) else it })) },
                 look = folderLook,
-                anchored = config.folderAnchored,
+                view = config.openFolder,
                 origin = folderOrigin,
                 border = drawerBorder,
                 tileCornerFraction = folderLook.cornerFraction,
 
-                icons = FolderIconsStyle(
-                    iconSize = config.iconSize.dp, labelSize = config.labelSize,
-                    labelLines = config.labelLines, columns = config.folderColumns, showNames = config.showAppNames
-                ),
-
+                icons = folderIcons(config),
                 onDismiss = { openFolderId = null }
             )
         }

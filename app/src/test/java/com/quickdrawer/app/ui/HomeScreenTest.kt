@@ -226,13 +226,16 @@ class HomeScreenTest : ScreenTest() {
         layout = layout.copy(items = listOf(HomeItem("f", w = 2, h = 2, folderName = "Trip", folderApps = names.map { "com.${it.lowercase()}/com.${it.lowercase()}.Main" }))); open()
         val r = icon("Folder Trip").fetchSemanticsNode().boundsInRoot
         // five apps: a grid whose first place is the first app
-        touch { click(r.topLeft + Offset(r.width * 0.22f, r.height * 0.18f)) }; assertEquals(listOf("Maps"), launched)
+        touch { click(r.center - Offset(98f, 68f)) }; assertEquals(listOf("Maps"), launched)
         for (s in TileShape.entries) { hold(r.center); pressIcon("Shape ${s.name.lowercase()}"); assertEquals(s, layout["f"]!!.shape) }
         hold(r.center); press("Open folder"); assertTrue(hasField()); back(); assertFalse(hasField())
         hold(r.center); press("Resize"); val right = Offset(r.right, r.center.y)
         screen().performTouchInput { down(right); glide(right, right + Offset(r.width / 2, 0f)); up() }; go(); assertEquals(3, layout["f"]!!.w)
         change { layout = layout.replace(layout["f"]!!.copy(w = 2, h = 1, shape = TileShape.CIRCLE, folderApps = (1..30).map { "com.app$it/M" })); apps = (1..30).map { Phone.entry("App$it", pkg = "com.app$it").copy(activityName = "M") } }
-        assertTrue(ui.onAllNodes(androidx.compose.ui.test.hasText("+", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        // more than fit: the tiny ones in the last place open the folder, the ones before them their app
+        val t = icon("Folder Trip").fetchSemanticsNode().boundsInRoot.center - Offset(0f, 18f)
+        touch { click(t) }; assertEquals("App2", launched.last()); go(1200)
+        touch { click(t + Offset(104f, 0f)) }; assertTrue(hasField()); back(); assertEquals(2, launched.size)
         change { layout = layout.replace(layout["f"]!!.copy(w = 1, h = 1)) }
         carry(centre(icon("Folder Trip")), centre(icon("Folder Trip")) + Offset(cellW(1), 0f)); assertEquals(1, layout["f"]!!.x)
     }
@@ -255,10 +258,47 @@ class HomeScreenTest : ScreenTest() {
         hold(on); press("Remove widget"); assertEquals(listOf(7), layout["w"]!!.widgetIds)
     }
 
-    @Test fun folderTilesUseTheirSpace() {
-        assertEquals(2 to 2, folderGrid(4, 200f, 200f, 34f)); assertEquals(3 to 3, folderGrid(9, 200f, 200f, 34f))
-        assertEquals(4 to 1, folderGrid(4, 300f, 80f, 34f)); assertEquals(1 to 1, folderGrid(8, 30f, 30f, 34f))
-        val (c, r) = folderGrid(50, 200f, 100f, 34f); assertTrue(c * r <= 10)
+    @Test fun iconsInFolderTilesKeepTheirSize() {
+        fun plan(w: Float, h: Float, n: Int, cols: Int = 2, rows: Int = 2) = folderPlan(w, h, n, 80f, true, cols, rows)
+        for (n in 2..30) { val p = plan(260f, 260f, n); assertTrue(p.large.all { it.width == 80f }); assertEquals(minOf(n, if (n > 4) 3 else 4), p.large.size); assertEquals(if (n > 4) minOf(4, n - 3) else 0, p.small.size) }
+        assertEquals(1 to 2, plan(260f, 130f, 3, 2, 1).let { it.large.size to it.small.size })
+        val p = plan(260f, 260f, 9); assertTrue(p.small.all { p.plate.contains(it.center) && p.large.none { l -> l.overlaps(it) } }); assertNull(p.spot(7))
+        assertTrue(plan(120f, 120f, 9).large.all { it.width < 80f }) // never fewer places than cells
+    }
+
+    @Test fun everySideResizes() {
+        layout = layout.copy(items = layout.items + item("Bank", 1, 3)); open()
+        val b = { icon("Bank").fetchSemanticsNode().boundsInRoot }; val first = b(); val dx = first.width; val dy = first.height
+        Phone.install("com.bank", "Bank"); hold(first.center); press("Resize")
+        fun pull(from: Offset, by: Offset) { screen().performTouchInput { down(from); glide(from, from + by); up() }; go() }
+        fun now() = layout["Bank"]!!.let { listOf(it.x, it.y, it.w, it.h) }
+        pull(b().centerLeft, Offset(-dx, 0f)); assertEquals(listOf(0, 3, 2, 1), now())
+        pull(b().topCenter, Offset(0f, -dy)); assertEquals(listOf(0, 2, 2, 2), now())
+        pull(b().centerRight, Offset(dx, 0f)); assertEquals(listOf(0, 2, 3, 2), now())
+        pull(b().bottomCenter, Offset(0f, dy)); assertEquals(listOf(0, 2, 3, 3), now())
+        pull(b().centerLeft, Offset(dx * 9, 0f)); assertEquals(listOf(2, 2, 1, 3), now()) // at least one cell
+        pull(b().topRight, Offset(dx, dy)); assertEquals(listOf(2, 3, 2, 2), now()) // a corner moves both
+    }
+
+    @Test fun menuAddsTheAppsWidgets() {
+        Phone.install("com.maps", "Maps"); Phone.offerWidget(Phone.widget("com.maps", "Traffic")); open()
+        hold(centre(icon("Maps"))); press("Add widget to home screen"); assertShows("Tap a widget to add it to the home screen"); press("Traffic")
+        assertEquals("com.maps", widget!!.first.provider.packageName); assertNull(stackedOn); assertGone("Traffic")
+        Phone.placeWidget(9, Phone.widget("com.maps", "W")); change { layout = layout.copy(items = layout.items + HomeItem("w9", page = 1, w = 2, h = 2, widgetId = 9)) }; go(900)
+        assertTrue("${centre(icon("Maps"))}", centre(icon("Maps")).x <= 0) // turned to the page the new one is on
+    }
+
+    @Test fun foldersFormAndComeApart() {
+        fun k(n: String) = "com.${n.lowercase()}/com.${n.lowercase()}.Main"
+        open(); carry(centre(icon("Maps")), centre(icon("Notes"))); go(900)
+        carry(centre(icon("Clock")), centre(icon("Folder "))); go(900); assertEquals(3, layout["Notes"]!!.folderApps.size)
+        change { layout = layout.replace(layout["Notes"]!!.copy(w = 2, h = 2)) }
+        change { layout = layout.takeOut("Notes", k("Clock"), "c") }; go(900)
+        hold(centre(icon("Folder "))); press("Open folder")
+        icon("Maps").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go(1500)
+        assertEquals(k("Notes"), layout["Notes"]!!.appKey); assertTrue(layout.items.any { it.appKey == k("Maps") }); assertFalse(hasField())
+        config = config.copy(folderView = com.quickdrawer.app.data.FolderView(opacity = 0.5f)); change { layout = layout.merge(layout.items.first { it.appKey == k("Maps") }.id, "Notes")!! }; go(900)
+        hold(centre(icon("Folder "))); press("Open folder"); assertTrue(hasField()); back(); assertFalse(hasField())
     }
 
     @Test fun widgetOnTheHomeScreenKeepsSwipes() { withWidget(); open(); drag(cell(0.5f, 2.5f), Offset(0f, -900f)); assertTrue(slide.open) }

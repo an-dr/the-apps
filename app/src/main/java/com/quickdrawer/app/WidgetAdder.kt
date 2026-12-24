@@ -5,6 +5,8 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.os.Build
+import com.quickdrawer.app.data.HomeItem
+import com.quickdrawer.app.data.HomeStore
 
 /** Adding a widget: allocate an id, ask to bind if needed, show the widget's own setup, then [Pending.done]. */
 class WidgetAdder(private val activity: Activity) {
@@ -52,6 +54,13 @@ class WidgetAdder(private val activity: Activity) {
     companion object {
         private const val REQ_BIND = 7101
         private const val REQ_CONFIG = 7102
+
+        /** Puts a widget that was just set up on the home screen, on [page] or the next one with room. */
+        fun toHome(ctx: android.content.Context, info: AppWidgetProviderInfo, id: Int, page: Int = 0) {
+            HomeStore.load(ctx)
+            val l = HomeStore.layout
+            HomeStore.set(ctx, l.add(HomeItem("w$id", w = columns(info, l.cols), h = rows(info, l.rows), widgetId = id), fromPage = page))
+        }
 
         fun columns(i: AppWidgetProviderInfo, max: Int) =
             (if (Build.VERSION.SDK_INT >= 31 && i.targetCellWidth > 0) i.targetCellWidth else (i.minWidth + 30) / 70).coerceIn(1, max)
