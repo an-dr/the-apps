@@ -133,7 +133,7 @@ internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConf
 
 internal fun DrawScope.picture(icon: ImageBitmap, at: Rect, mask: Shape? = null) = withTransform({
     translate(at.left, at.top)
-    if (mask != null) clipPath(Path().apply { addOutline(mask.createOutline(at.size, layoutDirection, this@picture)) })
+    if (mask != null) clipPath(Path().apply { addOutline(mask.createOutline(at.size, this@picture.layoutDirection, this@picture)) })
     scale(at.width / icon.width, at.height / icon.height, Offset.Zero)
 }) { drawImage(icon) }
 
