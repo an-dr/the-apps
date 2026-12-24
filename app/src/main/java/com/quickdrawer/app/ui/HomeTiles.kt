@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,15 +20,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +43,7 @@ import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.IconContent
+import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.PlateType
 import com.quickdrawer.app.data.TileShape
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +57,18 @@ fun tileShape(shape: TileShape?, cfg: DrawerConfig, side: Dp): Shape = when (sha
     null -> iconShape(if (cfg.folderSameAsIcons) cfg.iconShape else cfg.folderShape)
 }
 
+/** Cells are a little taller than wide; anything close to square is drawn square, so circles are round. */
+private fun nearlySquare(w: Dp, h: Dp) = w / h in 0.72f..1.38f
+
+/** Colour along the edges of an icon's artwork, to carry it on across a tile; null if it has no background. */
+internal fun edgeColour(icon: ImageBitmap): Color? {
+    val b = icon.asAndroidBitmap()
+    val m = b.width / 2; val e = (b.width * 0.03f).toInt(); val z = b.width - 1 - e
+    val px = listOf(b.getPixel(m, e), b.getPixel(m, z), b.getPixel(e, m), b.getPixel(z, m))
+    if (px.any { android.graphics.Color.alpha(it) < 250 }) return null
+    return Color(px.sumOf { android.graphics.Color.red(it) } / 4, px.sumOf { android.graphics.Color.green(it) } / 4, px.sumOf { android.graphics.Color.blue(it) } / 4)
+}
+
 /** [app] drawn from its original icon at [px] pixels: the ones kept in memory are too small to be enlarged. */
 @Composable
 private fun largeIcon(app: AppEntry, cfg: DrawerConfig, px: Int, small: ImageBitmap): ImageBitmap {
@@ -61,7 +76,7 @@ private fun largeIcon(app: AppEntry, cfg: DrawerConfig, px: Int, small: ImageBit
     val accent = Accent.toArgb()
     val icon by produceState(small, app, cfg, px, accent) {
         value = withContext(Dispatchers.IO) {
-            AppRepository.large(ctx, app, px)?.let { withState(renderIcon(it, cfg, accent, px), app) } ?: small
+            withState(renderIcon(AppRepository.large(ctx, app, px) ?: app, cfg, accent, px), app)
         }
     }
     return icon
@@ -76,22 +91,25 @@ fun AppTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, small: ImageBit
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = min(maxWidth, maxHeight)
         val px = with(LocalDensity.current) { side.roundToPx() }.coerceIn(96, 640)
-        val square = maxWidth / maxHeight in 0.8f..1.25f
+        val square = nearlySquare(maxWidth, maxHeight)
         if (shape == null && square) {
             Image(largeIcon(app, cfg, px, small), null, Modifier.size(side))
             return@BoxWithConstraints
         }
         val plate = cfg.plateType == PlateType.FILL || cfg.plateType == PlateType.FILL_OUTLINE
-        val artwork = square && !plate && cfg.iconContent == IconContent.FULL
+        val artwork = !plate && cfg.iconContent == IconContent.FULL
+        // the tile is the plate, so the icon comes without one; artwork comes unmasked and runs on into the tile
+        val bare = cfg.copy(plateType = PlateType.NONE, iconScale = 1f, iconShape = if (artwork) IconShape.SQUARE else cfg.iconShape)
+        val icon = largeIcon(app, bare, px, small)
+        val edge = remember(icon) { edgeColour(icon) }
         Box(
             contentAlignment = Alignment.Center,
             modifier = (if (square) Modifier.size(side) else Modifier.fillMaxSize())
                 .clip(tileShape(shape, cfg, side))
-                .background(if (plate) colourOf(cfg.themedPlateColor) else Color(pastel(app.mainColour)))
+                .background(if (plate) colourOf(cfg.themedPlateColor) else if (artwork) edge ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f))
         ) {
-            // the plate is already there, so the icon comes without one
-            val bare = cfg.copy(plateType = PlateType.NONE, iconScale = 1f, iconShape = if (artwork) com.quickdrawer.app.data.IconShape.SQUARE else cfg.iconShape)
-            Image(largeIcon(app, bare, px, small), null, Modifier.size(if (artwork) side else side * 0.62f), contentScale = ContentScale.Crop)
+            // slightly larger than the tile is high: the artwork's own rounded corners stay outside
+            Image(icon, null, Modifier.requiredSize(if (artwork) side * 1.06f else side * 0.62f))
         }
     }
 }
@@ -117,17 +135,18 @@ fun FolderTile(
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = min(maxWidth, maxHeight)
         val outline = tileShape(shape, cfg, side)
+        val square = nearlySquare(maxWidth, maxHeight)
         // content of a circle stays inside its curve; a pill only needs that at its ends
         val inset = side * if (outline == CircleShape) 0.16f else 0.09f
-        val w = maxWidth - inset * 2
-        val h = maxHeight - inset * 2
+        val w = (if (square) side else maxWidth) - inset * 2
+        val h = (if (square) side else maxHeight) - inset * 2
         val (cols, rows) = folderGrid(apps.size, w.value, h.value, 34f)
         val fits = cols * rows
         val more = apps.size - fits
         val cell = min(w / cols, h / rows)
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize().clip(outline).background(if (look.fill == Color.Unspecified) SearchBg else look.fill)
+            modifier = (if (square) Modifier.size(side) else Modifier.fillMaxSize()).clip(outline).background(if (look.fill == Color.Unspecified) SearchBg else look.fill)
                 .then(if (look.outline != null) Modifier.border(look.outline, outline) else Modifier)
         ) {
             Column(verticalArrangement = Arrangement.Center) {

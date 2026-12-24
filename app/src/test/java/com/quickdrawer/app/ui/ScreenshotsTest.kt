@@ -90,4 +90,20 @@ class ScreenshotsTest : DrawerTest() {
         settle(1500); byHand(); shoot("home")
         press(icon("Maps")); shoot("home-menu")
     }
+
+    @Test fun homeScreenThemed() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }
+        val layout = HomeLayout(items = listOf(
+            HomeItem("a", w = 2, h = 2, appKey = all[0].key()), HomeItem("b", x = 2, w = 2, h = 1, appKey = all[1].key(), shape = TileShape.ROUNDED),
+            HomeItem("c", x = 2, y = 1, w = 2, h = 1, folderName = "Trip", folderApps = all.map { it.key() }, shape = TileShape.CIRCLE),
+            HomeItem("d", y = 2, w = 4, h = 2, folderName = "All", folderApps = all.map { it.key() }), HomeItem("e", y = 4, w = 2, h = 2, appKey = all[4].key(), shape = TileShape.SQUARE)
+        ))
+        WallpaperColours.load(Phone.ctx)
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) {
+                HomeScreen(all, IconPresets.first { it.name == "Wallpaper" }.apply(config).copy(iconSize = 52), layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> })
+            }
+        }
+        settle(1500); byHand(); shoot("home-themed")
+    }
 }

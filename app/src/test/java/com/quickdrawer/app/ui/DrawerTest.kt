@@ -31,7 +31,7 @@ abstract class DrawerTest : ScreenTest() {
     protected fun key(label: String) = app(label).key()
 
     protected fun open(hosted: Boolean = false, blur: Boolean = true) {
-        ui.setContent {
+        ui.setContent { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) {
             DrawerScreen(
                 apps = apps, isLoading = loading, config = config, onConfigChange = { config = it },
                 onLaunchApp = { a, _ -> launched += a.label }, onLaunchSplit = { split += it.label },
@@ -39,7 +39,7 @@ abstract class DrawerTest : ScreenTest() {
                 onExport = { "backup" }, onImport = { it == "backup" }, onDismissProgress = { pulled = maxOf(pulled, it) },
                 closeSignal = closeSignal, hosted = hosted
             )
-        }
+        } }
         settle(1000)
     }
 
