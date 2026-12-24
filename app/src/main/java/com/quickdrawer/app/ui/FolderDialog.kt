@@ -220,7 +220,7 @@ fun FolderDialog(
     val showReal = settled && !closing
     val showRealNow by androidx.compose.runtime.rememberUpdatedState(showReal)
 
-    // the names come once every icon is in its place, and are gone before the icons leave
+    // the folder's and the apps' names come once every icon is in its place, and are gone before the icons leave
     val names = androidx.compose.animation.core.animateFloatAsState(if (showReal) 1f else 0f, tween(if (showReal) 180 else 80), label = "names")
 
     val card = cardBounds
@@ -290,7 +290,7 @@ fun FolderDialog(
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = ((progress.value - 0.55f) / 0.45f).coerceIn(0f, 1f) }
+                    .graphicsLayer { alpha = names.value }
             )
             if (view.title) Spacer(Modifier.height(16.dp))
             LazyVerticalGrid(
