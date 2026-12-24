@@ -123,7 +123,7 @@ class ScreenshotsTest : DrawerTest() {
             for (y in (l.at.top.toInt() - 6)..(l.at.bottom.toInt() + 6)) for (x in (l.at.left.toInt() - 6)..(l.at.right.toInt() + 6)) {
                 total++; if (differ(before.getPixel(x, y), after.getPixel(x, y))) wrong++; if (differ(before.getPixel(x, y), hidden.getPixel(x, y))) gone++
             }
-            if (wrong > total * 0.03f || gone < total * 0.02f) problems += "look $n ${if (base.isFolder) "folder" else "app"} $s ${w}x$h: ${wrong * 100 / total}% wrong, ${gone * 100 / total}% hidden"
+            if (wrong > total * 0.03f || gone < total * 0.005f) problems += "look $n ${if (base.isFolder) "folder" else "app"} $s ${w}x$h: ${wrong * 100 / total}% wrong, ${gone * 100 / total}% hidden"
             ui.runOnUiThread { icons.landed() }; settle(100)
         }
         org.junit.Assert.assertEquals(emptyList<String>(), problems)

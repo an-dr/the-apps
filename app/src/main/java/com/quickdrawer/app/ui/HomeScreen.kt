@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -472,14 +473,18 @@ fun HomeScreen(
                     if (item.isFolder) {
                         val plate = plateIn(item, box)
                         val shape = if (item.isTile || item.shape != null) tileShape(item.shape, configNow, with(density) { plate.minDimension.toDp() }) else folderLook.shape ?: RoundedCornerShape(28)
-                        Landing(plate, pictureOf(plate.size, density) {
+                        // the badge sticks out a little
+                        val badge = !item.isTile && folderLook.hasBadge
+                        val at = if (badge) plate.inflate(with(density) { 4.dp.toPx() }) else plate
+                        Landing(at, pictureOf(at.size, density) { inset(plate.left - at.left) {
                             folderPlate(Rect(Offset.Zero, size), folderLook, shape, 1f)
                             if (item.isTile) folderPlan(item, inside.size, configNow, box.width, box.height, density.density).rest?.let { folderRest(it.translate(box.topLeft - plate.topLeft)) }
                             // the first one is in front where they overlap
                             spotsIn(item, box).withIndex().reversed().forEach { (n, r) ->
                                 if (r != null && (item.isTile || n < previewCount(folderLook.style))) picture(iconFor(inside[n]), r.translate(-plate.left, -plate.top), if (item.isTile) null else folderLook.miniShape)
                             }
-                        })
+                            if (badge) folderBadge(inside.size)
+                        } })
                     } else {
                         val tile = tileIcons[item.id].takeIf { item.isTile || item.shape != null }
                         val at = if (tile != null && !nearlySquare(box.width / box.height)) box else box.square()
