@@ -44,6 +44,11 @@ object Widgets {
             .filter { (it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0 }
             .sortedWith(compareBy({ appLabel(ctx, it).lowercase() }, { it.loadLabel(ctx.packageManager).lowercase() }))
 
+    /** Home-screen widgets of one app. */
+    fun of(ctx: Context, app: com.quickdrawer.app.data.AppEntry): List<AppWidgetProviderInfo> = runCatching {
+        manager(ctx).getInstalledProvidersForPackage(app.packageName, app.work ?: android.os.Process.myUserHandle())
+    }.getOrNull().orEmpty().filter { (it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0 }
+
     fun isWork(info: AppWidgetProviderInfo) = info.profile != android.os.Process.myUserHandle()
 
     fun appLabel(ctx: Context, info: AppWidgetProviderInfo): String {

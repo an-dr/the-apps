@@ -7,10 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -24,6 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -36,17 +39,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
 import com.quickdrawer.app.data.DrawerConfig
+import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.IconContent
 import com.quickdrawer.app.data.IconShape
 import com.quickdrawer.app.data.PlateType
 import com.quickdrawer.app.data.TileShape
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** Outline of an enlarged icon or folder. A circle becomes a pill when the tile isn't square. */
 fun tileShape(shape: TileShape?, cfg: DrawerConfig, side: Dp): Shape = when (shape) {
@@ -57,7 +63,7 @@ fun tileShape(shape: TileShape?, cfg: DrawerConfig, side: Dp): Shape = when (sha
 }
 
 /** Cells are a little taller than wide; anything close to square is drawn square, so circles are round. */
-private fun nearlySquare(w: Dp, h: Dp) = w / h in 0.72f..1.38f
+private fun nearlySquare(ratio: Float) = ratio in 0.72f..1.38f
 
 /** Colour along the edges of an icon's artwork, to carry it on across a tile; null if it has no background. */
 internal fun edgeColour(icon: ImageBitmap): Color? {
@@ -90,7 +96,7 @@ fun AppTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, small: ImageBit
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = min(maxWidth, maxHeight)
         val px = with(LocalDensity.current) { side.roundToPx() }.coerceIn(96, 640)
-        val square = nearlySquare(maxWidth, maxHeight)
+        val square = nearlySquare(maxWidth / maxHeight)
         if (shape == null && square) {
             Image(largeIcon(app, cfg, px, small), null, Modifier.size(side))
             return@BoxWithConstraints
@@ -113,53 +119,68 @@ fun AppTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, small: ImageBit
     }
 }
 
-/** How many apps fit in a folder tile and in what grid: the arrangement that gives the largest icons. */
-internal fun folderGrid(count: Int, width: Float, height: Float, smallest: Float): Pair<Int, Int> {
-    val most = ((width / smallest).toInt().coerceAtLeast(1)) * ((height / smallest).toInt().coerceAtLeast(1))
-    val n = count.coerceIn(1, most)
-    return (1..n).map { cols -> cols to (n + cols - 1) / cols }
-        .filter { (cols, rows) -> cols == 1 || rows == 1 || (width / cols >= smallest && height / rows >= smallest) }
-        .maxBy { (cols, rows) -> minOf(width / cols, height / rows) * 1000 - cols * rows }
+/** Where everything is in an enlarged folder, in pixels from its top left corner. */
+internal class FolderPlan(
+    val plate: Rect,
+    /** The apps that open directly. */
+    val large: List<Rect>,
+    /** The next few, tiny and together in the last place; that place opens the folder. */
+    val small: List<Rect>
+) {
+    /** Of app number [i], if it's shown at all. */
+    fun spot(i: Int): Rect? = large.getOrNull(i) ?: small.getOrNull(i - large.size)
 }
 
 /**
- * A folder across several cells: its apps are big enough to be opened directly. [spot] marks where each one is;
- * when not all fit, the last place says how many more there are and belongs to the folder itself.
+ * Icons in an enlarged folder are always [icon] big, however many apps there are, and only smaller if the tile
+ * couldn't hold one per cell ([minCols] × [minRows]) otherwise.
  */
+internal fun folderPlan(width: Float, height: Float, count: Int, icon: Float, round: Boolean, minCols: Int, minRows: Int): FolderPlan {
+    val side = minOf(width, height)
+    val plate = if (nearlySquare(width / height)) Rect(Offset((width - side) / 2, (height - side) / 2), Size(side, side)) else Rect(0f, 0f, width, height)
+    // content of a circle stays inside its curve
+    val inset = side * if (round) 0.15f else 0.09f
+    val w = plate.width - inset * 2
+    val h = plate.height - inset * 2
+    val gap = icon * 0.14f
+    val cols = maxOf(((w + gap) / (icon + gap)).toInt(), minCols)
+    val rows = maxOf(((h + gap) / (icon + gap)).toInt(), minRows)
+    val size = minOf(icon, w / cols * 0.9f, h / rows * 0.9f)
+    val places = cols * rows
+    val used = minOf(count, places)
+    val usedCols = minOf(used, cols).coerceAtLeast(1)
+    val usedRows = (used + usedCols - 1) / usedCols
+    val stepX = minOf(w / cols, size * 1.5f)
+    val stepY = minOf(h / rows, size * 1.5f)
+    fun place(i: Int) = Rect(
+        plate.center + Offset((i % usedCols - (usedCols - 1) / 2f) * stepX, (i / usedCols - (usedRows - 1) / 2f) * stepY) - Offset(size / 2, size / 2), Size(size, size)
+    )
+    val large = if (count <= places) count else places - 1
+    val last = place(large)
+    val mini = size * 0.43f
+    val small = (0 until minOf(4, count - large)).map { Rect(last.topLeft + Offset((it % 2) * (size - mini), (it / 2) * (size - mini)), Size(mini, mini)) }
+    return FolderPlan(plate, (0 until large).map(::place), small)
+}
+
+/** The plan for [item] when it is [width] × [height] pixels big. */
+internal fun folderPlan(item: HomeItem, count: Int, cfg: DrawerConfig, width: Float, height: Float, density: Float) =
+    folderPlan(width, height, count, cfg.iconSize * 0.8f * density, tileShape(item.shape, cfg, 1.dp) == CircleShape, item.w, item.h)
+
+/** A folder across several cells: its apps are big enough to be opened directly. */
 @Composable
-fun FolderTile(
-    apps: List<AppEntry>, shape: TileShape?, cfg: DrawerConfig, look: FolderLook, iconFor: (AppEntry) -> ImageBitmap,
-    spot: @Composable (AppEntry) -> Modifier, modifier: Modifier = Modifier
-) {
-    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val side = min(maxWidth, maxHeight)
-        val outline = tileShape(shape, cfg, side)
-        val square = nearlySquare(maxWidth, maxHeight)
-        // content of a circle stays inside its curve; a pill only needs that at its ends
-        val inset = side * if (outline == CircleShape) 0.16f else 0.09f
-        val w = (if (square) side else maxWidth) - inset * 2
-        val h = (if (square) side else maxHeight) - inset * 2
-        val (cols, rows) = folderGrid(apps.size, w.value, h.value, 34f)
-        val fits = cols * rows
-        val more = apps.size - fits
-        val cell = min(w / cols, h / rows)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = (if (square) Modifier.size(side) else Modifier.fillMaxSize()).clip(outline).background(if (look.fill == Color.Unspecified) SearchBg else look.fill)
-                .then(if (look.outline != null) Modifier.border(look.outline, outline) else Modifier)
-        ) {
-            Column(verticalArrangement = Arrangement.Center) {
-                val shown = if (more > 0) apps.take(fits - 1) else apps
-                for (r in 0 until rows) Row {
-                    for (c in 0 until cols) Box(Modifier.size(w / cols, h / rows), contentAlignment = Alignment.Center) {
-                        val i = r * cols + c
-                        val a = shown.getOrNull(i)
-                        if (a != null) Image(iconFor(a), null, spot(a).size(min(cell * 0.84f, cfg.iconSize.dp * 1.25f)))
-                        else if (more > 0 && i == fits - 1) Text("+${more + 1}", color = TextSecondary, fontSize = 14.sp)
-                    }
-                }
-            }
+fun FolderTile(item: HomeItem, apps: List<AppEntry>, cfg: DrawerConfig, look: FolderLook, iconFor: (AppEntry) -> ImageBitmap, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val plan = folderPlan(item, apps.size, cfg, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), density.density)
+        val at: (Rect) -> Modifier = { r ->
+            Modifier.offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }.size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
         }
+        val outline = tileShape(item.shape, cfg, with(density) { plan.plate.minDimension.toDp() })
+        Box(
+            at(plan.plate).clip(outline).background(if (look.fill == Color.Unspecified) SearchBg else look.fill)
+                .then(if (look.outline != null) Modifier.border(look.outline, outline) else Modifier)
+        )
+        apps.forEachIndexed { i, a -> plan.spot(i)?.let { Image(iconFor(a), null, at(it)) } }
     }
 }
 

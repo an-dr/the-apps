@@ -207,9 +207,7 @@ class HomeActivity : ComponentActivity() {
     private fun addWidget(info: AppWidgetProviderInfo, page: Int, stack: String?) = widgetAdder.start(info) { id ->
         val l = HomeStore.layout
         if (stack != null && l[stack] != null) return@start HomeStore.set(this, l.stackOn(stack, id))
-        HomeStore.set(this, l.add(
-            HomeItem("w$id", w = WidgetAdder.columns(info, l.cols), h = WidgetAdder.rows(info, l.rows), widgetId = id), fromPage = page
-        ))
+        WidgetAdder.toHome(this, info, id, page)
     }
 
     /** First run: put the phone's own phone, messages, browser and camera apps in the dock. */

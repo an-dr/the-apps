@@ -16,6 +16,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.quickdrawer.app.DrawerSlide
 import com.quickdrawer.app.HomeRole
 import com.quickdrawer.app.Phone
@@ -64,10 +67,10 @@ class ScreenshotsTest : DrawerTest() {
         HomeRole.setEnabled(Phone.ctx, true); WallpaperColours.load(Phone.ctx)
         apps = labels.mapIndexed { i, n -> app(i, n) }
         config = config.copy(marginV = 60, marginH = 12, tabPosition = TabPosition.BOTTOM, folders = listOf(FolderDef("f", "Trip", "all", apps.take(4).map { it.key() })))
-        open(); shoot("drawer"); tapIcon("More"); tap("Settings"); shoot("settings")
+        open(); shoot("drawer"); tap("Trip"); shoot("folder-open"); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(); tapIcon("More"); tap("Settings"); shoot("settings")
         page("Icons"); shoot("icons"); page("Customise"); topText("Symbol").performScrollTo(); shoot("icons-custom"); tapIcon("Back")
         page("Colours"); tap("Accent"); shoot("colours-fixed"); tap("Wallpaper"); shoot("colours-wallpaper"); tap("Custom"); shoot("colours-custom"); tapIcon("Back")
-        page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); shoot("panel")
+        page("Folders"); shoot("folders"); topText("Border").performScrollTo(); shoot("folders-end"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); shoot("panel")
     }
 
     @Test fun homeScreen() {
@@ -89,6 +92,25 @@ class ScreenshotsTest : DrawerTest() {
         }
         settle(1500); byHand(); shoot("home")
         press(icon("Maps")); shoot("home-menu")
+        topText("Resize").performClick(); settle(900); shoot("home-resize")
+    }
+
+    /** Pictures from the middle of a folder being made and coming apart. */
+    @Test fun folderAnimation() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }
+        var layout by androidx.compose.runtime.mutableStateOf(HomeLayout(items = all.take(2).mapIndexed { i, a -> HomeItem("i$i", x = i, y = 1, appKey = a.key()) }))
+        Phone.install("com.maps", "Maps"); for ((n, w) in listOf("Traffic" to 110, "Nearby" to 110, "Route" to 250)) Phone.offerWidget(Phone.widget("com.maps", n, w))
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) {
+                HomeScreen(all, config.copy(iconSize = 60), layout, { layout = it }, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> })
+            }
+        }
+        settle(1500); byHand()
+        val from = centre(icon("Maps")); val to = centre(icon("Notes")); val root = ui.onAllNodes(androidx.compose.ui.test.isRoot())[0]
+        root.performTouchInput { down(from); advanceEventTime(700); move() }; settle(100); root.performTouchInput { glide(from, to) }; settle(400); shoot("folder-1")
+        root.performTouchInput { up() }; settle(100); shoot("folder-2"); settle(1500); shoot("folder-3")
+        layout = layout.takeOut("i1", all[0].key(), "new"); settle(100); shoot("folder-4"); settle(1500)
+        press(icon("Maps")); topText("Add widget to home screen").performClick(); settle(900); shoot("app-widgets")
     }
 
     @Test fun homeScreenThemed() {

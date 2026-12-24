@@ -60,6 +60,7 @@ import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.TabPosition
 import com.quickdrawer.app.data.dashAtBottomFor
 import com.quickdrawer.app.data.dashRowsFor
+import com.quickdrawer.app.data.openFolder
 
 /** The group shown in the settings previews, with its real contents. */
 data class PreviewGroup(val id: String, val items: List<GridItem>)
@@ -259,6 +260,68 @@ fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>)
                     }
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** A closed folder at its real size, and next to it one open over other icons, scaled down. */
+@Composable
+fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>) {
+    val iconFor = rememberIconProvider(config)
+    val look = folderLookFor(config)
+    val folder = remember(group) { group.items.filterIsInstance<FolderItem>().firstOrNull() }
+    val inside = remember(folder, apps) { folder?.apps ?: apps.take(5) }
+    if (inside.isEmpty()) return
+    val name = folder?.label ?: "Folder"
+    val view = config.openFolder
+    val icons = folderIcons(config)
+    val label: @Composable (String, Int, Int) -> Unit = { text, size, lines ->
+        Text(text, color = TextPrimary, fontSize = size.sp, lineHeight = (size + 2).sp, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.size(96.dp, 110.dp), verticalArrangement = Arrangement.Center) {
+            FolderIcon(inside, config.iconSize.dp, iconFor, null, look)
+            if (config.showAppNames) { Spacer(Modifier.height(5.dp)); label(name, config.labelSize, config.labelLines) }
+        }
+        Box(Modifier.weight(1f).height(230.dp).clip(RoundedCornerShape(18.dp)).background(CardBg).border(1.dp, TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(18.dp))) {
+            val real = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(real.density * 0.62f, real.fontScale)) {
+                // the icons behind it, for opacity and darkening to be visible
+                Column(verticalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.padding(16.dp)) {
+                    repeat(4) { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        repeat(4) { c -> (apps.ifEmpty { inside }).let { a -> Image(iconFor(a[(r * 4 + c) % a.size]), null, Modifier.size(config.iconSize.dp)) } }
+                    } }
+                }
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = view.dim)))
+                val shape = RoundedCornerShape(view.corners.dp)
+                val border = drawerBorderFor(config).takeIf { view.outline }
+                val cols = folderColumns(view, inside.size)
+                Box(Modifier.matchParentSize().padding(8.dp), contentAlignment = if (view.anchored) Alignment.TopStart else Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.folderWidth(view, icons, inside.size).clip(shape).background(folderColour(view))
+                            .then(if (border != null) Modifier.border(border, shape) else Modifier).padding(horizontal = 16.dp, vertical = 18.dp)
+                    ) {
+                        if (view.title) {
+                            Text(name, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Spacer(Modifier.height(16.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(view.rowSpacing.dp)) {
+                            inside.take(cols * 3).chunked(cols).forEach { row ->
+                                Row(Modifier.fillMaxWidth()) {
+                                    row.forEach { a ->
+                                        Column(Modifier.weight(1f).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Image(iconFor(a), null, Modifier.size(icons.iconSize))
+                                            if (icons.showNames) { Spacer(Modifier.height(5.dp)); label(a.label, icons.labelSize, icons.labelLines) }
+                                        }
+                                    }
+                                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

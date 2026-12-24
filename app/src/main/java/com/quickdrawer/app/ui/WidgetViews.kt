@@ -7,6 +7,7 @@ import android.util.SizeF
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
@@ -30,6 +32,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -48,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -153,18 +159,7 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
 @Composable
 fun AppWidgetEntry(p: AppWidgetProviderInfo, onAddToGroup: () -> Unit) {
     val ctx = LocalContext.current
-    var preview by remember(p.provider) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(p.provider) {
-        preview = withContext(Background.dispatcher) {
-            runCatching {
-                val d = p.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) ?: p.loadIcon(ctx, ctx.resources.displayMetrics.densityDpi)
-                val w = d.intrinsicWidth.takeIf { it > 0 } ?: 300
-                val h = d.intrinsicHeight.takeIf { it > 0 } ?: 300
-                val scale = minOf(1f, 500f / maxOf(w, h))
-                d.toBitmap((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1)).asImageBitmap()
-            }.getOrNull()
-        }
-    }
+    val preview = widgetPreview(p)
     Column(
         Modifier
             .fillMaxWidth()
@@ -191,9 +186,9 @@ fun AppWidgetEntry(p: AppWidgetProviderInfo, onAddToGroup: () -> Unit) {
     }
 }
 
-/** One widget: its preview at its real proportions, name and size. Preview loads when it scrolls into view. */
+/** The picture an app has for its widget, or the app's icon; null while it loads. */
 @Composable
-private fun WidgetChoice(p: AppWidgetProviderInfo, onClick: () -> Unit) {
+private fun widgetPreview(p: AppWidgetProviderInfo): ImageBitmap? {
     val ctx = LocalContext.current
     var preview by remember(p.provider) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(p.provider) {
@@ -207,10 +202,58 @@ private fun WidgetChoice(p: AppWidgetProviderInfo, onClick: () -> Unit) {
             }.getOrNull()
         }
     }
+    return preview
+}
+
+/** The widgets of one app in a window of their own; small ones share a row. A tap picks one. */
+@Composable
+fun AppWidgetsDialog(app: com.quickdrawer.app.data.AppEntry, icon: ImageBitmap, border: androidx.compose.foundation.BorderStroke?, onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val widgets = remember(app.owner) { Widgets.of(ctx, app).sortedBy { it.targetCellWidthOr() * it.targetCellHeightOr() } }
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 450f)) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 480.dp)
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp)
+                .graphicsLayer { val s = 0.88f + 0.12f * appear.value; scaleX = s; scaleY = s; alpha = appear.value.coerceIn(0f, 1f) }
+                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .clip(shape)
+                .background(DialogBg)
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)) {
+                Image(icon, null, Modifier.size(40.dp))
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(app.label, color = TextPrimary, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Tap a widget to add it to the home screen", color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2), modifier = Modifier.weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                widgets.forEach { p ->
+                    val half = widgets.size > 1 && p.targetCellWidthOr() <= 2
+                    item(key = p.provider.flattenToString(), span = { GridItemSpan(if (half) 1 else 2) }) { WidgetChoice(p, Modifier) { onPick(p) } }
+                }
+            }
+        }
+    }
+}
+
+/** One widget: its preview at its real proportions, name and size. Preview loads when it scrolls into view. */
+@Composable
+private fun WidgetChoice(p: AppWidgetProviderInfo, modifier: Modifier = Modifier.padding(start = 20.dp, end = 4.dp, bottom = 10.dp), onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val preview = widgetPreview(p)
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 4.dp, bottom = 10.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(SearchBg)
             .clickable(onClick = onClick)

@@ -24,6 +24,7 @@ abstract class DrawerTest : ScreenTest() {
     protected val launched = mutableListOf<String>()
     protected val split = mutableListOf<String>()
     protected val widgets = mutableListOf<Pair<String, AppWidgetProviderInfo>>()
+    protected val homeWidgets = mutableListOf<AppWidgetProviderInfo>()
     protected var closed = 0
     protected var pulled = 0f
 
@@ -35,7 +36,7 @@ abstract class DrawerTest : ScreenTest() {
             DrawerScreen(
                 apps = apps, isLoading = loading, config = config, onConfigChange = { config = it },
                 onLaunchApp = { a, _ -> launched += a.label }, onLaunchSplit = { split += it.label },
-                onAddWidget = { g, i -> widgets += g to i }, onDismiss = { closed++ }, blurSupported = blur, appVersion = "9.9",
+                onAddWidget = { g, i -> widgets += g to i }, onAddHomeWidget = { homeWidgets += it }, onDismiss = { closed++ }, blurSupported = blur, appVersion = "9.9",
                 onExport = { "backup" }, onImport = { it == "backup" }, onDismissProgress = { pulled = maxOf(pulled, it) },
                 closeSignal = closeSignal, hosted = hosted
             )

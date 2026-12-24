@@ -73,6 +73,8 @@ import kotlinx.coroutines.launch
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.SplitMethod
 import com.quickdrawer.app.data.FolderStyle
+import com.quickdrawer.app.data.FolderView
+import com.quickdrawer.app.data.openFolder
 import com.quickdrawer.app.data.IconColour
 import com.quickdrawer.app.data.IconContent
 import com.quickdrawer.app.data.IconShape
@@ -92,7 +94,8 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     APPS("Drawer", "Apps & groups", Icons.Rounded.Apps),
     HOME("Home screen", "Use as home screen", Icons.Rounded.Home),
     HOME_LAYOUT("Home screen", "Grid & dock", Icons.Rounded.GridOn),
-    HOME_ICONS("Home screen", "Icons & folders", Icons.Rounded.Category),
+    HOME_ICONS("Home screen", "Home icons", Icons.Rounded.Category),
+    HOME_FOLDERS("Home screen", "Home folders", Icons.Rounded.Folder),
     COLOURS("Look", "Colours", Icons.Rounded.Palette),
     PANEL("Look", "Panel & background", Icons.Rounded.CropSquare),
     MOTION("Look", "Animations", Icons.Rounded.Animation),
@@ -101,20 +104,20 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     BACKUP("System", "Backup", Icons.Rounded.SaveAlt);
 
     /** Useless until the home screen is switched on. */
-    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS
+    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS
 }
 
 /** What the main list says under a page's name: its current state, not a description. */
 private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: Boolean, hidden: Int): String = when (p) {
     SettingsPage.LAYOUT -> "Tabs ${prettyEnum(c.tabPosition).lowercase()}, ${if (c.columnsPortrait == 0) "automatic columns" else "${c.columnsPortrait} columns"}"
     SettingsPage.ICONS -> "${IconPresets.firstOrNull { it.apply(c) == c }?.name ?: "Custom"} theme, ${c.iconSize} dp"
-    SettingsPage.FOLDERS -> "${folderStyleName(c.folderStyle)}, opens ${if (c.folderAnchored) "in place" else "in the middle"}"
+    SettingsPage.FOLDERS -> "${folderStyleName(c.folderStyle)}, opens ${if (c.openFolder.anchored) "in place" else "in the middle"}"
     SettingsPage.WIDGETS -> "${if (c.dashAtBottom) "Below" else "Above"} the apps, ${if (c.widgetsPinned) "pinned" else "scrolls along"}"
     SettingsPage.SEARCH -> if (c.inAppKeyboard) "Drawer keyboard" else "System keyboard"
     SettingsPage.APPS -> listOfNotNull(if (c.autoGroup) "Grouped by type" else "Grouped by hand", if (hidden > 0) "$hidden hidden" else null).joinToString(", ")
     SettingsPage.HOME -> if (homeOn) "On" else "Off"
     SettingsPage.HOME_LAYOUT -> "${home.cols} × ${home.rows}, ${home.dockSlots} in the dock${if (home.locked) ", locked" else ""}"
-    SettingsPage.HOME_ICONS -> if (home.icons == null) "Same as the drawer" else "Own look"
+    SettingsPage.HOME_ICONS, SettingsPage.HOME_FOLDERS -> if (home.icons == null) "Same as the drawer" else "Own look"
     SettingsPage.COLOURS -> "Accent ${colourName(c.accentColor)}, panel ${colourName(c.panelColor)}"
     SettingsPage.PANEL -> when (c.background) { BackgroundMode.NONE -> "Nothing behind it"; BackgroundMode.DIM -> "Dimmed behind"; BackgroundMode.BLUR -> "Blurred and dimmed behind" }
     SettingsPage.MOTION -> if (c.animation != OpenAnimation.NONE && c.inAppAnimations) "On" else if (c.animation == OpenAnimation.NONE && !c.inAppAnimations) "Off" else "Partly on"
@@ -158,7 +161,9 @@ fun SettingsDialog(
                 // stays put while the settings scroll, so the effect of every change is in view
                 when (shown) {
                     SettingsPage.LAYOUT, SettingsPage.WIDGETS, SettingsPage.COLOURS, SettingsPage.PANEL -> DrawerPreview(config, previewGroup, allApps, blurSupported)
-                    SettingsPage.ICONS, SettingsPage.FOLDERS -> IconPreview(config, previewGroup, allApps)
+                    SettingsPage.ICONS -> IconPreview(config, previewGroup, allApps)
+                    SettingsPage.FOLDERS -> FolderPreview(config, previewGroup, allApps)
+                    SettingsPage.HOME_FOLDERS -> FolderPreview(home.styled(config), previewGroup, allApps)
                     SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps)
                     else -> Unit
                 }
@@ -173,7 +178,8 @@ fun SettingsDialog(
                         SettingsPage.APPS -> AppsPage(config, onConfigChange, allApps)
                         SettingsPage.HOME -> HomeCard { homeOn = it }
                         SettingsPage.HOME_LAYOUT -> Card("Grid and dock") { HomeLayoutControls(home) { HomeStore.set(context, it) } }
-                        SettingsPage.HOME_ICONS -> HomeIconsPage(config, home, allApps) { HomeStore.set(context, it) }
+                        SettingsPage.HOME_ICONS -> HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconControls(c, allApps, set) }
+                        SettingsPage.HOME_FOLDERS -> HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> FoldersPage(c, set) }
                         SettingsPage.COLOURS -> ColoursPage(config, onConfigChange)
                         SettingsPage.PANEL -> PanelPage(config, onConfigChange, blurSupported)
                         SettingsPage.MOTION -> MotionPage(config, onConfigChange)
@@ -321,9 +327,25 @@ private fun FolderIconCard(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
 @Composable
 private fun FoldersPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     FolderIconCard(c, set)
+    val v = c.openFolder
+    val view: (FolderView) -> Unit = { set(c.copy(folderView = it)) }
     Card("Open folder") {
-        ToggleRow("Open over the folder", "Off: open in the middle of the screen", c.folderAnchored) { set(c.copy(folderAnchored = it)) }
-        MenuSelect("Columns", listOf(0, 3, 4, 5), c.folderColumns, { if (it == 0) "Auto" else "$it" }) { set(c.copy(folderColumns = it)) }
+        ToggleRow("Open over the folder", "Off: open in the middle of the screen", v.anchored) { view(v.copy(anchored = it)) }
+        ToggleRow("Full width", "Off: only as wide as its apps need", v.wide) { view(v.copy(wide = it)) }
+        MenuSelect("Columns", listOf(0, 2, 3, 4, 5), v.columns, { if (it == 0) "Auto" else "$it" }) { view(v.copy(columns = it)) }
+        ToggleRow("Folder name", if (v.title) "Tap it in an open folder to change it" else "Show it to be able to rename folders", v.title) { view(v.copy(title = it)) }
+        MenuSelect("App names in folders", listOf(null, true, false), v.names, { if (it == null) "As outside" else if (it) "Show" else "Hide" }) { view(v.copy(names = it)) }
+        ToggleRow("Same icon size as outside", null, v.iconSize == 0) { view(v.copy(iconSize = if (it) 0 else c.iconSize)) }
+        if (v.iconSize > 0) LabeledSlider("Icon size in folders", "${v.iconSize} dp", v.iconSize.toFloat(), 32f..80f) { view(v.copy(iconSize = it.roundToInt())) }
+        LabeledSlider("Space between rows", "${v.rowSpacing} dp", v.rowSpacing.toFloat(), 0f..32f) { view(v.copy(rowSpacing = it.roundToInt())) }
+    }
+    Card("Open folder background") {
+        ToggleRow("Colour from the panel", null, v.colour == null) { view(v.copy(colour = if (it) null else c.panelColor)) }
+        v.colour?.let { colour -> ColourRow("Folder colour", colour) { view(v.copy(colour = it)) } }
+        LabeledSlider("Opacity", "${(v.opacity * 100).roundToInt()}%", v.opacity, 0.2f..1f) { view(v.copy(opacity = it)) }
+        LabeledSlider("Corners", "${v.corners} dp", v.corners.toFloat(), 0f..48f) { view(v.copy(corners = it.roundToInt())) }
+        LabeledSlider("Darken behind", "${(v.dim * 100).roundToInt()}%", v.dim, 0f..0.9f) { view(v.copy(dim = it)) }
+        if (c.borderWidth > 0f) ToggleRow("Border", "The same as the panel's", v.outline) { view(v.copy(outline = it)) }
     }
 }
 
@@ -448,20 +470,17 @@ internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
     ToggleRow("Lock layout", "Nothing moves or gets removed by accident", l.locked) { set(l.copy(locked = it)) }
 }
 
-/** The home screen looks like the drawer until it gets its own icons. */
+/** The home screen looks like the drawer until it gets its own look, which covers icons and folders. */
 @Composable
-private fun HomeIconsPage(c: DrawerConfig, home: HomeLayout, apps: List<AppEntry>, set: (HomeLayout) -> Unit) {
-    Card("Home screen icons") {
+private fun HomeLook(c: DrawerConfig, home: HomeLayout, set: (HomeLayout) -> Unit, controls: @Composable (DrawerConfig, (DrawerConfig) -> Unit) -> Unit) {
+    Card("Home screen look") {
         val own = home.icons != null
         Segments(listOf("Same as drawer", "Own look"), if (own) 1 else 0) { i ->
             if ((i == 1) != own) set(home.copy(icons = if (i == 1) IconLook.of(c) else null))
         }
-        Hint(if (own) "Changes here leave the drawer alone." else "Follows Drawer → Icons and Folders.")
+        Hint(if (own) "For icons and folders. Changes here leave the drawer alone." else "Follows Drawer → Icons and Folders.")
     }
-    if (home.icons == null) return
-    val change: (DrawerConfig) -> Unit = { set(home.copy(icons = IconLook.of(it), showLabels = it.showAppNames)) }
-    IconControls(home.styled(c), apps, change)
-    FolderIconCard(home.styled(c), change)
+    if (home.icons != null) controls(home.styled(c)) { set(home.copy(icons = IconLook.of(it), showLabels = it.showAppNames)) }
 }
 
 // ---------------------------------------------------------------- look
