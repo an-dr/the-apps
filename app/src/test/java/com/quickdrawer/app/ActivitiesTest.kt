@@ -194,11 +194,15 @@ class ActivitiesTest {
         val ask = Intent("android.content.pm.action.CONFIRM_PIN_APPWIDGET").setPackage(Phone.ctx.packageName)
         assertEquals("com.quickdrawer.app.PinActivity", Phone.ctx.packageManager.resolveActivity(ask, 0)?.activityInfo?.name)
         assertTrue(Robolectric.buildActivity(PinActivity::class.java, ask).create().get().isFinishing) // nothing asked for
-        val info = Phone.widget("com.notes", "List", 110, 110, setup = true)
-        fun request(accepted: Boolean) = org.mockito.Mockito.mock(android.content.pm.LauncherApps.PinItemRequest::class.java).also {
-            org.mockito.Mockito.`when`(it.isValid).thenReturn(true)
-            org.mockito.Mockito.`when`(it.getAppWidgetProviderInfo(org.mockito.Mockito.any())).thenReturn(info)
-            org.mockito.Mockito.`when`(it.accept(org.mockito.Mockito.any())).thenReturn(accepted)
+        val info = Phone.widget("com.notes", "List", setup = true, cells = 2 to 2)
+        // what Android hands over can't be made by apps, so this goes through its hidden constructor
+        fun request(accepted: Boolean): android.os.Parcelable {
+            val asker = Class.forName("android.content.pm.IPinItemRequest")
+            val answers = java.lang.reflect.Proxy.newProxyInstance(asker.classLoader, arrayOf(asker)) { _, m, _ ->
+                when (m.name) { "isValid" -> true; "accept" -> accepted; "getAppWidgetProviderInfo" -> info; else -> null }
+            }
+            return android.content.pm.LauncherApps.PinItemRequest::class.java.getDeclaredConstructor(asker, Int::class.javaPrimitiveType)
+                .apply { isAccessible = true }.newInstance(answers, android.content.pm.LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET)
         }
         fun open(accepted: Boolean) = Robolectric.buildActivity(PinActivity::class.java, Intent(ask).putExtra(android.content.pm.LauncherApps.EXTRA_PIN_ITEM_REQUEST, request(accepted))).setup().also { running += it; go() }.get()
         fun add(a: PinActivity) {
