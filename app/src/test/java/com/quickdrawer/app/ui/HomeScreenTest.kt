@@ -126,11 +126,12 @@ class HomeScreenTest : ScreenTest() {
         fun k(n: String) = "com.${n.lowercase()}/com.${n.lowercase()}.Main"
         val trip = HomeItem("f", folderName = "Trip", folderApps = listOf(k("Maps"), k("Notes"), k("Bank")))
         layout = layout.copy(items = listOf(trip, item("Clock", 0, page = HomeLayout.DOCK))); open()
+        val size = size // of the screen, not of the icon being touched
         fun out(n: String, to: Offset) {
             touch { click(centre(icon("Folder Trip"))) }
             val o = icon(n).fetchSemanticsNode().boundsInRoot
             icon(n).performTouchInput { down(center); advanceEventTime(700); move() }; go(50)
-            icon(n).performTouchInput { glide(center, to - o.topLeft) }; go(500)
+            icon(n).performTouchInput { val away = Offset(size.width / 2, size.height * 0.6f) - o.topLeft; glide(center, away); glide(away, to - o.topLeft) }; go(500)
             icon(n).performTouchInput { up() }; go(900)
         }
         val tile = centre(icon("Folder Trip")); val free = Offset(size.width / 2, size.height / 2)
