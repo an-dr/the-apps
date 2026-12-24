@@ -16,6 +16,16 @@ val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
 val appVersionName = "${versionProps["MAJOR"]}.${versionProps["MINOR"]}.$buildNumber"
 val appVersionCode = 100 + buildNumber
 
+// The Android versions the tests simulate (14, 13 and 9). Robolectric would download them itself while the tests
+// run; through Gradle they are cached and retried like every other dependency.
+val simulatedAndroidDir = layout.buildDirectory.dir("simulated-android")
+val simulatedAndroid by tasks.registering(Copy::class) {
+    listOf("14-robolectric-10818077", "13-robolectric-9030017", "9-robolectric-4913185-2").forEach { version ->
+        from(configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$version-i7")).apply { isTransitive = false })
+    }
+    into(simulatedAndroidDir)
+}
+
 android {
     namespace = "com.quickdrawer.app"
     compileSdk = 36
@@ -67,7 +77,12 @@ android {
     // Robolectric runs the real Android framework on the JVM, so screens are tested without a device
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.maxHeapSize = "4g" }
+        all {
+            it.maxHeapSize = "4g"
+            it.dependsOn(simulatedAndroid)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", simulatedAndroidDir.get().asFile.path)
+        }
     }
 
     buildFeatures {
