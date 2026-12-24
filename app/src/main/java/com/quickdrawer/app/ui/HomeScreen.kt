@@ -770,13 +770,14 @@ fun HomeScreen(
                   alpha = fade.value * (1f - 1.5f * l).coerceAtLeast(0f)
               }
           ) {
-            // The pager only keeps track of the scrolling. It would cut off pages that a transition moves against it,
-            // so they are placed here.
+            // The pager only keeps track of the scrolling. The pages are placed here, as some transitions keep one in
+            // place while the next one comes.
             HorizontalPager(pager, userScrollEnabled = false, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) }
             for (page in (pager.currentPage - 2).coerceAtLeast(0)..(pager.currentPage + 2).coerceAtMost(pageCount - 1)) key(page) {
                 val offset = { page - pager.currentPage - pager.currentPageOffsetFraction }
-                Box(Modifier.offset { IntOffset((offset() * screen.width).roundToInt(), 0) }.fillMaxSize().graphicsLayer {
-                    if (config.inAppAnimations) pageTransition(config.pageTransition, offset())
+                val style = if (config.inAppAnimations) config.pageTransition else com.quickdrawer.app.data.PageTransition.SLIDE
+                Box(Modifier.offset { IntOffset((style.position(offset()) * screen.width).roundToInt(), 0) }.fillMaxSize().graphicsLayer {
+                    pageTransition(style, offset())
                 }) {
                     // where the item will land
                     val t = target
