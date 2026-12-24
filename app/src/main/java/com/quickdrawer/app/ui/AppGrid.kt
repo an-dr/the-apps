@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -169,7 +170,17 @@ data class FolderLook(
     val cornerFraction: Float = 0.28f,
     val showCount: Boolean = false,
     val miniShape: Shape = androidx.compose.ui.graphics.RectangleShape
-)
+) {
+    val hasBadge: Boolean get() = showCount || style == FolderStyle.FIRST
+}
+
+/** The number of apps on the corner of a folder that fills the space, as [FolderIcon] shows it. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.folderBadge(count: Int) {
+    val c = Offset(size.width - 5.dp.toPx(), 5.dp.toPx())
+    drawCircle(Accent, 9.dp.toPx(), c)
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.sp.toPx(); typeface = android.graphics.Typeface.DEFAULT_BOLD; textAlign = android.graphics.Paint.Align.CENTER }
+    drawContext.canvas.nativeCanvas.drawText("$count", c.x, c.y - (p.ascent() + p.descent()) / 2, p)
+}
 
 /** Folder tile: preview of its apps in the configured style. */
 @Composable
@@ -235,7 +246,7 @@ fun FolderIcon(
                 }
             }
         }
-        if (look.showCount || look.style == FolderStyle.FIRST) {
+        if (look.hasBadge) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier

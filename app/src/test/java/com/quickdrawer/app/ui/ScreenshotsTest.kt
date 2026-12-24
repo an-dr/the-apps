@@ -47,7 +47,7 @@ class ScreenshotsTest : DrawerTest() {
     }
 
     /** Everything on screen, window over window. */
-    private fun shoot(name: String) = ui.runOnUiThread {
+    private fun capture(): Bitmap {
         Phone.layOutWindows()
         val screen = Phone.ctx.resources.displayMetrics
         val picture = Bitmap.createBitmap(screen.widthPixels, screen.heightPixels, Bitmap.Config.ARGB_8888)
@@ -56,6 +56,11 @@ class ScreenshotsTest : DrawerTest() {
             val at = v.layoutParams as? android.view.WindowManager.LayoutParams
             c.save(); c.translate((at?.x ?: 0).toFloat(), (at?.y ?: 0).toFloat()); v.draw(c); c.restore()
         }
+        return picture
+    }
+
+    private fun shoot(name: String) = ui.runOnUiThread {
+        val picture = capture()
         val small = Bitmap.createScaledBitmap(picture, picture.width / 2, picture.height / 2, true)
         val dir = File("build/screenshots").apply { mkdirs() }
         File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 55, it) }
@@ -93,6 +98,35 @@ class ScreenshotsTest : DrawerTest() {
         settle(1500); byHand(); shoot("home")
         press(icon("Maps")); shoot("home-menu")
         topText("Resize").performClick(); settle(900); shoot("home-resize")
+    }
+
+    /** What flies along with a closing app takes the place of the real icon, so where it lands nothing may change. */
+    @Test fun flyingIconsLookLikeTheRealOnes() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }; val keys = all.map { it.key() }; val icons = HomeIcons()
+        val plain = HomeItem("x", x = 1, y = 1, appKey = keys[0]); val folder = HomeItem("x", x = 1, y = 1, folderName = "Trip", folderApps = keys)
+        var item by androidx.compose.runtime.mutableStateOf(plain); var c by androidx.compose.runtime.mutableStateOf(config.copy(iconSize = 60))
+        ui.setContent {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, HomeLayout(items = listOf(item)), {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }, icons) }
+        }
+        settle(1500); byHand()
+        val looks = listOf(c, IconPresets.first { it.name == "Pastel" || it.name == "Monochrome" }.apply(c).copy(folderStyle = com.quickdrawer.app.data.FolderStyle.GRID9), c.copy(folderStyle = com.quickdrawer.app.data.FolderStyle.STACK), c.copy(folderStyle = com.quickdrawer.app.data.FolderStyle.FIRST, iconShape = com.quickdrawer.app.data.IconShape.CIRCLE))
+        val shapes = listOf(null) + TileShape.entries; val problems = mutableListOf<String>()
+        for ((n, look) in looks.withIndex()) for (base in listOf(plain, folder)) for (s in shapes) for ((w, h) in listOf(1 to 1, 2 to 2, 2 to 1)) {
+            item = base.copy(id = "$n${base.isFolder}$s$w$h", shape = s, w = w, h = h); c = look; settle(1500)
+            val before = ui.runOnUiThread { capture() }
+            val l = ui.runOnUiThread<com.quickdrawer.app.Landing?> { icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle()) }!!
+            settle(100)
+            val after = ui.runOnUiThread { capture() }; val hidden = after.copy(after.config!!, true)
+            Canvas(after).drawBitmap(l.picture, null, android.graphics.RectF(l.at.left, l.at.top, l.at.right, l.at.bottom), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            var wrong = 0; var gone = 0; var total = 0
+            fun differ(a: Int, b: Int) = listOf(0, 8, 16).sumOf { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) } > 90
+            for (y in (l.at.top.toInt() - 6)..(l.at.bottom.toInt() + 6)) for (x in (l.at.left.toInt() - 6)..(l.at.right.toInt() + 6)) {
+                total++; if (differ(before.getPixel(x, y), after.getPixel(x, y))) wrong++; if (differ(before.getPixel(x, y), hidden.getPixel(x, y))) gone++
+            }
+            if (wrong > total * 0.03f || gone < total * 0.005f) problems += "look $n ${if (base.isFolder) "folder" else "app"} $s ${w}x$h: ${wrong * 100 / total}% wrong, ${gone * 100 / total}% hidden"
+            ui.runOnUiThread { icons.landed() }; settle(100)
+        }
+        org.junit.Assert.assertEquals(emptyList<String>(), problems)
     }
 
     /** An app growing out of its icon. */

@@ -108,7 +108,7 @@ internal fun previewRect(tile: Rect, i: Int, style: FolderStyle, count: Int): Re
     }
 }
 
-private fun previewCount(style: FolderStyle) = when (style) {
+internal fun previewCount(style: FolderStyle) = when (style) {
     FolderStyle.GRID4 -> 4
     FolderStyle.GRID9 -> 9
     FolderStyle.STACK -> 3

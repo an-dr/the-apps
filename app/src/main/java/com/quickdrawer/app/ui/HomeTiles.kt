@@ -1,5 +1,6 @@
 package com.quickdrawer.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -63,7 +69,7 @@ fun tileShape(shape: TileShape?, cfg: DrawerConfig, side: Dp): Shape = when (sha
 }
 
 /** Cells are a little taller than wide; anything close to square is drawn square, so circles are round. */
-private fun nearlySquare(ratio: Float) = ratio in 0.72f..1.38f
+internal fun nearlySquare(ratio: Float) = ratio in 0.72f..1.38f
 
 /** Colour along the edges of an icon's artwork, to carry it on across a tile; null if it has no background. */
 internal fun edgeColour(icon: ImageBitmap): Color? {
@@ -92,31 +98,50 @@ private fun largeIcon(app: AppEntry, cfg: DrawerConfig, px: Int, small: ImageBit
  * when it isn't square, the shape is filled with the app's artwork or colour.
  */
 @Composable
-fun AppTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, small: ImageBitmap, modifier: Modifier = Modifier) {
+fun AppTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, small: ImageBitmap, modifier: Modifier = Modifier, onIcon: (ImageBitmap) -> Unit = {}) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = min(maxWidth, maxHeight)
         val px = with(LocalDensity.current) { side.roundToPx() }.coerceIn(96, 640)
         val square = nearlySquare(maxWidth / maxHeight)
-        if (shape == null && square) {
-            Image(largeIcon(app, cfg, px, small), null, Modifier.size(side))
-            return@BoxWithConstraints
-        }
-        val plate = cfg.plateType == PlateType.FILL || cfg.plateType == PlateType.FILL_OUTLINE
-        val artwork = !plate && cfg.iconContent == IconContent.FULL
-        // the tile is the plate, so the icon comes without one; artwork comes unmasked and runs on into the tile
-        val bare = cfg.copy(plateType = PlateType.NONE, iconScale = 1f, iconShape = if (artwork) IconShape.SQUARE else cfg.iconShape)
-        val icon = largeIcon(app, bare, px, small)
-        val edge = remember(icon) { edgeColour(icon) }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = (if (square) Modifier.size(side) else Modifier.fillMaxSize())
-                .clip(tileShape(shape, cfg, side))
-                .background(if (plate) colourOf(cfg.themedPlateColor) else if (artwork) edge ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f))
-        ) {
-            // slightly larger than the tile is high: the artwork's own rounded corners stay outside
-            Image(icon, null, Modifier.requiredSize(if (artwork) side * 1.06f else side * 0.62f))
-        }
+        val icon = largeIcon(app, tileIconLook(shape, square, cfg), px, small)
+        androidx.compose.runtime.SideEffect { onIcon(icon) }
+        Canvas(if (square) Modifier.size(side) else Modifier.fillMaxSize()) { appTile(app, shape, cfg, icon) }
     }
+}
+
+private fun hasPlate(cfg: DrawerConfig) = cfg.plateType == PlateType.FILL || cfg.plateType == PlateType.FILL_OUTLINE
+private fun hasArtwork(cfg: DrawerConfig) = !hasPlate(cfg) && cfg.iconContent == IconContent.FULL
+
+/** The tile is the plate, so its icon comes without one; artwork comes unmasked and runs on into the tile. */
+private fun tileIconLook(shape: TileShape?, square: Boolean, cfg: DrawerConfig) =
+    if (shape == null && square) cfg
+    else cfg.copy(plateType = PlateType.NONE, iconScale = 1f, iconShape = if (hasArtwork(cfg)) IconShape.SQUARE else cfg.iconShape)
+
+/** An app's tile, filling the space; [icon] is what [AppTile] reported. */
+internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, icon: ImageBitmap) {
+    val all = Rect(Offset.Zero, size)
+    if (shape == null && nearlySquare(size.width / size.height)) return picture(icon, all.square())
+    val artwork = hasArtwork(cfg)
+    val fill = if (hasPlate(cfg)) colourOf(cfg.themedPlateColor) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f)
+    val outline = tileShape(shape, cfg, size.minDimension.toDp()).createOutline(size, layoutDirection, this)
+    clipPath(Path().apply { addOutline(outline) }) {
+        drawRect(fill)
+        // slightly larger than the tile is high: the artwork's own rounded corners stay outside
+        picture(icon, all.square().scaled(if (artwork) 1.06f else 0.62f))
+    }
+}
+
+internal fun DrawScope.picture(icon: ImageBitmap, at: Rect, mask: Shape? = null) = withTransform({
+    translate(at.left, at.top)
+    if (mask != null) clipPath(Path().apply { addOutline(mask.createOutline(at.size, this@picture.layoutDirection, this@picture)) })
+    scale(at.width / icon.width, at.height / icon.height, Offset.Zero)
+}) { drawImage(icon) }
+
+/** Draws something of the home screen into a picture of its own. */
+internal fun pictureOf(size: Size, density: androidx.compose.ui.unit.Density, draw: DrawScope.() -> Unit): android.graphics.Bitmap {
+    val out = ImageBitmap(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(density, androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(out), size, draw)
+    return out.asAndroidBitmap()
 }
 
 /** Where everything is in an enlarged folder, in pixels from its top left corner. */
@@ -169,6 +194,10 @@ internal fun folderPlan(width: Float, height: Float, count: Int, icon: Float, ro
 internal fun folderPlan(item: HomeItem, count: Int, cfg: DrawerConfig, width: Float, height: Float, density: Float) =
     folderPlan(width, height, count, cfg.iconSize * 0.8f * density, tileShape(item.shape, cfg, 1.dp) == CircleShape, item.w, item.h)
 
+/** Behind the tiny icons in the last place. */
+internal fun DrawScope.folderRest(r: Rect) =
+    drawRoundRect(Color.White, r.topLeft, r.size, androidx.compose.ui.geometry.CornerRadius(r.minDimension * 0.32f), alpha = 0.1f)
+
 /** A folder across several cells: its apps are big enough to be opened directly. */
 @Composable
 fun FolderTile(item: HomeItem, apps: List<AppEntry>, cfg: DrawerConfig, look: FolderLook, iconFor: (AppEntry) -> ImageBitmap, modifier: Modifier = Modifier) {
@@ -183,7 +212,7 @@ fun FolderTile(item: HomeItem, apps: List<AppEntry>, cfg: DrawerConfig, look: Fo
             at(plan.plate).clip(outline).background(if (look.fill == Color.Unspecified) SearchBg else look.fill)
                 .then(if (look.outline != null) Modifier.border(look.outline, outline) else Modifier)
         )
-        plan.rest?.let { Box(at(it).clip(RoundedCornerShape(32)).background(Color.White.copy(alpha = 0.1f))) }
+        plan.rest?.let { r -> Canvas(at(r)) { folderRest(Rect(Offset.Zero, size)) } }
         apps.forEachIndexed { i, a -> plan.spot(i)?.let { Image(iconFor(a), null, at(it)) } }
     }
 }

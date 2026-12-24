@@ -27,17 +27,23 @@ class Landing(val at: Rect, val picture: Bitmap)
  */
 class ClosingIcon(private val activity: Activity, private val onLanded: () -> Unit) {
     private var view: SurfaceView? = null
+    /** Counts them, as a late "done" may belong to the one before. */
+    private var current = 0
     private val main = Handler(Looper.getMainLooper())
     private val tooLong = Runnable { finish() }
 
     fun start(question: GestureHome, landing: Landing) {
-        finish()
+        // one that is still on its way makes room, but nothing has landed: the new icon has just been hidden
+        main.removeCallbacks(tooLong)
+        view?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        view = null
+        val number = ++current
         val origin = IntArray(2).also { activity.window.decorView.getLocationOnScreen(it) }
         val onScreen = landing.at.translate(origin[0].toFloat(), origin[1].toFloat())
-        val done = Message.obtain().apply { replyTo = Messenger(Handler(Looper.getMainLooper()) { finish(); true }) }
+        val done = Message.obtain().apply { replyTo = Messenger(Handler(Looper.getMainLooper()) { if (current == number) finish(); true }) }
         // the place is needed at once; the surface follows as soon as it exists
         question.closeInto(onScreen, null, done)
-        main.postDelayed(tooLong, 1500)
+        main.postDelayed(tooLong, 2500)
         if (Build.VERSION.SDK_INT < 29) return
         val v = SurfaceView(activity)
         v.setZOrderOnTop(true)
@@ -66,6 +72,6 @@ class ClosingIcon(private val activity: Activity, private val onLanded: () -> Un
         val old = view ?: return
         view = null
         // a moment later, so the real icon is there before this one goes
-        main.postDelayed({ (old.parent as? ViewGroup)?.removeView(old) }, 50)
+        main.postDelayed({ (old.parent as? ViewGroup)?.removeView(old) }, 80)
     }
 }
