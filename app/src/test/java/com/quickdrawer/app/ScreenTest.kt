@@ -69,12 +69,8 @@ abstract class ScreenTest {
     fun pressInDialog(what: String) { act(what) { it.config[SemanticsActions.OnClick].action!!() } }
     fun typeInDialog(t: String) { act(null) { it.config[SemanticsActions.SetText].action!!(AnnotatedString(t)) } }
 
-    /**
-     * Looks for a widget in the picker. In the simulator the list arrives from another thread and can go unnoticed
-     * until something else changes; typing is that something.
-     */
+    /** Looks for a widget in the picker. */
     fun searchWidgets(name: String) {
-        Thread.sleep(500); settle(200)
         typeInDialog(name); waitFor("$name listed") { ui.onAllNodesWithText(name).fetchSemanticsNodes().size > 1 }
     }
 

@@ -63,7 +63,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.data.WidgetDef
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Fullscreen widget picker: search, apps collapsed with their widgets folded underneath. */
@@ -74,7 +73,7 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(Unit) {
-        groups = withContext(Dispatchers.IO) {
+        groups = withContext(Background.dispatcher) {
             Widgets.providers(ctx).groupBy { it.provider.packageName to it.profile }.map { (from, list) ->
                 val icon = Widgets.appIcon(ctx, list.first())
                 Triple(Widgets.appLabel(ctx, list.first()), icon, list)
@@ -156,7 +155,7 @@ fun AppWidgetEntry(p: AppWidgetProviderInfo, onAddToGroup: () -> Unit) {
     val ctx = LocalContext.current
     var preview by remember(p.provider) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(p.provider) {
-        preview = withContext(Dispatchers.IO) {
+        preview = withContext(Background.dispatcher) {
             runCatching {
                 val d = p.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) ?: p.loadIcon(ctx, ctx.resources.displayMetrics.densityDpi)
                 val w = d.intrinsicWidth.takeIf { it > 0 } ?: 300
@@ -198,7 +197,7 @@ private fun WidgetChoice(p: AppWidgetProviderInfo, onClick: () -> Unit) {
     val ctx = LocalContext.current
     var preview by remember(p.provider) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(p.provider) {
-        preview = withContext(Dispatchers.IO) {
+        preview = withContext(Background.dispatcher) {
             runCatching {
                 val d = p.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) ?: p.loadIcon(ctx, ctx.resources.displayMetrics.densityDpi)
                 val w = d.intrinsicWidth.takeIf { it > 0 } ?: 300

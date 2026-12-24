@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppSearch
 import com.quickdrawer.app.data.DrawerConfig
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -97,7 +96,7 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var systemKeyboard by remember { mutableStateOf(!config.inAppKeyboard) }
 
-    val index by produceState<AppSearch?>(null, apps) { value = withContext(Dispatchers.Default) { AppSearch(apps) } }
+    val index by produceState<AppSearch?>(null, apps) { value = withContext(Background.dispatcher) { AppSearch(apps) } }
     // hidden apps can still be found by name, but never show up as recent
     val recent = remember(apps, config.recentSearches, config.hiddenPackages) {
         val byKey = apps.associateBy { it.key() }

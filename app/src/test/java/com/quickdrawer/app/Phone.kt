@@ -42,6 +42,7 @@ object Phone {
 
     /** The app keeps its state in singletons for the life of the process; each test must start with a new one. */
     fun reset() {
+        com.quickdrawer.app.ui.Background.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined // at once, on the same thread
         ReflectionHelpers.setStaticField(CategoryStore::class.java, "current", null)
         HomeStore.set(ctx, HomeLayout())
         ReflectionHelpers.setStaticField(HomeStore::class.java, "loaded", false)
