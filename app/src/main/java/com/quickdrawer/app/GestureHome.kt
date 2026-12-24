@@ -3,6 +3,7 @@ package com.quickdrawer.app
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.RectF
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.os.UserHandle
@@ -21,7 +22,7 @@ class GestureHome private constructor(val app: ComponentName, val user: UserHand
             copyFrom(question)
             data = Bundle().apply {
                 putParcelable("gesture_nav_contract_icon_position", RectF(icon.left, icon.top, icon.right, icon.bottom))
-                putParcelable("gesture_nav_contract_surface_control", surface)
+                if (Build.VERSION.SDK_INT >= 29) putParcelable("gesture_nav_contract_surface_control", surface)
                 putParcelable("gesture_nav_contract_finish_callback", done)
             }
         }

@@ -80,7 +80,8 @@ internal fun DrawScope.openingSheet(style: AppOpening, from: Rect, fromCorner: F
     }
     val (r, visible) = openingWindow(style, from, size.width, size.height, p)
     val grows = style == AppOpening.GROW
-    val corner = if (grows) fromCorner + (size.width * 0.06f - fromCorner) * p else size.width * 0.06f
+    // gone once it fills the screen
+    val corner = (if (grows) fromCorner + (size.width * 0.06f - fromCorner) * p else size.width * 0.06f) * (1f - p * p * p * p)
     drawRoundRect(colour, r.topLeft, r.size, CornerRadius(corner), alpha = if (grows) (p * 6f).coerceIn(0f, 1f) else visible)
     if (grows) icon(r.center, iconStart + (iconEnd - iconStart) * p, if (iconStays) 1f else p * 3f)
     else icon(r.center, iconEnd * r.width / size.width, visible)
