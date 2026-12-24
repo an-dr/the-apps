@@ -10,13 +10,14 @@ import com.quickdrawer.app.data.HomeStore
 
 /** Adding a widget: allocate an id, ask to bind if needed, show the widget's own setup, then [Pending.done]. */
 class WidgetAdder(private val activity: Activity) {
-    private class Pending(val id: Int, val info: AppWidgetProviderInfo, val done: (Int) -> Unit)
+    private class Pending(val id: Int, val info: AppWidgetProviderInfo, val setup: Boolean, val done: (Int) -> Unit)
     private var pending: Pending? = null
 
-    fun start(info: AppWidgetProviderInfo, done: (id: Int) -> Unit) {
+    /** [setup]: open the widget's own setup, if it has one. */
+    fun start(info: AppWidgetProviderInfo, setup: Boolean = true, done: (id: Int) -> Unit) {
         cancel()
         val id = Widgets.host(activity).allocateAppWidgetId()
-        pending = Pending(id, info, done)
+        pending = Pending(id, info, setup, done)
         if (Widgets.manager(activity).bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null)) configureOrFinish()
         else @Suppress("DEPRECATION") activity.startActivityForResult(
             Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
@@ -29,7 +30,7 @@ class WidgetAdder(private val activity: Activity) {
 
     private fun configureOrFinish() {
         val p = pending ?: return
-        if (p.info.configure == null) return finish()
+        if (!p.setup || p.info.configure == null) return finish()
         if (!Widgets.configure(activity, p.id, REQ_CONFIG)) finish()
     }
 

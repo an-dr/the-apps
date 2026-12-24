@@ -190,6 +190,30 @@ class ActivitiesTest {
         h.pause().stop(); add(drawer().get()); assertEquals(2, HomeStore.layout.items.size)
     }
 
+    @Test fun otherAppsCanAskToAddTheirWidget() {
+        val ask = Intent("android.content.pm.action.CONFIRM_PIN_APPWIDGET").setPackage(Phone.ctx.packageName)
+        assertEquals("com.quickdrawer.app.PinActivity", Phone.ctx.packageManager.resolveActivity(ask, 0)?.activityInfo?.name)
+        assertTrue(Robolectric.buildActivity(PinActivity::class.java, ask).create().get().isFinishing) // nothing asked for
+        val info = Phone.widget("com.notes", "List", setup = true, cells = 2 to 2)
+        // what Android hands over can't be made by apps, so this goes through its hidden constructor
+        fun request(accepted: Boolean): android.os.Parcelable {
+            val asker = Class.forName("android.content.pm.IPinItemRequest")
+            val answers = java.lang.reflect.Proxy.newProxyInstance(asker.classLoader, arrayOf(asker)) { _, m, _ ->
+                when (m.name) { "isValid" -> true; "accept" -> accepted; "getAppWidgetProviderInfo" -> info; else -> null }
+            }
+            return android.content.pm.LauncherApps.PinItemRequest::class.java.getDeclaredConstructor(asker, Int::class.javaPrimitiveType)
+                .apply { isAccessible = true }.newInstance(answers, android.content.pm.LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET)
+        }
+        fun open(accepted: Boolean) = Robolectric.buildActivity(PinActivity::class.java, Intent(ask).putExtra(android.content.pm.LauncherApps.EXTRA_PIN_ITEM_REQUEST, request(accepted))).setup().also { running += it; go() }.get()
+        fun add(a: PinActivity) {
+            ui.onAllNodesWithText("Add to home screen").onLast().performClick(); go()
+            shadowOf(a).run { receiveResult(nextStartedActivityForResult.intent, android.app.Activity.RESULT_OK, null) }; go(300); assertTrue(a.isFinishing)
+        }
+        open(true).let { ui.onAllNodesWithText("Cancel").onLast().performClick(); go(300); assertTrue(it.isFinishing) }; assertTrue(HomeStore.layout.items.isEmpty())
+        add(open(false)); assertTrue(HomeStore.layout.items.isEmpty())
+        add(open(true)); assertEquals(2 to 2, HomeStore.layout.items.single().let { it.w to it.h })
+    }
+
     @Test fun foldersAndTheirAppsAreDraggedOutOfTheDrawer() {
         val apps = listOf("com.notes/com.notes.Main", "com.clock/com.clock.Main")
         val trip = com.quickdrawer.app.data.FolderDef("f", "Trip", "all", apps)

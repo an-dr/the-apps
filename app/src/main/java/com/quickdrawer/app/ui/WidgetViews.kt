@@ -246,6 +246,37 @@ fun AppWidgetsDialog(app: com.quickdrawer.app.data.AppEntry, icon: ImageBitmap, 
     }
 }
 
+/** Another app asks to add its widget: what it is, and the decision. */
+@Composable
+fun PinWidgetSheet(info: AppWidgetProviderInfo, border: androidx.compose.foundation.BorderStroke?, onCancel: () -> Unit, onAdd: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = remember(info) { Widgets.appLabel(ctx, info) }
+    val icon = remember(info) { Widgets.appIcon(ctx, info) }
+    val still = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(Modifier.fillMaxSize().clickable(still, null, onClick = onCancel).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = 480.dp)
+                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .clip(shape).background(DialogBg).clickable(still, null) {}.padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)) {
+                if (icon != null) { Image(icon, null, Modifier.size(40.dp)); Spacer(Modifier.width(14.dp)) }
+                Column {
+                    Text("Add this widget?", color = TextPrimary, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(app, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            WidgetChoice(info, Modifier, onAdd)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onCancel) { Text("Cancel", color = TextSecondary) }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = onAdd) { Text("Add to home screen", color = Accent) }
+            }
+        }
+    }
+}
+
 /** One widget: its preview at its real proportions, name and size. Preview loads when it scrolls into view. */
 @Composable
 private fun WidgetChoice(p: AppWidgetProviderInfo, modifier: Modifier = Modifier.padding(start = 20.dp, end = 4.dp, bottom = 10.dp), onClick: () -> Unit) {

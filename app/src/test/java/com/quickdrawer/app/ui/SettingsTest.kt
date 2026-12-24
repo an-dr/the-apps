@@ -146,6 +146,17 @@ class SettingsTest : DrawerTest() {
         renderIcon(apps.first(), config, 0)
     }
 
+    @Test fun wallpaperPaletteWhereAndroidsIsGrey() {
+        fun hct(c: Int) = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToM3HCT(c, it) }
+        assertNull(WallpaperColours.fromWallpaper(emptyList())); assertNull(WallpaperColours.fromWallpaper(listOf(0xFF111111.toInt(), 0xFFEEEEEE.toInt())))
+        val stripes = WallpaperColours.fromWallpaper(listOf(0xFF05050A.toInt(), 0xFF4B0AA8.toInt(), 0xFFE0218A.toInt()))!!
+        val rows = WallpaperColours.choices.map { r -> r.map { hct(stripes[it]!!) } }
+        assertTrue(rows.take(3).all { it[2][1] > 15f }); assertTrue(rows[3][2][1] < 10f)
+        assertTrue(kotlin.math.abs(rows[0][2][0] - rows[1][2][0]) > 25f) // pink and purple both have a row
+        assertTrue(rows.all { r -> r.zipWithNext().all { (a, b) -> a[2] > b[2] } }) // light to dark
+        assertEquals(30, WallpaperColours.fromWallpaper(listOf(0xFF2060C0.toInt()))!!.size)
+    }
+
     @Test fun panelAndAnimationPages() {
         settings("Colours"); colour("Panel", "#1E1628"); assertEquals(0xFF1E1628, config.panelColor); slide(0, 0.5f); assertEquals(0.5f, config.panelOpacity)
         goTo("Panel & background"); slide(0, 30f); slide(1, 100f); slide(2, 50f); slide(3, 10f); slide(4, 2f)
