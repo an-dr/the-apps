@@ -24,10 +24,7 @@ enum class Turn {
     /** The top of the phone is on the left. */
     LEFT,
     /** The top of the phone is on the right. */
-    RIGHT;
-
-    /** Clockwise degrees something upright in portrait appears turned by. */
-    val degrees: Float get() = when (this) { NONE -> 0f; LEFT -> -90f; RIGHT -> 90f }
+    RIGHT
 }
 
 internal fun turnFor(landscape: Boolean, rotation: Int): Turn = when {

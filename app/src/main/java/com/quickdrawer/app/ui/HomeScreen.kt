@@ -294,11 +294,6 @@ fun HomeScreen(
     }
     /** Between the grid and the dock: the page dots. */
     val dotsAt = held.upright.height - navBottom - with(density) { (8 + config.iconSize + 28 + 17).dp.toPx() }
-    // After the phone was turned, everything first looks as it did and then turns upright in its place
-    val lastTurn = remember { arrayOf(turn) }
-    val spin = remember(turn) { Animatable(if (config.inAppAnimations) turn.degrees - lastTurn[0].degrees else 0f).also { lastTurn[0] = turn } }
-    LaunchedEffect(spin) { spin.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 260f)) }
-
     /** Where the apps of a folder are in its closed icon [box]; null for those that aren't shown. */
     fun spotsIn(item: HomeItem, box: Rect): List<Rect?> {
         val n = item.folderApps.mapNotNull(appOf).size
@@ -822,7 +817,7 @@ fun HomeScreen(
                 // while its size changes, position and size have to change in the same frame
                 .offset { (if (resizing == item.id && landing == null) r.topLeft else at.value).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .size(w, h)
-                .graphicsLayer { alpha = if (drag?.item?.id == item.id || (item.isWidget && closingInto == item.id)) 0f else 1f; scaleX = grow.value; scaleY = grow.value; rotationZ = spin.value }
+                .graphicsLayer { alpha = if (drag?.item?.id == item.id || (item.isWidget && closingInto == item.id)) 0f else 1f; scaleX = grow.value; scaleY = grow.value }
                 .then(
                     if (item.isWidget) Modifier else Modifier.semantics(mergeDescendants = true) {
                         contentDescription = if (item.isFolder) "Folder ${item.folderName}" else appOf(item.appKey)?.label ?: "App"

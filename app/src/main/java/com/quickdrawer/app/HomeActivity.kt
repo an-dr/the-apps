@@ -89,8 +89,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
         main.postDelayed(markHealthy, 8000)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         window.attributes = window.attributes.apply {
-            // Android's own animation swings the whole screen around; here only what is on it turns
-            rotationAnimation = android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
             // the same places in landscape need the same screen, beside the camera too
             if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             else if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES

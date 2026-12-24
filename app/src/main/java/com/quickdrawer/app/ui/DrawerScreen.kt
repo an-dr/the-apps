@@ -622,7 +622,7 @@ fun DrawerScreen(
 
                 val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     val toggle: (AppItem) -> Unit = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key }
-                    val dashBlock: @Composable (String, com.quickdrawer.app.data.DashStrip?, Dp, androidx.compose.foundation.gestures.ScrollableState?) -> Unit = { catId, strip, cell, scroll ->
+                    val dashBlock: @Composable (String, com.quickdrawer.app.data.DashStrip?, androidx.compose.ui.unit.Dp, androidx.compose.foundation.gestures.ScrollableState?) -> Unit = { catId, strip, cell, scroll ->
                         Dashboard(
                             items = config.dash.filter { it.groupId == catId },
                             rows = config.dashRowsFor(catId),

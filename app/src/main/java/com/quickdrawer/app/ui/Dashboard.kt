@@ -192,7 +192,6 @@ fun Dashboard(
     val cols = strip?.rows ?: DashGrid.COLS
     /** Free for [i], as shown? In portrait an area grows when something in it does; a strip keeps its width. */
     fun fits(i: DashItem) = toStored(i).let { DashGrid.fits(storedNow, it.id, it.x, it.y, it.w, it.h, stripNow?.rows ?: (allRows + 2)) }
-    val currentItems by rememberUpdatedState(items)
     // Gesture handlers live longer than one composition. Calling an old callback would save an old config
     // and undo everything changed since, so they only use these.
     val appsNow by rememberUpdatedState(apps)
