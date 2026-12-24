@@ -4,18 +4,16 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.view.inspector.WindowInspector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.quickdrawer.app.DrawerSlide
@@ -45,10 +43,19 @@ class ScreenshotsTest : DrawerTest() {
         e.copy(icon = round.asImageBitmap(), fullIcon = full.asImageBitmap(), glyph = IconGlyph.glyph(android.graphics.drawable.ColorDrawable(colour), full, 192).asImageBitmap(), mainColour = colour)
     }
 
-    private fun shoot(name: String) {
-        val n = ui.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }
+    /** Everything on screen, window over window. */
+    private fun shoot(name: String) = ui.runOnUiThread {
+        Phone.layOutWindows()
+        val screen = Phone.ctx.resources.displayMetrics
+        val picture = Bitmap.createBitmap(screen.widthPixels, screen.heightPixels, Bitmap.Config.ARGB_8888)
+        val c = Canvas(picture)
+        WindowInspector.getGlobalWindowViews().forEach { v ->
+            val at = v.layoutParams as? android.view.WindowManager.LayoutParams
+            c.save(); c.translate((at?.x ?: 0).toFloat(), (at?.y ?: 0).toFloat()); v.draw(c); c.restore()
+        }
+        val small = Bitmap.createScaledBitmap(picture, picture.width * 6 / 10, picture.height * 6 / 10, true)
         val dir = File("build/screenshots").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { n.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
     }
 
     private fun page(t: String) { val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[0]; n.performScrollTo(); n.performClick(); settle() }
