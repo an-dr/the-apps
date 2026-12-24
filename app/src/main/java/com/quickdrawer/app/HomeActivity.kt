@@ -38,7 +38,12 @@ import androidx.lifecycle.lifecycleScope
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
 import com.quickdrawer.app.data.BackgroundMode
+import com.quickdrawer.app.data.CategoryIds
 import com.quickdrawer.app.data.CategoryStore
+import com.quickdrawer.app.ui.AppItem
+import com.quickdrawer.app.ui.PreviewGroup
+import com.quickdrawer.app.ui.SettingsDialog
+import com.quickdrawer.app.ui.SettingsPage
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
@@ -101,6 +106,7 @@ class HomeActivity : ComponentActivity() {
                     apps.map { a -> config.customLabels[a.key()]?.let { a.copy(label = it) } ?: a }
                 }
                 val blurSupported = rememberBlurSupported(this)
+                var settings by remember { mutableStateOf(false) }
                 val layout = HomeStore.layout
                 val blur = config.background == BackgroundMode.BLUR && blurSupported
                 LaunchedEffect(blur, config.blurRadius) {
@@ -118,7 +124,16 @@ class HomeActivity : ComponentActivity() {
                         slide = slide,
                         onLaunch = { app, from -> launchEntry(app, from.takeIf { config.inAppAnimations }) },
                         onNotifications = { openNotifications(this@HomeActivity) },
+                        onSettings = { settings = true },
                         onAddWidget = ::addWidget
+                    )
+                    if (settings) SettingsDialog(
+                        config = config, blurSupported = blurSupported, appVersion = BuildConfig.VERSION_NAME, start = SettingsPage.HOME_LAYOUT,
+                        onExport = { exportBackup(this@HomeActivity, config) },
+                        onImport = { text -> importBackup(this@HomeActivity, text) { saveConfig(this@HomeActivity, config, it) { c -> config = c } } },
+                        onConfigChange = { saveConfig(this@HomeActivity, config, it) { c -> config = c } },
+                        onDismiss = { settings = false },
+                        previewGroup = remember(named) { PreviewGroup(CategoryIds.ALL, named.map(::AppItem)) }, allApps = named
                     )
                     val dim = if (config.background == BackgroundMode.NONE) 0f else config.dimAmount
                     Box(Modifier.fillMaxSize().drawBehind { if (slide.level > 0f) drawRect(Color.Black, alpha = dim * slide.level) })
@@ -183,6 +198,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun reloadConfig() {
+        com.quickdrawer.app.ui.WallpaperColours.load(this)
         config = CategoryStore(applicationContext).load()
         applyColors(config)
     }

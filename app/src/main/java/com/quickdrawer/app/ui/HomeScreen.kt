@@ -41,12 +41,10 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -152,6 +150,7 @@ fun HomeScreen(
     slide: DrawerSlide,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onNotifications: () -> Unit,
+    onSettings: () -> Unit,
     onAddWidget: (AppWidgetProviderInfo, page: Int) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -178,7 +177,6 @@ fun HomeScreen(
     var screenMenu by remember { mutableStateOf<Offset?>(null) }
     var openFolder by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
     // leaving for an app and coming back: the whole screen zooms and fades a little
     val zoom = remember { Animatable(1f) }
@@ -334,7 +332,7 @@ fun HomeScreen(
 
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
-        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false; settings = false
+        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false
         pager.animateScrollToPage(0)
     }
     // a folder that dissolved (one app left) must not count as open any more
@@ -665,17 +663,10 @@ fun HomeScreen(
                     screenMenu = null
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }
                 }
-                HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; settings = true }
+                HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; onSettings() }
             }
         }
         if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage) }, onDismiss = { picking = false })
-        if (settings) AlertDialog(
-            onDismissRequest = { settings = false },
-            containerColor = DialogBg, titleContentColor = TextPrimary, textContentColor = TextSecondary,
-            title = { Text("Home settings") },
-            text = { Column { HomeLayoutControls(layout, onLayout); Text("More in the drawer: ⋮ → Settings → System.", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) } },
-            confirmButton = { TextButton(onClick = { settings = false }) { Text("Done", color = Accent) } }
-        )
         layout.items.firstOrNull { it.id == openFolder && it.isFolder }?.let { f ->
             FolderDialog(
                 folder = FolderItem(FolderDef(f.id, f.folderName, "", f.folderApps), f.folderApps.mapNotNull(appOf)),

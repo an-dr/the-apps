@@ -186,7 +186,7 @@ fun CategoryRail(
         val selected = cat.id == selectedId
         val hovered = cat.id == hoverId
         val dragging = cat.id == draggingId
-        val own = cat.color?.let { Color(it) }
+        val own = cat.color?.let(::colourOf)
         val hi = own ?: Accent
         val bg by animateColorAsState(
             when {

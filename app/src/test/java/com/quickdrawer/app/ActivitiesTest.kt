@@ -148,6 +148,14 @@ class ActivitiesTest {
         assertTrue(Robolectric.buildActivity(MainActivity::class.java).create().get().isFinishing); go(1200); assertTrue(a.drawerOpen)
     }
 
+    @Test fun homeScreenOpensItsOwnSettings() {
+        home(HomeLayout(seeded = true)); val free = Offset(400f, 700f)
+        ui.onAllNodes(isRoot()).onFirst().performTouchInput { down(free); advanceEventTime(700); move(); up() }; go()
+        ui.onAllNodesWithText("Home settings").onLast().performClick(); go()
+        ui.onAllNodesWithText("Lock layout").onLast().performClick(); go(300); assertTrue(HomeStore.layout.locked)
+        icon("Back").performClick(); go(); assertTrue(ui.onAllNodesWithText("Lock layout").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun homeButton() {
         val c = home(HomeLayout(seeded = true)); val a = c.get(); val press = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         c.newIntent(Intent()); c.newIntent(press); go()

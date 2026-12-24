@@ -2,6 +2,7 @@ package com.quickdrawer.app
 
 import android.os.Build
 import android.widget.Toast
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -13,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.CategoryStore
 import com.quickdrawer.app.data.DashGrid
@@ -23,14 +23,15 @@ import com.quickdrawer.app.data.HomeStore
 import com.quickdrawer.app.data.dashRowsFor
 import com.quickdrawer.app.ui.DrawerColors
 import com.quickdrawer.app.ui.DrawerScreen
+import com.quickdrawer.app.ui.colourOf
 import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 fun applyColors(cfg: DrawerConfig) {
-    DrawerColors.accent = Color(cfg.accentColor)
-    DrawerColors.panel = Color(cfg.panelColor)
+    DrawerColors.accent = colourOf(cfg.accentColor)
+    DrawerColors.panel = colourOf(cfg.panelColor)
 }
 
 /**
@@ -91,6 +92,29 @@ fun rememberBlurSupported(activity: ComponentActivity): Boolean {
     return supported
 }
 
+/** Applies and stores a changed config. */
+fun saveConfig(ctx: Context, old: DrawerConfig, new: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    set(new)
+    applyColors(new)
+    CategoryStore(ctx.applicationContext).save(new)
+    if (new.keepAlive != old.keepAlive) KeepAliveService.sync(ctx)
+}
+
+/** The home screen lives in its own file; a backup carries both. */
+fun exportBackup(ctx: Context, config: DrawerConfig): String {
+    HomeStore.load(ctx)
+    return CategoryStore(ctx.applicationContext).exportJson(config.copy(home = HomeStore.layout))
+}
+
+/** False if [text] isn't a backup. */
+fun importBackup(ctx: Context, text: String, change: (DrawerConfig) -> Unit): Boolean {
+    val backup = CategoryStore(ctx.applicationContext).importJson(text) ?: return false
+    backup.home?.let { HomeStore.set(ctx, it) }
+    change(backup.copy(home = null))
+    KeepAliveService.sync(ctx)
+    return true
+}
+
 /** The drawer with everything it needs from its activity; used by the drawer's own window and by the home screen. */
 @Composable
 fun DrawerHost(
@@ -112,14 +136,7 @@ fun DrawerHost(
     active: () -> Boolean = { true },
     resetSignal: Int = 0
 ) {
-    val store = remember { CategoryStore(activity.applicationContext) }
-    val change: (DrawerConfig) -> Unit = { new ->
-        val keepChanged = new.keepAlive != currentConfig().keepAlive
-        setConfig(new)
-        applyColors(new)
-        store.save(new)
-        if (keepChanged) KeepAliveService.sync(activity)
-    }
+    val change: (DrawerConfig) -> Unit = { saveConfig(activity, currentConfig(), it, setConfig) }
     val labelled = remember(apps, config.customLabels, config.showWork) {
         val shown = if (config.showWork) apps else apps.filter { it.work == null }
         if (config.customLabels.isEmpty()) shown
@@ -149,17 +166,8 @@ fun DrawerHost(
         onDismissProgress = onDismissProgress,
         blurSupported = blurSupported,
         appVersion = BuildConfig.VERSION_NAME,
-        onExport = {
-            // the home screen lives in its own file; a backup carries both
-            HomeStore.load(activity)
-            store.exportJson(config.copy(home = HomeStore.layout))
-        },
-        onImport = { text ->
-            val backup = store.importJson(text)
-            backup?.home?.let { HomeStore.set(activity, it) }
-            if (backup != null) { change(backup.copy(home = null)); KeepAliveService.sync(activity) }
-            backup != null
-        },
+        onExport = { exportBackup(activity, currentConfig()) },
+        onImport = { importBackup(activity, it, change) },
         hosted = hosted,
         active = active,
         resetSignal = resetSignal

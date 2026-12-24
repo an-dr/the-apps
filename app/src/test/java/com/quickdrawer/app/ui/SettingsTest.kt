@@ -1,7 +1,6 @@
 package com.quickdrawer.app.ui
 
 import android.app.AppOpsManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -9,21 +8,24 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
 import com.quickdrawer.app.HomeRole
 import com.quickdrawer.app.Phone
 import com.quickdrawer.app.WorkProfile
 import com.quickdrawer.app.data.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTest : DrawerTest() {
-    private fun settings(tab: String = "Layout") { open(); tapIcon("More"); tap("Settings"); page(tab) }
-    private fun page(t: String) { ui.onAllNodes(hasText(t) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))[0].performClick(); settle() }
+    private fun settings(page: String) { open(); tapIcon("More"); tap("Settings"); page(page) }
+    private fun page(t: String) { val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[0]; n.performScrollTo(); n.performClick(); settle() }
+    private fun goTo(page: String) { tapIcon("Back"); page(page) }
     private fun row(t: String) = ui.onAllNodes(hasText(t))[ui.onAllNodes(hasText(t)).fetchSemanticsNodes().size - 1]
     private fun toggle(t: String) {
         val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState))[0]
@@ -31,7 +33,7 @@ class SettingsTest : DrawerTest() {
     }
     /** Opens the [nth] menu called [title] and picks [option]. */
     private fun choose(title: String, option: String, nth: Int = 0) {
-        val n = ui.onAllNodes(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab).not())[nth]
+        val n = ui.onAllNodes(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[nth]
         n.performScrollTo(); n.performClick(); settle(300)
         topText(option).performClick(); settle(300)
     }
@@ -39,104 +41,143 @@ class SettingsTest : DrawerTest() {
     private fun slide(index: Int, to: Float) {
         ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))[index].performSemanticsAction(SemanticsActions.SetProgress) { it(to) }; settle(200)
     }
-    private fun swatch(title: String, nth: Int) {
-        // swatches have no text: they follow their title, in a sideways-scrolling row
-        val y = row(title).performScrollTo().fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
-        val all = ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.keyNotDefined(SemanticsProperties.Text) and SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-        val i = all.fetchSemanticsNodes().withIndex().filter { it.value.positionInRoot.y >= y - 1 && it.value.positionInRoot.y < y + 60 }[nth].index
-        all[i].performSemanticsAction(SemanticsActions.OnClick); settle(200)
+    /** Opens a colour's picker, takes a fixed colour and closes it again. */
+    private fun colour(title: String, hex: String, nth: Int = 0) {
+        fun row() = ui.onAllNodes(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[nth]
+        row().performScrollTo(); row().performClick(); settle(300)
+        topText("Fixed").performScrollTo(); topText("Fixed").performClick(); settle(200)
+        icon("Colour $hex").performScrollTo(); icon("Colour $hex").performClick(); settle(200)
+        row().performScrollTo(); row().performClick(); settle(200)
     }
 
-    @Test fun layoutTab() {
-        settings()
+    @Test fun mainListLeadsEverywhereAndBack() {
+        open(); tapIcon("More"); tap("Settings"); assertShows("Version 9.9"); assertGone("Grid & dock")
+        for (p in SettingsPage.entries.filter { !it.needsHome }) { page(p.title); assertGone("Version 9.9"); tapIcon("Back"); assertShows("Version 9.9") }
+        tapIcon("Back"); assertGone("Version 9.9")
+    }
+
+    @Test fun mainListTellsTheCurrentState() {
+        config = config.copy(tabPosition = TabPosition.BOTTOM, columnsPortrait = 5, dashAtBottom = true, widgetsPinned = true, inAppKeyboard = false, autoGroup = false, hiddenPackages = setOf("com.maps"), background = BackgroundMode.NONE, inAppAnimations = false, keepAlive = false, accentColor = 0xFF112233)
+        HomeRole.setEnabled(Phone.ctx, true); HomeStore.set(Phone.ctx, HomeLayout(locked = true, icons = IconLook.of(config)))
+        open(); tapIcon("More"); tap("Settings")
+        for (t in listOf("Tabs bottom, 5 columns", "Original theme, 46 dp", "Below the apps, pinned", "System keyboard", "Grouped by hand, 1 hidden", "4 × 6, 5 in the dock, locked", "Own look", "Nothing behind it", "Partly on", "Loaded when needed")) assertShows(t)
+        assertShows("Accent #112233", true)
+        config = config.copy(background = BackgroundMode.BLUR, animation = OpenAnimation.NONE); settle(); assertShows("Blurred and dimmed behind"); assertShows("Off")
+    }
+
+    @Test fun layoutPage() {
+        settings("Layout")
         choose("Position", "Bottom"); assertEquals(TabPosition.BOTTOM, config.tabPosition)
         choose("Rows", "2"); assertEquals(2, config.tabRows)
         toggle("Group names"); toggle("Group title"); toggle("Apps in a card"); toggle("Swipe to switch groups")
         assertEquals(listOf(false, false, true, false), listOf(config.showGroupNames, config.showGroupTitle, config.appsCard, config.swipeGroups))
-        choose("Columns · portrait", "5"); choose("Columns · landscape", "8"); assertEquals(5 to 8, config.columnsPortrait to config.columnsLandscape)
+        choose("Columns", "5"); choose("Columns when sideways", "8"); assertEquals(5 to 8, config.columnsPortrait to config.columnsLandscape)
         slide(0, 20f); assertEquals(20, config.rowSpacing)
-        toggle("Drawer keyboard"); toggle("Pull up to search"); assertFalse(config.inAppKeyboard || config.pullToSearch)
-        choose("Style", "Band"); toggle("Pinned"); choose("Default position", "Below the apps"); choose("Default height", "4 rows")
+    }
+
+    @Test fun searchWidgetsAndAppsPages() {
+        settings("Search"); toggle("Drawer keyboard"); toggle("Pull up to search"); assertFalse(config.inAppKeyboard || config.pullToSearch)
+        goTo("Widgets & favourites"); choose("Style", "Band"); toggle("Pinned"); choose("Default position", "Below the apps"); choose("Default height", "4 rows")
         assertEquals(DashStyle.BAND, config.dashStyle); assertTrue(config.widgetsPinned && config.dashAtBottom); assertEquals(4, config.dashRows)
-        toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.folderColumns)
-        toggle("Auto-group apps"); choose("Sort", "Manual"); assertEquals(SortMode.MANUAL, config.sortMode)
-        tapIcon("Back"); assertGone("Layout")
+        goTo("Apps & groups"); toggle("Auto-group apps"); choose("Sort", "Manual"); assertEquals(SortMode.MANUAL, config.sortMode)
     }
 
     @Test fun groupsWithTheirOwnAreaCanGoBackToDefaults() {
         config = config.copy(dashRowsByGroup = mapOf("all" to 3), dashBottomByGroup = mapOf("social" to true), dash = listOf(DashItem("a", "social", appKey = "com.chat/com.chat.Main"), DashItem("w", "social", widgetId = 4, x = 1)))
-        settings(); row("Use defaults").performScrollTo(); tap("Use defaults")
+        settings("Widgets & favourites"); row("Use defaults").performScrollTo(); tap("Use defaults")
         assertTrue(config.dashRowsByGroup.isEmpty() && config.dashBottomByGroup.isEmpty())
     }
 
-    @Test fun iconsTab() {
-        config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", listOf("com.maps/com.maps.Main", "com.notes/com.notes.Main"))))
+    @Test fun iconsPage() {
         settings("Icons")
-        for (p in IconPresets) { choose("Preset", p.name); assertEquals(p.apply(config), config) }
+        for (p in IconPresets.filter { it.name != "Wallpaper" }) { row(p.name).performScrollTo(); tap(p.name); assertEquals(p.apply(config), config) }
+        assertGone("Symbol"); toggle("Customise")
         choose("Type", "Fill and outline"); choose("Shape", "Circle"); assertEquals(PlateType.FILL_OUTLINE to IconShape.CIRCLE, config.plateType to config.iconShape)
-        swatch("Fill colour", 2); swatch("Outline colour", 3); assertNotEquals(DrawerConfig().themedOutlineColor, config.themedOutlineColor)
+        colour("Fill colour", "#E5484D"); colour("Outline colour", "#000000"); assertEquals(0xFFE5484D to 0xFF000000, config.themedPlateColor to config.themedOutlineColor)
         slide(0, 2f); assertEquals(2f, config.themedOutline)
-        assertShows("Custom")
         choose("Style", "Glyph")
         for (c in listOf("Original", "Muted", "Grey", "White", "App pastel", "Accent", "Custom")) choose("Colour", c)
-        assertEquals(IconColour.CUSTOM, config.iconColour); swatch("Custom colour", 1)
+        assertEquals(IconColour.CUSTOM, config.iconColour); colour("Custom colour", "#0091FF"); assertEquals(0xFF0091FF, config.themedGlyphColor)
         slide(1, 1f); assertEquals(1f, config.iconScale)
+        slide(2, 60f); assertEquals(60, config.iconSize); slide(3, 14f); assertEquals(14, config.labelSize)
+        choose("Label lines", "2"); assertEquals(2, config.labelLines); toggle("App names"); assertFalse(config.showAppNames)
+    }
+
+    @Test fun foldersPage() {
+        config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", listOf("com.maps/com.maps.Main", "com.notes/com.notes.Main"))))
+        settings("Folders")
         for (s in listOf("3×3", "Stack", "First app", "2×2")) choose("Contents", s)
         toggle("App count badge"); toggle("Same background as app icons"); assertFalse(config.folderSameAsIcons)
-        choose("Type", "Outline", 1); choose("Shape", "Square", 1); swatch("Outline colour", 0)
+        choose("Type", "Outline"); choose("Shape", "Square"); colour("Outline colour", "#FFFFFF"); slide(0, 1.5f)
         assertEquals(PlateType.OUTLINE to IconShape.SQUARE, config.folderPlateType to config.folderShape)
-        slide(2, 1.5f); choose("Type", "Fill", 1); choose("Label lines", "2"); assertEquals(2, config.labelLines)
-        slide(2, 60f); assertEquals(60, config.iconSize); slide(3, 14f); assertEquals(14, config.labelSize)
-        toggle("App names"); assertFalse(config.showAppNames)
+        choose("Type", "Fill"); colour("Fill colour", "#161922"); assertEquals(0xFF161922, config.folderPlateColor)
+        toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.folderColumns)
     }
 
     @Test fun homeScreenIconsCanDiffer() {
-        HomeRole.setEnabled(Phone.ctx, true); settings("Icons")
-        choose("Place", "Home screen"); toggle("Same as the drawer"); assertNotNull(HomeStore.layout.icons)
-        val before = config; choose("Preset", "Pastel")
+        HomeRole.setEnabled(Phone.ctx, true); settings("Icons & folders")
+        assertGone("Theme"); tap("Own look"); assertNotNull(HomeStore.layout.icons)
+        val before = config; row("Pastel").performScrollTo(); tap("Pastel")
         assertEquals(IconColour.APP, HomeStore.layout.icons!!.colour); assertEquals(before, config)
-        toggle("Same as the drawer"); assertNull(HomeStore.layout.icons)
+        row("Same as drawer").performScrollTo(); tap("Same as drawer"); assertNull(HomeStore.layout.icons)
     }
 
-    @Test fun styleTab() {
-        settings("Style")
-        swatch("Accent", 3); swatch("Panel", 2); assertNotEquals(DrawerConfig().accentColor, config.accentColor)
-        slide(0, 0.5f); slide(1, 30f); slide(2, 100f); slide(3, 50f); slide(4, 10f); slide(5, 2f)
+    @Test fun anyColourAtAll() {
+        settings("Colours"); tap("Accent"); tap("Custom")
+        icon("Hue").performScrollTo().performTouchInput { down(centerLeft); moveTo(Offset(width / 3f, centerY)); up() }; settle(200)
+        icon("Saturation and brightness").performTouchInput { click(topRight - Offset(1f, -1f)) }; settle(200)
+        assertTrue("%x".format(config.accentColor), config.accentColor and 0x00FF00 > 0x00F000 && config.accentColor and 0xFF0000 < 0x100000)
+        assertEquals(0xFFAABBCC, parseColour("abc")); assertEquals(0xFF7AA2F7, parseColour("#7aa2F7")); assertNull(parseColour("12")); assertNull(parseColour("zzzzzz"))
+    }
+
+    @Test fun wallpaperColoursFollowThePhone() {
+        WallpaperColours.load(Phone.ctx); assertTrue(WallpaperColours.available)
+        settings("Colours"); tap("Accent"); tap("Wallpaper"); assertShows("These change with your wallpaper.")
+        val swatch = "Colour #%06X".format(WallpaperColours.argb(WallpaperColours.accent) and 0xFFFFFF)
+        icon(swatch).performScrollTo(); icon(swatch).performClick(); settle(200)
+        assertTrue(WallpaperColours.isRef(config.accentColor)); assertShows("Wallpaper")
+        assertEquals(Phone.ctx.getColor(android.R.color.system_accent1_200), WallpaperColours.argb(WallpaperColours.accent))
+        goTo("Icons"); row("Wallpaper").performScrollTo(); tap("Wallpaper"); assertTrue(WallpaperColours.isRef(config.themedPlateColor))
+        renderIcon(apps.first(), config, 0)
+    }
+
+    @Test fun panelAndAnimationPages() {
+        settings("Colours"); colour("Panel", "#1E1628"); assertEquals(0xFF1E1628, config.panelColor); slide(0, 0.5f); assertEquals(0.5f, config.panelOpacity)
+        goTo("Panel & background"); slide(0, 30f); slide(1, 100f); slide(2, 50f); slide(3, 10f); slide(4, 2f)
         assertEquals(listOf(30, 100, 50, 10), listOf(config.marginH, config.marginV, config.marginBottom, config.cornerRadius)); assertEquals(2f, config.borderWidth)
-        choose("Border colour", "Accent"); choose("Effect", "Blur and dim"); slide(6, 80f); slide(7, 0.3f)
+        choose("Border colour", "Accent"); choose("Effect", "Blur and dim"); slide(5, 80f); slide(6, 0.3f)
         assertEquals(BackgroundMode.BLUR, config.background); assertEquals(80, config.blurRadius); assertEquals(0.3f, config.dimAmount)
-        toggle("Opening and closing"); assertEquals(OpenAnimation.NONE, config.animation); toggle("Opening and closing"); toggle("Everything else"); assertFalse(config.inAppAnimations)
         choose("Effect", "None"); assertEquals(BackgroundMode.NONE, config.background)
+        goTo("Animations"); toggle("Opening and closing"); assertEquals(OpenAnimation.NONE, config.animation); toggle("Opening and closing"); toggle("Everything else"); assertFalse(config.inAppAnimations)
     }
 
     @Test fun blurNeedsSupport() {
-        open(blur = false); tapIcon("More"); tap("Settings"); page("Style")
+        open(blur = false); tapIcon("More"); tap("Settings"); page("Panel & background")
         assertShows("Blur needs Android 12+", true); config = config.copy(background = BackgroundMode.BLUR); settle()
     }
 
-    @Test fun systemTab() {
-        config = config.copy(hiddenPackages = setOf("com.maps")); settings("System")
+    @Test fun systemPages() {
+        config = config.copy(hiddenPackages = setOf("com.maps")); settings("Split screen")
         choose("Method", "Launch adjacent"); assertEquals(SplitMethod.ADJACENT, config.splitMethod)
         choose("Method", "System split"); row("Open settings").performScrollTo(); tap("Open settings")
         assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, Phone.nextActivity()?.action)
-        choose("Method", "Reopen previous"); toggle("Keep loaded in memory"); assertFalse(config.keepAlive)
-        row("Unhide").performScrollTo(); tap("Unhide"); assertTrue(config.hiddenPackages.isEmpty())
-        row("Export").performScrollTo(); tap("Export"); assertShows("Import")
-        tap("Import")
+        choose("Method", "Reopen previous"); goTo("Speed"); toggle("Keep loaded in memory"); assertFalse(config.keepAlive)
+        goTo("Apps & groups"); row("Unhide").performScrollTo(); tap("Unhide"); assertTrue(config.hiddenPackages.isEmpty())
+        goTo("Backup"); tap("Export"); assertShows("Import"); tap("Import")
     }
 
-    @Test fun homeScreenCard() {
+    @Test fun homeScreenPages() {
         val other = android.content.pm.ActivityInfo().apply { packageName = "com.launcher"; name = "com.launcher.Home"; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "com.launcher" } }
         Phone.handles(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), other)
-        settings("System"); toggle("The Apps home screen"); assertTrue(HomeRole.isEnabled(Phone.ctx)); settle(1500)
+        settings("Use as home screen"); toggle("The Apps home screen"); assertTrue(HomeRole.isEnabled(Phone.ctx)); settle(1500)
         tap("Try it"); assertEquals("com.quickdrawer.app.HomeActivity", Phone.nextActivity()?.component?.className)
         tap("Use as home")
-        choose("Columns", "5"); choose("Rows", "7"); choose("Dock icons", "4"); toggle("App names"); toggle("Lock layout")
+        goTo("Grid & dock"); choose("Columns", "5"); choose("Rows", "7"); choose("Dock icons", "4"); toggle("App names"); toggle("Lock layout")
         assertEquals(HomeLayout(5, 7, 4, showLabels = false, locked = true), HomeStore.layout)
     }
 
     @Test fun workProfileCard() {
-        Phone.addWorkProfile(); settings("System")
+        Phone.addWorkProfile(); settings("Apps & groups")
         choose("Work apps go to", "Media"); assertEquals("media", config.workGroup); choose("Work apps go to", "Same as personal"); assertNull(config.workGroup)
         assertShows("Work apps are on."); WorkProfile.setPaused(Phone.ctx, Phone.workUser, true); settle(1200); assertShows("Work apps are paused", true)
         toggle("Show work apps"); assertFalse(config.showWork)
@@ -145,6 +186,6 @@ class SettingsTest : DrawerTest() {
     @Test fun grantedPermissionShows() {
         org.robolectric.Shadows.shadowOf(Phone.ctx.getSystemService(AppOpsManager::class.java))
             .setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), Phone.ctx.packageName, AppOpsManager.MODE_ALLOWED)
-        settings("System"); assertShows("✓ Usage access allowed")
+        settings("Split screen"); assertShows("✓ Usage access allowed")
     }
 }

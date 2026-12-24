@@ -1,43 +1,53 @@
 package com.quickdrawer.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,9 +82,47 @@ import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
 import kotlin.math.roundToInt
 
-private val Tabs = listOf("Layout", "Icons", "Style", "System")
+/** Every settings page, in the order of the main list. Drawer and home screen are kept apart. */
+enum class SettingsPage(val section: String, val title: String, val icon: ImageVector) {
+    LAYOUT("Drawer", "Layout", Icons.Rounded.GridView),
+    ICONS("Drawer", "Icons", Icons.Rounded.Category),
+    FOLDERS("Drawer", "Folders", Icons.Rounded.Folder),
+    WIDGETS("Drawer", "Widgets & favourites", Icons.Rounded.Widgets),
+    SEARCH("Drawer", "Search", Icons.Rounded.Search),
+    APPS("Drawer", "Apps & groups", Icons.Rounded.Apps),
+    HOME("Home screen", "Use as home screen", Icons.Rounded.Home),
+    HOME_LAYOUT("Home screen", "Grid & dock", Icons.Rounded.GridOn),
+    HOME_ICONS("Home screen", "Icons & folders", Icons.Rounded.Category),
+    COLOURS("Look", "Colours", Icons.Rounded.Palette),
+    PANEL("Look", "Panel & background", Icons.Rounded.CropSquare),
+    MOTION("Look", "Animations", Icons.Rounded.Animation),
+    SPLIT("System", "Split screen", Icons.Rounded.VerticalSplit),
+    SPEED("System", "Speed", Icons.Rounded.Bolt),
+    BACKUP("System", "Backup", Icons.Rounded.SaveAlt);
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    /** Useless until the home screen is switched on. */
+    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS
+}
+
+/** What the main list says under a page's name: its current state, not a description. */
+private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: Boolean, hidden: Int): String = when (p) {
+    SettingsPage.LAYOUT -> "Tabs ${prettyEnum(c.tabPosition).lowercase()}, ${if (c.columnsPortrait == 0) "automatic columns" else "${c.columnsPortrait} columns"}"
+    SettingsPage.ICONS -> "${IconPresets.firstOrNull { it.apply(c) == c }?.name ?: "Custom"} theme, ${c.iconSize} dp"
+    SettingsPage.FOLDERS -> "${folderStyleName(c.folderStyle)}, opens ${if (c.folderAnchored) "in place" else "in the middle"}"
+    SettingsPage.WIDGETS -> "${if (c.dashAtBottom) "Below" else "Above"} the apps, ${if (c.widgetsPinned) "pinned" else "scrolls along"}"
+    SettingsPage.SEARCH -> if (c.inAppKeyboard) "Drawer keyboard" else "System keyboard"
+    SettingsPage.APPS -> listOfNotNull(if (c.autoGroup) "Grouped by type" else "Grouped by hand", if (hidden > 0) "$hidden hidden" else null).joinToString(", ")
+    SettingsPage.HOME -> if (homeOn) "On" else "Off"
+    SettingsPage.HOME_LAYOUT -> "${home.cols} × ${home.rows}, ${home.dockSlots} in the dock${if (home.locked) ", locked" else ""}"
+    SettingsPage.HOME_ICONS -> if (home.icons == null) "Same as the drawer" else "Own look"
+    SettingsPage.COLOURS -> "Accent ${colourName(c.accentColor)}, panel ${colourName(c.panelColor)}"
+    SettingsPage.PANEL -> when (c.background) { BackgroundMode.NONE -> "Nothing behind it"; BackgroundMode.DIM -> "Dimmed behind"; BackgroundMode.BLUR -> "Blurred and dimmed behind" }
+    SettingsPage.MOTION -> if (c.animation != OpenAnimation.NONE && c.inAppAnimations) "On" else if (c.animation == OpenAnimation.NONE && !c.inAppAnimations) "Off" else "Partly on"
+    SettingsPage.SPLIT -> splitName(c.splitMethod)
+    SettingsPage.SPEED -> if (c.keepAlive) "Kept ready in memory" else "Loaded when needed"
+    SettingsPage.BACKUP -> "Export or import everything"
+}
+
 @Composable
 fun SettingsDialog(
     config: DrawerConfig,
@@ -85,104 +133,91 @@ fun SettingsDialog(
     onConfigChange: (DrawerConfig) -> Unit,
     onDismiss: () -> Unit,
     previewGroup: PreviewGroup,
-    allApps: List<AppEntry> = emptyList()
+    allApps: List<AppEntry> = emptyList(),
+    /** Opens on this page instead of the main list. */
+    start: SettingsPage? = null
 ) {
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var iconsForHome by rememberSaveable { mutableStateOf(false) }
-    val set: (DrawerConfig) -> Unit = onConfigChange
-    remember { HomeStore.also { it.load(appContext) } } // before the first frame reads the layout
-
-    // Backup file pickers
     val context = androidx.compose.ui.platform.LocalContext.current
-    var backupMsg by remember { mutableStateOf<String?>(null) }
-    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) backupMsg = try {
-            context.contentResolver.openOutputStream(uri)?.use { it.write(onExport().toByteArray()) }
-            "Exported."
-        } catch (e: Exception) { "Export failed: ${e.message}" }
-    }
-    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) backupMsg = try {
-            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            if (text != null && onImport(text)) "Imported." else "That file isn't a valid backup."
-        } catch (e: Exception) { "Import failed: ${e.message}" }
-    }
+    var page by rememberSaveable { mutableStateOf(start) }
+    remember { HomeStore.also { it.load(context.applicationContext) } } // before the first frame reads the layout
+    val home = HomeStore.layout
+    var homeOn by remember { mutableStateOf(HomeRole.isEnabled(context)) }
+    val back: () -> Unit = { if (page == null || page == start) onDismiss() else page = null }
 
-    FullscreenPanel(
-        onDismissRequest = onDismiss,
-        containerColor = CardBg.copy(alpha = 1f),
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
-        title = { Text("Settings") },
-        dismissButton = { Text("v$appVersion", fontSize = 11.sp, color = TextSecondary) },
-        confirmButton = {},
-        text = {
-            Column {
-                androidx.compose.material3.PrimaryTabRow(
-                    selectedTabIndex = tab,
-                    containerColor = Color.Transparent,
-                    contentColor = Accent
-                ) {
-                    Tabs.forEachIndexed { i, name ->
-                        androidx.compose.material3.Tab(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            text = { Text(name, fontSize = 13.sp, maxLines = 1) },
-                            selectedContentColor = Accent,
-                            unselectedContentColor = TextSecondary
-                        )
-                    }
+    FullscreenPanel(title = page?.title ?: "Settings", onBack = back) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                val dir = if (targetState != null) 1 else -1
+                (slideInHorizontally(tween(220)) { dir * it / 5 } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(220)) { -dir * it / 5 } + fadeOut(tween(120)))
+            },
+            label = "settingsPage"
+        ) { shown ->
+            if (shown == null) MainList(config, home, homeOn, allApps.count { it.owner in config.hiddenPackages }, appVersion) { page = it }
+            else Column(Modifier.fillMaxSize()) {
+                // stays put while the settings scroll, so the effect of every change is in view
+                when (shown) {
+                    SettingsPage.LAYOUT, SettingsPage.WIDGETS, SettingsPage.COLOURS, SettingsPage.PANEL -> DrawerPreview(config, previewGroup, allApps, blurSupported)
+                    SettingsPage.ICONS, SettingsPage.FOLDERS -> IconPreview(config, previewGroup, allApps)
+                    SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps)
+                    else -> Unit
                 }
-                Spacer(Modifier.height(10.dp))
-                // the home screen can have its own icon look, edited with the same controls
-                val home = HomeStore.layout
-                val homeOn = remember { HomeRole.isEnabled(context) }
-                val editingHome = homeOn && iconsForHome
-                // Layout and Style change the whole drawer, Icons needs a close-up, System has nothing to show
-                when (tab) {
-                    0, 2 -> DrawerPreview(config, previewGroup, allApps, blurSupported)
-                    1 -> IconPreview(if (editingHome) home.styled(config) else config, previewGroup, allApps)
-                }
-                if (tab != 3) Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    when (tab) {
-                        0 -> LayoutTab(config, set)
-                        1 -> {
-                            if (homeOn) Card("Icons on") {
-                                MenuSelect("Place", listOf(false, true), iconsForHome, { if (it) "Home screen" else "Drawer" }) { iconsForHome = it }
-                                if (editingHome) ToggleRow("Same as the drawer", "Off: the home screen gets its own icons, folders and labels", home.icons == null) { same ->
-                                    HomeStore.set(context, home.copy(icons = if (same) null else IconLook.of(config)))
-                                }
-                            }
-                            if (!editingHome) IconsTab(config, set)
-                            else if (home.icons != null) IconsTab(home.styled(config)) {
-                                HomeStore.set(context, home.copy(icons = IconLook.of(it), showLabels = it.showAppNames))
-                            }
-                        }
-                        2 -> StyleTab(config, set, blurSupported)
-                        else -> SystemTab(
-                            config, set, allApps, backupMsg,
-                            onExport = { exportLauncher.launch("the-apps-backup.json") },
-                            onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                        )
+                    when (shown) {
+                        SettingsPage.LAYOUT -> LayoutPage(config, onConfigChange)
+                        SettingsPage.ICONS -> IconsPage(config, allApps, onConfigChange)
+                        SettingsPage.FOLDERS -> FoldersPage(config, onConfigChange)
+                        SettingsPage.WIDGETS -> WidgetsPage(config, onConfigChange)
+                        SettingsPage.SEARCH -> SearchPage(config, onConfigChange)
+                        SettingsPage.APPS -> AppsPage(config, onConfigChange, allApps)
+                        SettingsPage.HOME -> HomeCard { homeOn = it }
+                        SettingsPage.HOME_LAYOUT -> Card("Grid and dock") { HomeLayoutControls(home) { HomeStore.set(context, it) } }
+                        SettingsPage.HOME_ICONS -> HomeIconsPage(config, home, allApps) { HomeStore.set(context, it) }
+                        SettingsPage.COLOURS -> ColoursPage(config, onConfigChange)
+                        SettingsPage.PANEL -> PanelPage(config, onConfigChange, blurSupported)
+                        SettingsPage.MOTION -> MotionPage(config, onConfigChange)
+                        SettingsPage.SPLIT -> SplitPage(config, onConfigChange)
+                        SettingsPage.SPEED -> SpeedPage(config, onConfigChange)
+                        SettingsPage.BACKUP -> BackupPage(onExport, onImport)
                     }
                     Spacer(Modifier.height(24.dp))
                 }
             }
         }
-    )
+    }
 }
 
-// ---------------------------------------------------------------- tabs
+@Composable
+private fun MainList(c: DrawerConfig, home: HomeLayout, homeOn: Boolean, hidden: Int, version: String, onOpen: (SettingsPage) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        SettingsPage.entries.filter { homeOn || !it.needsHome }.groupBy { it.section }.forEach { (section, pages) ->
+            Text(section, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp))
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(SearchBg)) {
+                pages.forEach { p ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { onOpen(p) }.padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Icon(p.icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.title, color = TextPrimary, fontSize = 15.sp)
+                            Text(summary(p, c, home, homeOn, hidden), color = TextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Text("Version $version", color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 24.dp))
+    }
+}
+
+// ---------------------------------------------------------------- drawer
 
 @Composable
-private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
-    Card("Group tabs") {
+private fun LayoutPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    Card("Tabs") {
         MenuSelect("Position", TabPosition.entries, c.tabPosition, { prettyEnum(it) }) { set(c.copy(tabPosition = it)) }
         MenuSelect("Rows", listOf(0, 1, 2), c.tabRows, { if (it == 0) "Auto" else "$it" }) { set(c.copy(tabRows = it)) }
         ToggleRow("Group names", null, c.showGroupNames) { set(c.copy(showGroupNames = it)) }
@@ -192,15 +227,109 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         ToggleRow("Group title", null, c.showGroupTitle) { set(c.copy(showGroupTitle = it)) }
         ToggleRow("Apps in a card", "The scrolling app list gets its own rounded card", c.appsCard) { set(c.copy(appsCard = it)) }
         ToggleRow("Swipe to switch groups", null, c.swipeGroups) { set(c.copy(swipeGroups = it)) }
-        MenuSelect("Columns · portrait", listOf(0, 3, 4, 5, 6, 7), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
-        MenuSelect("Columns · landscape", listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
+        MenuSelect("Columns", listOf(0, 3, 4, 5, 6, 7), c.columnsPortrait, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsPortrait = it)) }
+        MenuSelect("Columns when sideways", listOf(0, 5, 6, 7, 8, 9, 10), c.columnsLandscape, { if (it == 0) "Auto" else "$it" }) { set(c.copy(columnsLandscape = it)) }
         LabeledSlider("Row spacing", "${c.rowSpacing} dp", c.rowSpacing.toFloat(), 0f..40f) { set(c.copy(rowSpacing = it.roundToInt())) }
     }
-    Card("Search") {
-        ToggleRow("Drawer keyboard", "Off: search opens with the system keyboard", c.inAppKeyboard) { set(c.copy(inAppKeyboard = it)) }
-        ToggleRow("Pull up to search", "From the tabs (top or bottom), the title or the end of the list", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
+}
+
+@Composable
+private fun IconsPage(c: DrawerConfig, apps: List<AppEntry>, set: (DrawerConfig) -> Unit) {
+    IconControls(c, apps, set)
+}
+
+/** Theme first, as pictures; the single settings behind it only when asked for. Used for the drawer and for the home screen. */
+@Composable
+private fun IconControls(c: DrawerConfig, apps: List<AppEntry>, set: (DrawerConfig) -> Unit) {
+    var custom by rememberSaveable { mutableStateOf(false) }
+    Card("Theme") {
+        PresetRow(c, apps, set)
+        ToggleRow("Customise", "Shape, background and symbol", custom) { custom = it }
     }
-    Card("Widgets & favourites") {
+    if (custom) {
+        Card("Background") {
+            PlateControls(
+                type = c.plateType, shape = c.iconShape, fill = c.themedPlateColor, outline = c.themedOutline, outlineColour = c.themedOutlineColor,
+                onType = { set(c.copy(plateType = it)) }, onShape = { set(c.copy(iconShape = it)) }, onFill = { set(c.copy(themedPlateColor = it)) },
+                onOutline = { set(c.copy(themedOutline = it)) }, onOutlineColour = { set(c.copy(themedOutlineColor = it)) }
+            )
+        }
+        Card("Symbol") {
+            MenuSelect("Style", IconContent.entries, c.iconContent, { if (it == IconContent.FULL) "App icon" else "Glyph" }) { set(c.copy(iconContent = it)) }
+            MenuSelect("Colour", IconColour.entries, c.iconColour, {
+                when (it) {
+                    IconColour.ORIGINAL -> "Original"; IconColour.MUTED -> "Muted"; IconColour.GRAYSCALE -> "Grey"
+                    IconColour.WHITE -> "White"; IconColour.APP -> "App pastel"; IconColour.ACCENT -> "Accent"; IconColour.CUSTOM -> "Custom"
+                }
+            }) { set(c.copy(iconColour = it)) }
+            if (c.iconColour == IconColour.CUSTOM) ColourRow("Custom colour", c.themedGlyphColor) { set(c.copy(themedGlyphColor = it)) }
+            LabeledSlider("Size inside the shape", "${(c.iconScale * 100).roundToInt()}%", c.iconScale, 0.4f..1.2f) { set(c.copy(iconScale = it)) }
+        }
+    }
+    Card("Size and names") {
+        LabeledSlider("Icon size", "${c.iconSize} dp", c.iconSize.toFloat(), 32f..80f) { set(c.copy(iconSize = it.roundToInt())) }
+        ToggleRow("App names", null, c.showAppNames) { set(c.copy(showAppNames = it)) }
+        if (c.showAppNames) {
+            LabeledSlider("Label size", "${c.labelSize} sp", c.labelSize.toFloat(), 8f..18f) { set(c.copy(labelSize = it.roundToInt())) }
+            MenuSelect("Label lines", listOf(1, 2), c.labelLines, { "$it" }) { set(c.copy(labelLines = it)) }
+        }
+    }
+}
+
+/** A real app drawn in each theme. */
+@Composable
+private fun PresetRow(c: DrawerConfig, apps: List<AppEntry>, set: (DrawerConfig) -> Unit) {
+    val app = apps.firstOrNull() ?: return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp)) {
+        IconPresets.filter { it.name != "Wallpaper" || WallpaperColours.available }.forEach { p ->
+            val look = p.apply(c)
+            val on = look == c
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(82.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (on) Accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .border(1.dp, if (on) Accent else Color.Transparent, RoundedCornerShape(14.dp))
+                    .clickable { set(look) }
+                    .padding(vertical = 10.dp)
+            ) {
+                Image(remember(look, app) { renderIcon(app, look, Accent.toArgb()) }, null, Modifier.size(44.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(p.name, color = if (on) TextPrimary else TextSecondary, fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun folderStyleName(s: FolderStyle) = when (s) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" }
+
+@Composable
+private fun FolderIconCard(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    Card("Folder icon") {
+        MenuSelect("Contents", FolderStyle.entries, c.folderStyle, ::folderStyleName) { set(c.copy(folderStyle = it)) }
+        ToggleRow("App count badge", null, c.folderShowCount) { set(c.copy(folderShowCount = it)) }
+        ToggleRow("Same background as app icons", null, c.folderSameAsIcons) { set(c.copy(folderSameAsIcons = it)) }
+        if (!c.folderSameAsIcons) PlateControls(
+            type = c.folderPlateType, shape = c.folderShape, fill = c.folderPlateColor, outline = c.folderOutline, outlineColour = c.folderOutlineColor,
+            onType = { set(c.copy(folderPlateType = it)) }, onShape = { set(c.copy(folderShape = it)) }, onFill = { set(c.copy(folderPlateColor = it)) },
+            onOutline = { set(c.copy(folderOutline = it)) }, onOutlineColour = { set(c.copy(folderOutlineColor = it)) }
+        )
+    }
+}
+
+@Composable
+private fun FoldersPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    FolderIconCard(c, set)
+    Card("Open folder") {
+        ToggleRow("Open over the folder", "Off: open in the middle of the screen", c.folderAnchored) { set(c.copy(folderAnchored = it)) }
+        MenuSelect("Columns", listOf(0, 3, 4, 5), c.folderColumns, { if (it == 0) "Auto" else "$it" }) { set(c.copy(folderColumns = it)) }
+    }
+}
+
+@Composable
+private fun WidgetsPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    Card("Widget area") {
         MenuSelect("Style", DashStyle.entries, if (c.dashTinted) c.dashStyle else DashStyle.NONE, { prettyEnum(it) }) {
             set(c.copy(dashStyle = it, dashTinted = true))
         }
@@ -217,91 +346,138 @@ private fun LayoutTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         }
         Hint("To fill the area, turn on Edit mode in the ⋮ menu: add widgets, drag apps in, move, resize or remove items, and set the height and position for each group.")
     }
-    Card("Open folders") {
-        ToggleRow("Open over the folder", "Off: open in the middle of the screen", c.folderAnchored) { set(c.copy(folderAnchored = it)) }
-        MenuSelect("Columns", listOf(0, 3, 4, 5), c.folderColumns, { if (it == 0) "Auto" else "$it" }) { set(c.copy(folderColumns = it)) }
+}
+
+@Composable
+private fun SearchPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    Card("Search") {
+        ToggleRow("Drawer keyboard", "Off: search opens with the system keyboard", c.inAppKeyboard) { set(c.copy(inAppKeyboard = it)) }
+        ToggleRow("Pull up to search", "From the tabs (top or bottom), the title or the end of the list", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
     }
-    Card("Grouping & order") {
+}
+
+@Composable
+private fun AppsPage(c: DrawerConfig, set: (DrawerConfig) -> Unit, allApps: List<AppEntry>) {
+    Card("Groups and order") {
         ToggleRow("Auto-group apps", "By their type, unless you've moved them. Off: they stay in Ungrouped", c.autoGroup) { set(c.copy(autoGroup = it)) }
         MenuSelect("Sort", SortMode.entries, c.sortMode, { if (it == SortMode.NAME) "A–Z" else "Manual" }) { set(c.copy(sortMode = it)) }
         if (c.sortMode == SortMode.MANUAL) Hint("Drag apps into order in Edit mode.")
     }
-}
-
-@Composable
-private fun IconsTab(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
-    Card("Icon theme") {
-        // "Custom" once anything a preset sets has been changed
-        MenuSelect("Preset", IconPresets, IconPresets.firstOrNull { it.apply(c) == c }, { it?.name ?: "Custom" }) { p -> p?.let { set(it.apply(c)) } }
-    }
-    Card("App icon · background") {
-        PlateControls(
-            type = c.plateType, shape = c.iconShape, fill = c.themedPlateColor, outline = c.themedOutline, outlineColour = c.themedOutlineColor,
-            onType = { set(c.copy(plateType = it)) }, onShape = { set(c.copy(iconShape = it)) }, onFill = { set(c.copy(themedPlateColor = it)) },
-            onOutline = { set(c.copy(themedOutline = it)) }, onOutlineColour = { set(c.copy(themedOutlineColor = it)) }
-        )
-    }
-    Card("App icon · symbol") {
-        MenuSelect("Style", IconContent.entries, c.iconContent, { if (it == IconContent.FULL) "App icon" else "Glyph" }) { set(c.copy(iconContent = it)) }
-        MenuSelect("Colour", IconColour.entries, c.iconColour, {
-            when (it) {
-                IconColour.ORIGINAL -> "Original"; IconColour.MUTED -> "Muted"; IconColour.GRAYSCALE -> "Grey"
-                IconColour.WHITE -> "White"; IconColour.APP -> "App pastel"; IconColour.ACCENT -> "Accent"; IconColour.CUSTOM -> "Custom"
+    WorkCard(c, set)
+    val hidden = allApps.filter { it.owner in c.hiddenPackages }.distinctBy { it.owner }
+    Card("Hidden apps (${hidden.size})") {
+        if (hidden.isEmpty()) Hint("In Edit mode, long-press an app and choose Hide. Hidden apps can still be found in search.")
+        hidden.forEach { a ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Image(a.icon, null, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
+                Spacer(Modifier.width(10.dp))
+                Text(if (a.work != null) "${a.label} (work)" else a.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { set(c.copy(hiddenPackages = c.hiddenPackages - a.owner)) }) { Text("Unhide", color = Accent) }
             }
-        }) { set(c.copy(iconColour = it)) }
-        if (c.iconColour == IconColour.CUSTOM) SwatchRow("Custom colour", TintSwatches, c.themedGlyphColor) { set(c.copy(themedGlyphColor = it)) }
-        LabeledSlider("Size inside the shape", "${(c.iconScale * 100).roundToInt()}%", c.iconScale, 0.4f..1.2f) { set(c.copy(iconScale = it)) }
-    }
-    Card("Folder icon") {
-        MenuSelect("Contents", FolderStyle.entries, c.folderStyle, {
-            when (it) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" }
-        }) { set(c.copy(folderStyle = it)) }
-        ToggleRow("App count badge", null, c.folderShowCount) { set(c.copy(folderShowCount = it)) }
-        ToggleRow("Same background as app icons", null, c.folderSameAsIcons) { set(c.copy(folderSameAsIcons = it)) }
-        if (!c.folderSameAsIcons) PlateControls(
-            type = c.folderPlateType, shape = c.folderShape, fill = c.folderPlateColor, outline = c.folderOutline, outlineColour = c.folderOutlineColor,
-            onType = { set(c.copy(folderPlateType = it)) }, onShape = { set(c.copy(folderShape = it)) }, onFill = { set(c.copy(folderPlateColor = it)) },
-            onOutline = { set(c.copy(folderOutline = it)) }, onOutlineColour = { set(c.copy(folderOutlineColor = it)) }
-        )
-    }
-    Card("Size & labels") {
-        LabeledSlider("Icon size", "${c.iconSize} dp", c.iconSize.toFloat(), 32f..80f) { set(c.copy(iconSize = it.roundToInt())) }
-        ToggleRow("App names", null, c.showAppNames) { set(c.copy(showAppNames = it)) }
-        if (c.showAppNames) {
-            LabeledSlider("Label size", "${c.labelSize} sp", c.labelSize.toFloat(), 8f..18f) { set(c.copy(labelSize = it.roundToInt())) }
-            MenuSelect("Label lines", listOf(1, 2), c.labelLines, { "$it" }) { set(c.copy(labelLines = it)) }
         }
     }
 }
 
-/** Background controls shared by app icons and folder icons. */
+/** Only on phones with a work profile. */
 @Composable
-private fun PlateControls(
-    type: PlateType, shape: IconShape, fill: Long, outline: Float, outlineColour: Long,
-    onType: (PlateType) -> Unit, onShape: (IconShape) -> Unit, onFill: (Long) -> Unit,
-    onOutline: (Float) -> Unit, onOutlineColour: (Long) -> Unit
-) {
-    MenuSelect("Type", PlateType.entries, type, {
-        when (it) { PlateType.NONE -> "None"; PlateType.FILL -> "Fill"; PlateType.OUTLINE -> "Outline"; PlateType.FILL_OUTLINE -> "Fill and outline" }
-    }, onSelect = onType)
-    MenuSelect("Shape", IconShape.entries, shape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }, onSelect = onShape)
-    if (type == PlateType.FILL || type == PlateType.FILL_OUTLINE) {
-        SwatchRow("Fill colour", PlateSwatches, fill, onFill)
+private fun WorkCard(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val user = remember { WorkProfile.user(ctx) } ?: return
+    var paused by remember { mutableStateOf(WorkProfile.isPaused(ctx, user)) }
+    LaunchedEffect(Unit) { while (true) { paused = WorkProfile.isPaused(ctx, user); kotlinx.coroutines.delay(1000) } }
+    Card("Work profile") {
+        ToggleRow("Show work apps", "With a briefcase badge; greyed out while paused", c.showWork) { set(c.copy(showWork = it)) }
+        if (c.showWork) MenuSelect(
+            "Work apps go to", listOf<String?>(null) + c.categories.map { it.id }, c.workGroup.takeIf { g -> c.categories.any { it.id == g } },
+            { id -> if (id == null) "Same as personal" else c.categories.firstOrNull { it.id == id }?.name.orEmpty().ifBlank { "(unnamed)" } }
+        ) { set(c.copy(workGroup = it)) }
+        if (WorkProfile.canPause(ctx)) ToggleRow("Work apps on", "Off pauses them: no notifications, can't be opened", !paused) { WorkProfile.setPaused(ctx, user, !it) }
+        else Hint(if (paused) "Work apps are paused. Open one to turn them on." else "Work apps are on.")
     }
-    if (type == PlateType.OUTLINE || type == PlateType.FILL_OUTLINE) {
-        LabeledSlider("Outline width", "%.1f dp".format(outline), outline, 0.3f..3f) { onOutline((it * 10).roundToInt() / 10f) }
-        SwatchRow("Outline colour", OutlineSwatches, outlineColour, onOutlineColour)
+}
+
+// ---------------------------------------------------------------- home screen
+
+/** Turning The Apps into the phone's home app, trying it first, and going back. */
+@Composable
+private fun HomeCard(onEnabled: (Boolean) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(HomeRole.isEnabled(ctx)) }
+    var default by remember { mutableStateOf(HomeRole.isDefault(ctx)) }
+    LaunchedEffect(Unit) {
+        HomeStore.load(ctx)
+        while (true) { enabled = HomeRole.isEnabled(ctx); default = HomeRole.isDefault(ctx); kotlinx.coroutines.delay(1000) }
+    }
+    val request = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { default = HomeRole.isDefault(ctx) }
+    Card("Home screen") {
+        ToggleRow("The Apps home screen", "Pages, dock, folders and widgets. Swipe up on it for this drawer.", enabled) { on ->
+            enabled = on
+            HomeRole.setEnabled(ctx, on)
+            onEnabled(on)
+        }
+        if (!enabled) return@Card
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(
+                if (default) "✓ This is your home app" else "Not your home app yet", color = if (default) Accent else TextPrimary,
+                fontSize = 14.sp, modifier = Modifier.weight(1f)
+            )
+            if (!default) TextButton(onClick = {
+                runCatching { ctx.startActivity(android.content.Intent(ctx, com.quickdrawer.app.HomeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) { Text("Try it", color = Accent) }
+            TextButton(onClick = {
+                val ask = if (default) null else HomeRole.requestIntent(ctx)
+                scope.launch {
+                    if (ask == null || runCatching { request.launch(ask) }.isFailure) HomeRole.openSystemChoice(ctx)
+                }
+            }) { Text(if (default) "Change" else "Use as home", color = Accent) }
+        }
+        Hint("To add an app, swipe up on the home screen, then hold the app and drag it out. Swipe down for notifications. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
+    }
+}
+
+/** Grid and labels of the home screen; also shown on the home screen itself. */
+@Composable
+internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
+    MenuSelect("Columns", (3..6).toList(), l.cols, { "$it" }) { set(l.regrid(cols = it)) }
+    MenuSelect("Rows", (4..8).toList(), l.rows, { "$it" }) { set(l.regrid(rows = it)) }
+    MenuSelect("Dock icons", (3..6).toList(), l.dockSlots, { "$it" }) { set(l.regrid(dockSlots = it)) }
+    ToggleRow("App names", null, l.showLabels) { set(l.copy(showLabels = it)) }
+    ToggleRow("Lock layout", "Nothing moves or gets removed by accident", l.locked) { set(l.copy(locked = it)) }
+}
+
+/** The home screen looks like the drawer until it gets its own icons. */
+@Composable
+private fun HomeIconsPage(c: DrawerConfig, home: HomeLayout, apps: List<AppEntry>, set: (HomeLayout) -> Unit) {
+    Card("Home screen icons") {
+        val own = home.icons != null
+        Segments(listOf("Same as drawer", "Own look"), if (own) 1 else 0) { i ->
+            if ((i == 1) != own) set(home.copy(icons = if (i == 1) IconLook.of(c) else null))
+        }
+        Hint(if (own) "Changes here leave the drawer alone." else "Follows Drawer → Icons and Folders.")
+    }
+    if (home.icons == null) return
+    val change: (DrawerConfig) -> Unit = { set(home.copy(icons = IconLook.of(it), showLabels = it.showAppNames)) }
+    IconControls(home.styled(c), apps, change)
+    FolderIconCard(home.styled(c), change)
+}
+
+// ---------------------------------------------------------------- look
+
+@Composable
+private fun ColoursPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    Card("Colours") {
+        ColourRow("Accent", c.accentColor) { set(c.copy(accentColor = it)) }
+        ColourRow("Panel", c.panelColor) { set(c.copy(panelColor = it)) }
+        LabeledSlider("Panel opacity", "${(c.panelOpacity * 100).roundToInt()}%", c.panelOpacity, 0.3f..1f) { set(c.copy(panelOpacity = it)) }
     }
 }
 
 @Composable
-private fun StyleTab(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported: Boolean) {
-    Card("Colours") {
-        SwatchRow("Accent", TintSwatches, c.accentColor) { set(c.copy(accentColor = it)) }
-        SwatchRow("Panel", PanelSwatches, c.panelColor) { set(c.copy(panelColor = it)) }
-        LabeledSlider("Panel opacity", "${(c.panelOpacity * 100).roundToInt()}%", c.panelOpacity, 0.3f..1f) { set(c.copy(panelOpacity = it)) }
-    }
-    Card("Panel shape") {
+private fun PanelPage(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported: Boolean) {
+    Card("Panel") {
         val bottom = if (c.marginBottom < 0) c.marginV else c.marginBottom
         LabeledSlider("Side margin", "${c.marginH} dp", c.marginH.toFloat(), 0f..48f) { set(c.copy(marginH = it.roundToInt())) }
         LabeledSlider("Top margin", "${c.marginV} dp", c.marginV.toFloat(), 0f..400f) { set(c.copy(marginV = it.roundToInt(), marginBottom = bottom)) }
@@ -318,7 +494,11 @@ private fun StyleTab(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported
         if (c.background == BackgroundMode.BLUR) LabeledSlider("Blur", "${c.blurRadius}", c.blurRadius.toFloat(), 5f..150f) { set(c.copy(blurRadius = it.roundToInt())) }
         if (c.background != BackgroundMode.NONE) LabeledSlider("Dim", "${(c.dimAmount * 100).roundToInt()}%", c.dimAmount, 0f..0.9f) { set(c.copy(dimAmount = it)) }
     }
-    Card("Motion") {
+}
+
+@Composable
+private fun MotionPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
+    Card("Animations") {
         ToggleRow("Opening and closing", "The drawer fades in and slides away", c.animation != OpenAnimation.NONE) {
             set(c.copy(animation = if (it) OpenAnimation.FADE else OpenAnimation.NONE))
         }
@@ -326,21 +506,19 @@ private fun StyleTab(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupported
     }
 }
 
+// ---------------------------------------------------------------- system
+
+private fun splitName(m: SplitMethod) = when (m) {
+    SplitMethod.ACCESSIBILITY -> "System split"
+    SplitMethod.REOPEN_PREVIOUS -> "Reopen previous"
+    SplitMethod.ADJACENT -> "Launch adjacent"
+}
+
 @Composable
-private fun SystemTab(
-    c: DrawerConfig, set: (DrawerConfig) -> Unit, allApps: List<AppEntry>, backupMsg: String?,
-    onExport: () -> Unit, onImport: () -> Unit
-) {
-    HomeCard()
+private fun SplitPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Split screen") {
         Hint("How \"Open in split screen\" works. Try them; phones differ.")
-        MenuSelect("Method", SplitMethod.entries, c.splitMethod, {
-            when (it) {
-                SplitMethod.ACCESSIBILITY -> "System split"
-                SplitMethod.REOPEN_PREVIOUS -> "Reopen previous"
-                SplitMethod.ADJACENT -> "Launch adjacent"
-            }
-        }) { set(c.copy(splitMethod = it)) }
+        MenuSelect("Method", SplitMethod.entries, c.splitMethod, ::splitName) { set(c.copy(splitMethod = it)) }
         val ctx = androidx.compose.ui.platform.LocalContext.current
         var usage by remember { mutableStateOf(com.quickdrawer.app.SplitScreen.hasUsageAccess(ctx)) }
         var a11y by remember { mutableStateOf(com.quickdrawer.app.SplitScreen.accessibilityOn()) }
@@ -363,298 +541,65 @@ private fun SystemTab(
             SplitMethod.ADJACENT -> Hint("Asks Android to open the app next to the current one. Simple, but often just opens fullscreen.")
         }
     }
+}
+
+@Composable
+private fun SpeedPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Speed") {
         ToggleRow("Keep loaded in memory", "Opens instantly. Shows a quiet notification you can hide.", c.keepAlive) { set(c.copy(keepAlive = it)) }
     }
-    val hidden = allApps.filter { it.owner in c.hiddenPackages }.distinctBy { it.owner }
-    WorkCard(c, set)
-    Card("Hidden apps (${hidden.size})") {
-        if (hidden.isEmpty()) Hint("In Edit mode, long-press an app and choose Hide. Hidden apps can still be found in search.")
-        hidden.forEach { a ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Image(a.icon, null, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
-                Spacer(Modifier.width(10.dp))
-                Text(if (a.work != null) "${a.label} (work)" else a.label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = { set(c.copy(hiddenPackages = c.hiddenPackages - a.owner)) }) { Text("Unhide", color = Accent) }
-            }
-        }
+}
+
+@Composable
+private fun BackupPage(onExport: () -> String, onImport: (String) -> Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var backupMsg by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) backupMsg = try {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(onExport().toByteArray()) }
+            "Exported."
+        } catch (e: Exception) { "Export failed: ${e.message}" }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) backupMsg = try {
+            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            if (text != null && onImport(text)) "Imported." else "That file isn't a valid backup."
+        } catch (e: Exception) { "Import failed: ${e.message}" }
     }
     Card("Backup") {
         Hint("Settings, groups, folders, names, order and the home screen. It also works on another phone, but widgets have to be added again there.")
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            androidx.compose.material3.Button(onClick = onExport, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent)) {
+            androidx.compose.material3.Button(onClick = { exportLauncher.launch("the-apps-backup.json") }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent)) {
                 Text("Export", color = Color.Black)
             }
-            androidx.compose.material3.OutlinedButton(onClick = onImport) { Text("Import", color = Accent) }
+            androidx.compose.material3.OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Import", color = Accent) }
         }
         backupMsg?.let { Spacer(Modifier.height(8.dp)); Text(it, color = TextPrimary, fontSize = 13.sp) }
         Hint("Importing replaces your current setup.")
     }
 }
 
-/** Turning The Apps into the phone's home app, trying it first, and going back. */
+/** Background controls shared by app icons and folder icons. */
 @Composable
-private fun HomeCard() {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var enabled by remember { mutableStateOf(HomeRole.isEnabled(ctx)) }
-    var default by remember { mutableStateOf(HomeRole.isDefault(ctx)) }
-    LaunchedEffect(Unit) {
-        HomeStore.load(ctx)
-        while (true) { enabled = HomeRole.isEnabled(ctx); default = HomeRole.isDefault(ctx); kotlinx.coroutines.delay(1000) }
-    }
-    val request = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { default = HomeRole.isDefault(ctx) }
-    Card("Home screen") {
-        ToggleRow("The Apps home screen", "Pages, dock, folders and widgets. Swipe up on it for this drawer.", enabled) { on ->
-            enabled = on
-            HomeRole.setEnabled(ctx, on)
-        }
-        if (!enabled) return@Card
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text(
-                if (default) "✓ This is your home app" else "Not your home app yet", color = if (default) Accent else TextPrimary,
-                fontSize = 14.sp, modifier = Modifier.weight(1f)
-            )
-            if (!default) TextButton(onClick = {
-                runCatching { ctx.startActivity(android.content.Intent(ctx, com.quickdrawer.app.HomeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }) { Text("Try it", color = Accent) }
-            TextButton(onClick = {
-                val ask = if (default) null else HomeRole.requestIntent(ctx)
-                scope.launch {
-                    if (ask == null || runCatching { request.launch(ask) }.isFailure) HomeRole.openSystemChoice(ctx)
-                }
-            }) { Text(if (default) "Change" else "Use as home", color = Accent) }
-        }
-        HomeLayoutControls(HomeStore.layout) { HomeStore.set(ctx, it) }
-        Hint("To add an app, swipe up on the home screen, then hold the app and drag it out. Swipe down for notifications. Its icon look is on the Icons tab. The recent apps screen stays with the phone's own launcher. To go back, turn the first switch off.")
-    }
-}
-
-/** Only on phones with a work profile. */
-@Composable
-private fun WorkCard(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val user = remember { WorkProfile.user(ctx) } ?: return
-    var paused by remember { mutableStateOf(WorkProfile.isPaused(ctx, user)) }
-    LaunchedEffect(Unit) { while (true) { paused = WorkProfile.isPaused(ctx, user); kotlinx.coroutines.delay(1000) } }
-    Card("Work profile") {
-        ToggleRow("Show work apps", "With a briefcase badge; greyed out while paused", c.showWork) { set(c.copy(showWork = it)) }
-        if (c.showWork) MenuSelect(
-            "Work apps go to", listOf<String?>(null) + c.categories.map { it.id }, c.workGroup.takeIf { g -> c.categories.any { it.id == g } },
-            { id -> if (id == null) "Same as personal" else c.categories.firstOrNull { it.id == id }?.name.orEmpty().ifBlank { "(unnamed)" } }
-        ) { set(c.copy(workGroup = it)) }
-        if (WorkProfile.canPause(ctx)) ToggleRow("Work apps on", "Off pauses them: no notifications, can't be opened", !paused) { WorkProfile.setPaused(ctx, user, !it) }
-        else Hint(if (paused) "Work apps are paused. Open one to turn them on." else "Work apps are on.")
-    }
-}
-
-/** Grid and labels of the home screen; also shown on the home screen itself. */
-@Composable
-internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
-    MenuSelect("Columns", (3..6).toList(), l.cols, { "$it" }) { set(l.regrid(cols = it)) }
-    MenuSelect("Rows", (4..8).toList(), l.rows, { "$it" }) { set(l.regrid(rows = it)) }
-    MenuSelect("Dock icons", (3..6).toList(), l.dockSlots, { "$it" }) { set(l.regrid(dockSlots = it)) }
-    ToggleRow("App names", null, l.showLabels) { set(l.copy(showLabels = it)) }
-    ToggleRow("Lock layout", "Nothing moves or gets removed by accident", l.locked) { set(l.copy(locked = it)) }
-}
-
-// ---------------------------------------------------------------- building blocks
-
-@Composable
-private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(SearchBg)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-    ) {
-        Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        content()
-    }
-}
-
-@Composable
-private fun Hint(text: String) {
-    Spacer(Modifier.height(6.dp))
-    Text(text, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
-}
-
-@Composable
-private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = TextPrimary, fontSize = 14.sp)
-            if (subtitle != null) Text(subtitle, color = TextSecondary, fontSize = 12.sp, lineHeight = 15.sp)
-        }
-        Switch(checked = checked, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Accent), modifier = Modifier.padding(vertical = 6.dp))
-    }
-}
-
-@Composable
-private fun LabeledSlider(
-    label: String,
-    valueText: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
+private fun PlateControls(
+    type: PlateType, shape: IconShape, fill: Long, outline: Float, outlineColour: Long,
+    onType: (PlateType) -> Unit, onShape: (IconShape) -> Unit, onFill: (Long) -> Unit,
+    onOutline: (Float) -> Unit, onOutlineColour: (Long) -> Unit
 ) {
-    Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(valueText, color = Accent, fontSize = 14.sp)
+    MenuSelect("Type", PlateType.entries, type, {
+        when (it) { PlateType.NONE -> "None"; PlateType.FILL -> "Fill"; PlateType.OUTLINE -> "Outline"; PlateType.FILL_OUTLINE -> "Fill and outline" }
+    }, onSelect = onType)
+    MenuSelect("Shape", IconShape.entries, shape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }, onSelect = onShape)
+    if (type == PlateType.FILL || type == PlateType.FILL_OUTLINE) {
+        ColourRow("Fill colour", fill, onFill)
     }
-    Slider(
-        value = value,
-        onValueChange = onChange,
-        valueRange = range,
-        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent)
-    )
-}
-
-@Composable
-private fun SwatchRow(title: String, swatches: List<Long>, selected: Long, onSelect: (Long) -> Unit) {
-    Text(title, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
-    // a colour from a preset or backup is listed too, so the current one is always visible
-    val all = if (selected in swatches) swatches else listOf(selected) + swatches
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState())
-    ) {
-        all.forEach { c ->
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color(c))
-                    .border(
-                        width = if (c == selected) 2.dp else 1.dp,
-                        color = if (c == selected) TextPrimary else TextSecondary.copy(alpha = 0.3f),
-                        shape = CircleShape
-                    )
-                    .clickable { onSelect(c) }
-            )
-        }
-    }
-}
-
-/** Fullscreen settings page with a top bar; same slots as AlertDialog so the body stays unchanged. */
-@Composable
-private fun FullscreenPanel(
-    onDismissRequest: () -> Unit,
-    containerColor: Color,
-    titleContentColor: Color,
-    textContentColor: Color,
-    title: @Composable () -> Unit,
-    text: @Composable () -> Unit,
-    confirmButton: @Composable () -> Unit,
-    dismissButton: @Composable () -> Unit
-) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        androidx.compose.material3.Surface(
-            color = containerColor,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    androidx.compose.material3.IconButton(onClick = onDismissRequest) {
-                        androidx.compose.material3.Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = titleContentColor
-                        )
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.material3.LocalContentColor provides titleContentColor,
-                        androidx.compose.material3.LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    ) { Box(Modifier.weight(1f)) { title() } }
-                    dismissButton()
-                    confirmButton()
-                }
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalContentColor provides textContentColor
-                ) { Box(Modifier.weight(1f)) { text() } }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionRow(granted: Boolean, name: String, settingsAction: String) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Text(if (granted) "✓ $name allowed" else "$name not allowed", color = if (granted) Accent else TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        if (!granted) TextButton(onClick = {
-            runCatching { ctx.startActivity(android.content.Intent(settingsAction).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }) { Text("Open settings", color = Accent) }
-    }
-}
-
-/** Setting with many options: one row with the current value; tap to pick from a menu. */
-@Composable
-private fun <T> MenuSelect(
-    title: String,
-    options: List<T>,
-    selected: T,
-    label: (T) -> String,
-    enabled: (T) -> Boolean = { true },
-    onSelect: (T) -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { open = true }
-                .padding(vertical = 10.dp)
-        ) {
-            Text(title, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            // the menu is anchored to the value, so it opens next to it
-            Box {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label(selected), color = Accent, fontSize = 14.sp)
-                Text("  ▾", color = TextSecondary, fontSize = 12.sp)
-            }
-        androidx.compose.material3.DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            containerColor = DialogBg
-        ) {
-            options.forEach { o ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(label(o), color = if (!enabled(o)) TextSecondary else if (o == selected) Accent else TextPrimary) },
-                    enabled = enabled(o),
-                    onClick = { open = false; onSelect(o) }
-                )
-            }
-        }
-            }
-        }
+    if (type == PlateType.OUTLINE || type == PlateType.FILL_OUTLINE) {
+        LabeledSlider("Outline width", "%.1f dp".format(outline), outline, 0.3f..3f) { onOutline((it * 10).roundToInt() / 10f) }
+        ColourRow("Outline colour", outlineColour, onOutlineColour)
     }
 }

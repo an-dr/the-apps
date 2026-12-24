@@ -44,7 +44,7 @@ private fun solidColour(cfg: DrawerConfig, app: AppEntry, accent: Int): Int? = w
     IconColour.WHITE -> android.graphics.Color.WHITE
     IconColour.APP -> pastel(app.mainColour)
     IconColour.ACCENT -> accent
-    IconColour.CUSTOM -> cfg.themedGlyphColor.toInt()
+    IconColour.CUSTOM -> WallpaperColours.argb(cfg.themedGlyphColor)
     else -> null
 }
 
@@ -64,7 +64,7 @@ fun renderIcon(app: AppEntry, cfg: DrawerConfig, accent: Int, size: Int = 144): 
     val r = shapeRadius(cfg.iconShape, s)
     val shapePath = Path().apply { addRoundRect(rect, r, r, Path.Direction.CW) }
 
-    if (hasFill) c.drawPath(shapePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cfg.themedPlateColor.toInt() })
+    if (hasFill) c.drawPath(shapePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WallpaperColours.argb(cfg.themedPlateColor) })
 
     val g = s * cfg.iconScale
     val dst = RectF((s - g) / 2f, (s - g) / 2f, (s + g) / 2f, (s + g) / 2f)
@@ -102,7 +102,7 @@ fun renderIcon(app: AppEntry, cfg: DrawerConfig, accent: Int, size: Int = 144): 
         }
     }
     if (hasOutline) c.drawPath(shapePath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = stroke; color = cfg.themedOutlineColor.toInt()
+        style = Paint.Style.STROKE; strokeWidth = stroke; color = WallpaperColours.argb(cfg.themedOutlineColor)
     })
     return bmp.asImageBitmap()
 }
@@ -122,8 +122,8 @@ private fun tintFilter(col: Int): ColorMatrixColorFilter {
 fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
     val accent = Accent.toArgb()
     val key = listOf(
-        cfg.plateType, cfg.iconShape, cfg.themedPlateColor, cfg.themedOutline, cfg.themedOutlineColor,
-        cfg.iconContent, cfg.iconColour, cfg.themedGlyphColor, cfg.iconScale, accent
+        cfg.plateType, cfg.iconShape, WallpaperColours.argb(cfg.themedPlateColor), cfg.themedOutline, WallpaperColours.argb(cfg.themedOutlineColor),
+        cfg.iconContent, cfg.iconColour, WallpaperColours.argb(cfg.themedGlyphColor), cfg.iconScale, accent
     )
     val cache = remember(key) { IconCache.forLook(key) }
     return remember(key) { { a ->
@@ -181,11 +181,9 @@ val IconPresets = listOf(
     IconPreset("Pastel") { it.copy(iconShape = IconShape.CIRCLE, plateType = PlateType.FILL, themedPlateColor = 0xFF0C0D10, iconContent = IconContent.GLYPH, iconColour = IconColour.APP, iconScale = 0.72f) },
     IconPreset("Square line") { it.copy(iconShape = IconShape.SQUIRCLE, plateType = PlateType.FILL_OUTLINE, themedPlateColor = 0xFF0C0D10, themedOutline = 1f, themedOutlineColor = 0xFF3A3D45, iconContent = IconContent.GLYPH, iconColour = IconColour.WHITE, iconScale = 0.72f) },
     IconPreset("Circle line") { it.copy(iconShape = IconShape.CIRCLE, plateType = PlateType.FILL_OUTLINE, themedPlateColor = 0xFF0C0D10, themedOutline = 1.2f, themedOutlineColor = 0xFF55585F, iconContent = IconContent.GLYPH, iconColour = IconColour.APP, iconScale = 0.7f) },
+    IconPreset("Wallpaper") { it.copy(iconShape = IconShape.CIRCLE, plateType = PlateType.FILL, themedPlateColor = WallpaperColours.choices[0][4], iconContent = IconContent.GLYPH, iconColour = IconColour.CUSTOM, themedGlyphColor = WallpaperColours.accent, iconScale = 0.72f) },
     IconPreset("Framed") { it.copy(iconShape = IconShape.SQUIRCLE, plateType = PlateType.FILL, themedPlateColor = 0xFF1C1C1E, iconContent = IconContent.FULL, iconColour = IconColour.ORIGINAL, iconScale = 0.7f) },
 )
-
-val PlateSwatches = listOf(0xFF0C0D10, 0xFF1C1C1E, 0xFF2A2D35, 0xFF3A3D45, 0xFFF2F2F5, 0xFF1E2A44, 0xFF2B1E3D)
-val OutlineSwatches = listOf(0xFF3A3D45, 0xFF55585F, 0xFF8A8F99, 0xFFFFFFFF, 0xFF7AA2F7, 0xFFF7768E)
 
 /** Folder tile look from settings: either the app icons' background or the folder's own. */
 fun folderLookFor(cfg: DrawerConfig): FolderLook {
@@ -195,13 +193,13 @@ fun folderLookFor(cfg: DrawerConfig): FolderLook {
     val outW = if (cfg.folderSameAsIcons) cfg.themedOutline else cfg.folderOutline
     val outCol = if (cfg.folderSameAsIcons) cfg.themedOutlineColor else cfg.folderOutlineColor
     val fill = when (type) {
-        PlateType.FILL, PlateType.FILL_OUTLINE -> androidx.compose.ui.graphics.Color(fillCol)
+        PlateType.FILL, PlateType.FILL_OUTLINE -> colourOf(fillCol)
         PlateType.OUTLINE -> androidx.compose.ui.graphics.Color.Transparent
         // icons without a plate still need a visible folder tile
         PlateType.NONE -> SearchBg
     }
     val outline = if (type == PlateType.OUTLINE || type == PlateType.FILL_OUTLINE)
-        androidx.compose.foundation.BorderStroke((outW * 1.1f).dp, androidx.compose.ui.graphics.Color(outCol)) else null
+        androidx.compose.foundation.BorderStroke((outW * 1.1f).dp, colourOf(outCol)) else null
     return FolderLook(
         style = cfg.folderStyle,
         fill = fill,

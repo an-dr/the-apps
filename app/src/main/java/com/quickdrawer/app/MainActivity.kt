@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
         HomeActivity.current?.let { it.showDrawer(); finish(); return }
         enableEdgeToEdge()
 
+        com.quickdrawer.app.ui.WallpaperColours.load(this)
         val store = CategoryStore(applicationContext)
         applyColors(store.load())
         KeepAliveService.sync(this)
