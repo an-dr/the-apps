@@ -73,13 +73,16 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
     var groups by remember { mutableStateOf<List<Triple<String, ImageBitmap?, List<AppWidgetProviderInfo>>>?>(null) }
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(setOf<String>()) }
+    androidx.compose.runtime.DisposableEffect(Unit) { println("DBG shown"); onDispose { println("DBG gone") } }
     LaunchedEffect(Unit) {
+        println("DBG loading")
         groups = withContext(Dispatchers.IO) {
             Widgets.providers(ctx).groupBy { it.provider.packageName to it.profile }.map { (from, list) ->
                 val icon = Widgets.appIcon(ctx, list.first())
                 Triple(Widgets.appLabel(ctx, list.first()), icon, list)
             }.sortedBy { it.first.lowercase() }
         }
+        println("DBG loaded ${groups?.size} on ${Thread.currentThread().name}")
     }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
@@ -108,6 +111,7 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
                 )
                 Spacer(Modifier.height(8.dp))
                 val all = groups
+                println("DBG compose ${all?.size}")
                 if (all == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
                 } else {
@@ -117,7 +121,7 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
                         else list.filter { it.loadLabel(ctx.packageManager).lowercase().contains(q) }
                             .takeIf { it.isNotEmpty() }?.let { Triple(app, icon, it) }
                     }
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.onGloballyPositioned { println("DBG list ${it.size}") }.fillMaxSize()) {
                         shown.forEach { (app, icon, list) ->
                             // two apps can have the same name, so the name can't identify them
                             val id = list.first().let { "${it.provider.packageName}|${it.profile}" }
