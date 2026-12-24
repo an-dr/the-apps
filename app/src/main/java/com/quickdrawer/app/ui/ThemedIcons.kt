@@ -138,7 +138,7 @@ fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
 private class CachedIcon(val icon: ImageBitmap, val paused: Boolean, val rendered: ImageBitmap)
 
 /** Greys out a paused app and puts the briefcase badge on a work app. Drawn on top of any icon theme. */
-private fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
+internal fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
     if (app.work == null && !app.paused) return icon
     val src = icon.asAndroidBitmap()
     val s = src.width.toFloat()

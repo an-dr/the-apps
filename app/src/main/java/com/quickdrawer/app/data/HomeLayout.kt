@@ -2,6 +2,9 @@ package com.quickdrawer.app.data
 
 import kotlinx.serialization.Serializable
 
+@Serializable
+enum class TileShape { CIRCLE, ROUNDED, SQUARE }
+
 /**
  * Something on the home screen: an app, a folder (two or more apps) or a widget.
  * x, y, w, h are in cells. On the dock ([HomeLayout.DOCK]) x is the slot and y is always 0.
@@ -17,8 +20,16 @@ data class HomeItem(
     val appKey: String = "",
     val folderName: String = "",
     val folderApps: List<String> = emptyList(),
-    val widgetId: Int = 0
+    /** The widget in front. */
+    val widgetId: Int = 0,
+    /** All widgets sharing this place, in order; empty for a single one. */
+    val stack: List<Int> = emptyList(),
+    /** Outline of an enlarged app or folder; null = as the icon theme has it. */
+    val shape: TileShape? = null
 ) {
+    val widgetIds: List<Int> get() = stack.ifEmpty { listOfNotNull(widgetId.takeIf { it != 0 }) }
+    /** Drawn as a tile that fills its cells, not as an ordinary icon. */
+    val isTile: Boolean get() = !isWidget && (w > 1 || h > 1)
     val isWidget: Boolean get() = widgetId != 0
     val isFolder: Boolean get() = folderApps.isNotEmpty()
     val isApp: Boolean get() = !isWidget && !isFolder
@@ -72,15 +83,20 @@ data class HomeLayout(
 
     /** Moves an item to (x, y); anything in the way goes to the nearest free cells. Null if there is no room. */
     fun move(id: String, page: Int, x: Int, y: Int): HomeLayout? {
-        val item = get(id) ?: return null
-        if (page == DOCK && (item.isWidget || item.w > 1 || item.h > 1)) return null
+        val item = get(id)?.let { if (page == DOCK && !it.isWidget) it.copy(w = 1, h = 1) else it } ?: return null
+        if (page == DOCK && item.isWidget) return null
         if (item.w > colsOf(page) || item.h > rowsOf(page)) return null
         val moved = item.copy(page = page, x = x.coerceIn(0, colsOf(page) - item.w), y = y.coerceIn(0, rowsOf(page) - item.h))
-        val (inTheWay, staying) = items.filter { it.id != id }
-            .partition { it.page == page && overlaps(it, moved.x, moved.y, moved.w, moved.h) }
-        var out = copy(items = staying + moved)
+        return settle(moved)
+    }
+
+    /** Puts [item] where it says; whatever is there moves to the nearest free cells. Null if there is no room. */
+    private fun settle(item: HomeItem): HomeLayout? {
+        val (inTheWay, staying) = items.filter { it.id != item.id }
+            .partition { it.page == item.page && overlaps(it, item.x, item.y, item.w, item.h) }
+        var out = copy(items = staying + item)
         for (o in inTheWay.sortedByDescending { it.w * it.h }) {
-            val (nx, ny) = out.nearestFree(page, o.x, o.y, o.w, o.h) ?: return null
+            val (nx, ny) = out.nearestFree(item.page, o.x, o.y, o.w, o.h) ?: return null
             out = out.copy(items = out.items + o.copy(x = nx, y = ny))
         }
         return out
@@ -88,16 +104,42 @@ data class HomeLayout(
 
     fun resize(id: String, w: Int, h: Int): HomeLayout? {
         val i = get(id) ?: return null
-        if (w < 1 || h < 1 || !fits(i.page, i.x, i.y, w, h, except = id)) return null
-        return replace(i.copy(w = w, h = h))
+        if (w < 1 || h < 1 || i.x + w > colsOf(i.page) || i.y + h > rowsOf(i.page)) return null
+        return settle(i.copy(w = w, h = h))
     }
 
-    /** Drops an app onto another app (making a folder) or into a folder. */
+    /** Drops an app onto another app (making a folder) or into a folder, or a widget onto a widget (making a stack). */
     fun merge(dragged: String, onto: String): HomeLayout? {
         val a = get(dragged) ?: return null
         val b = get(onto) ?: return null
-        if (!a.isApp || b.isWidget || a.id == b.id) return null
+        if (a.id == b.id) return null
+        if (a.isWidget && b.isWidget) return remove(dragged).replace(b.copy(stack = b.widgetIds + a.widgetIds))
+        if (!a.isApp || b.isWidget) return null
         return remove(dragged).replace(b.copy(appKey = "", folderApps = (b.appKeys + a.appKey).distinct())).unfoldSingles()
+    }
+
+    /** Adds a widget to the ones at [id] and brings it to the front. */
+    fun stackOn(id: String, widgetId: Int): HomeLayout = get(id)?.let { replace(it.copy(stack = it.widgetIds + widgetId, widgetId = widgetId)) } ?: this
+
+    /** Brings the next (1) or previous (-1) widget of a stack to the front. */
+    fun turnStack(id: String, step: Int): HomeLayout {
+        val i = get(id)?.takeIf { it.stack.size > 1 } ?: return this
+        return replace(i.copy(widgetId = i.stack[(i.stack.indexOf(i.widgetId) + step + i.stack.size) % i.stack.size]))
+    }
+
+    /** Takes the front widget off a stack; with one left it is an ordinary widget again. */
+    fun dropFront(id: String): HomeLayout {
+        val i = get(id) ?: return this
+        val rest = i.widgetIds - i.widgetId
+        if (rest.isEmpty()) return remove(id)
+        val next = rest[i.widgetIds.indexOf(i.widgetId).coerceAtMost(rest.size - 1)]
+        return replace(i.copy(widgetId = next, stack = if (rest.size > 1) rest else emptyList()))
+    }
+
+    /** Gives the front widget of a stack a place of its own. */
+    fun unstack(id: String, newId: String): HomeLayout {
+        val i = get(id)?.takeIf { it.stack.size > 1 } ?: return this
+        return dropFront(id).add(HomeItem(newId, w = i.w, h = i.h, widgetId = i.widgetId), fromPage = maxOf(0, i.page))
     }
 
     /** Takes an app out of a folder and puts it on the home screen next to it. */

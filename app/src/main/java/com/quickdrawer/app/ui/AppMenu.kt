@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerticalSplit
@@ -78,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.CategoryDef
+import com.quickdrawer.app.data.TileShape
 import kotlin.math.roundToInt
 
 /** Pixel-launcher-style popup next to the long-pressed icon. */
@@ -98,6 +101,10 @@ fun AppMenu(
     editMode: Boolean = false,
     onAddToHome: (() -> Unit)? = null,
     onRemoveFromHome: (() -> Unit)? = null,
+    /** On the home screen: size and outline of the icon. */
+    onResize: (() -> Unit)? = null,
+    shape: TileShape? = null,
+    onShape: ((TileShape?) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -114,6 +121,8 @@ fun AppMenu(
         // Android has no way to open a work app next to another one
         if (onSplit != null && app.work == null) MenuItem(Icons.Rounded.VerticalSplit, "Open in split screen") { run(onSplit) }
         if (onAddToHome != null) MenuItem(Icons.Rounded.Home, "Add to home screen") { run(onAddToHome) }
+        if (onShape != null) ShapeRow(shape) { run { onShape(it) } }
+        if (onResize != null) MenuItem(Icons.Rounded.OpenInFull, "Resize") { run(onResize) }
         if (onRemoveFromHome != null) MenuItem(Icons.Rounded.Close, "Remove from home screen") { run(onRemoveFromHome) }
         if (editMode && appWidgets.isNotEmpty()) {
             MenuItem(
@@ -222,7 +231,10 @@ private fun MenuPopup(title: String, icon: ImageBitmap?, anchor: Rect?, border: 
 
 /** Menu of a widget: its own settings, size, app and removal. [onResize] and [onRemove] are null where the layout is locked. */
 @Composable
-fun WidgetMenu(widgetId: Int, anchor: Rect?, border: BorderStroke?, onResize: (() -> Unit)?, onRemove: (() -> Unit)?, onDismiss: () -> Unit) {
+fun WidgetMenu(
+    widgetId: Int, anchor: Rect?, border: BorderStroke?, onResize: (() -> Unit)?, onRemove: (() -> Unit)?,
+    onStack: (() -> Unit)? = null, onUnstack: (() -> Unit)? = null, onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     val info = remember(widgetId) { Widgets.info(context, widgetId) }
     val title = remember(info) { info?.let { "${Widgets.appLabel(context, it)}: ${it.loadLabel(context.packageManager)}" } ?: "Widget unavailable" }
@@ -236,6 +248,8 @@ fun WidgetMenu(widgetId: Int, anchor: Rect?, border: BorderStroke?, onResize: ((
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         if (onResize != null) MenuItem(Icons.Rounded.OpenInFull, "Resize") { run(onResize) }
+        if (onStack != null) MenuItem(Icons.Rounded.Layers, "Stack another widget") { run(onStack) }
+        if (onUnstack != null) MenuItem(Icons.Rounded.LayersClear, "Take out of the stack") { run(onUnstack) }
         if (info != null) MenuItem(Icons.Rounded.Info, "App info") {
             run {
                 runCatching {
