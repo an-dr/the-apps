@@ -1,5 +1,6 @@
 package com.quickdrawer.app.ui
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.getValue
@@ -7,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
+import kotlin.math.abs
 
 /**
  * A colour setting is a Long: either a fixed colour (0xFFrrggbb) or a reference to one of the phone's wallpaper
@@ -27,21 +30,55 @@ object WallpaperColours {
     val accent = ref(1, 200)
     val panel = ref(4, 900)
 
-    /** Current values; empty where Android has no wallpaper colours (before 12). */
+    /** Current values; empty where there is no way to tell. */
     private var values by mutableStateOf<Map<Long, Int>>(emptyMap())
     val available: Boolean get() = values.isNotEmpty()
 
     fun isRef(value: Long) = value >= BASE
 
-    /** Reads the phone's current colours; cheap, called whenever a screen of ours opens. */
+    /**
+     * Reads the phone's current colours; cheap, called whenever a screen of ours opens. Android's own palette comes
+     * first. Some phones keep that one grey whatever the wallpaper is (Nothing OS), or have none (before
+     * Android 12); then the palette is made from the wallpaper's main colours.
+     */
     fun load(ctx: Context) {
-        if (Build.VERSION.SDK_INT < 31) return
-        val new = choices.flatten().associateWith { v ->
+        val system = if (Build.VERSION.SDK_INT >= 31) system(ctx) else emptyMap()
+        val new = if (system.any { chroma(it.value) > 8f }) system else fromWallpaper(mainColours(ctx)) ?: system
+        if (new != values) values = new
+    }
+
+    private fun chroma(argb: Int) = FloatArray(3).also { ColorUtils.colorToM3HCT(argb, it) }[1]
+
+    private fun mainColours(ctx: Context): List<Int> {
+        if (Build.VERSION.SDK_INT < 27) return emptyList()
+        val c = runCatching { WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull() ?: return emptyList()
+        return listOfNotNull(c.primaryColor, c.secondaryColor, c.tertiaryColor).map { it.toArgb() }
+    }
+
+    /** The same rows and tones as Android's palette, from the hues of [colours]; null if they are all grey. */
+    internal fun fromWallpaper(colours: List<Int>): Map<Long, Int>? {
+        val found = colours.map { c -> FloatArray(3).also { ColorUtils.colorToM3HCT(c, it) } }.filter { it[1] >= 12f }.sortedByDescending { it[1] }
+        val hues = found.fold(emptyList<FloatArray>()) { taken, c ->
+            if (taken.any { val d = abs(it[0] - c[0]); minOf(d, 360f - d) < 25f }) taken else taken + c
+        }
+        val main = hues.firstOrNull() ?: return null
+        val rows = listOf(
+            main[0] to maxOf(main[1], 48f),
+            hues.getOrNull(1)?.let { it[0] to maxOf(it[1], 36f) } ?: (main[0] to 20f),
+            hues.getOrNull(2)?.let { it[0] to maxOf(it[1], 36f) } ?: ((main[0] + 60f) % 360f to 36f),
+            main[0] to 5f, main[0] to 12f
+        )
+        return choices.flatMapIndexed { i, tones -> tones.map { v -> v to ColorUtils.M3HCTToColor(rows[i].first, rows[i].second, lightness((v - BASE) % 10_000)) } }.toMap()
+    }
+
+    /** How light Android draws a tone. */
+    private fun lightness(tone: Long) = if (tone == 50L) 95f else 100f - tone / 10f
+
+    @androidx.annotation.RequiresApi(31)
+    private fun system(ctx: Context): Map<Long, Int> = choices.flatten().associateWith { v ->
             val id = ctx.resources.getIdentifier("system_${names[((v - BASE) / 10_000).toInt()]}_${(v - BASE) % 10_000}", "color", "android")
             if (id != 0) ctx.getColor(id) else DrawerColors.accent.toArgb()
         }
-        if (new != values) values = new
-    }
 
     fun argb(value: Long): Int = if (isRef(value)) values[value] ?: 0xFF7AA2F7.toInt() else value.toInt()
 }

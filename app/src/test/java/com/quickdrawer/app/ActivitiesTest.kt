@@ -190,6 +190,26 @@ class ActivitiesTest {
         h.pause().stop(); add(drawer().get()); assertEquals(2, HomeStore.layout.items.size)
     }
 
+    @Test fun otherAppsCanAskToAddTheirWidget() {
+        val ask = Intent("android.content.pm.action.CONFIRM_PIN_APPWIDGET").setPackage(Phone.ctx.packageName)
+        assertEquals("com.quickdrawer.app.PinActivity", Phone.ctx.packageManager.resolveActivity(ask, 0)?.activityInfo?.name)
+        assertTrue(Robolectric.buildActivity(PinActivity::class.java, ask).create().get().isFinishing) // nothing asked for
+        val info = Phone.widget("com.notes", "List", 110, 110, setup = true)
+        fun request(accepted: Boolean) = org.mockito.Mockito.mock(android.content.pm.LauncherApps.PinItemRequest::class.java).also {
+            org.mockito.Mockito.`when`(it.isValid).thenReturn(true)
+            org.mockito.Mockito.`when`(it.getAppWidgetProviderInfo(org.mockito.Mockito.any())).thenReturn(info)
+            org.mockito.Mockito.`when`(it.accept(org.mockito.Mockito.any())).thenReturn(accepted)
+        }
+        fun open(accepted: Boolean) = Robolectric.buildActivity(PinActivity::class.java, Intent(ask).putExtra(android.content.pm.LauncherApps.EXTRA_PIN_ITEM_REQUEST, request(accepted))).setup().also { running += it; go() }.get()
+        fun add(a: PinActivity) {
+            ui.onAllNodesWithText("Add to home screen").onLast().performClick(); go()
+            shadowOf(a).run { receiveResult(nextStartedActivityForResult.intent, android.app.Activity.RESULT_OK, null) }; go(300); assertTrue(a.isFinishing)
+        }
+        open(true).let { ui.onAllNodesWithText("Cancel").onLast().performClick(); go(300); assertTrue(it.isFinishing) }; assertTrue(HomeStore.layout.items.isEmpty())
+        add(open(false)); assertTrue(HomeStore.layout.items.isEmpty())
+        add(open(true)); assertEquals(2 to 2, HomeStore.layout.items.single().let { it.w to it.h })
+    }
+
     @Test fun foldersAndTheirAppsAreDraggedOutOfTheDrawer() {
         val apps = listOf("com.notes/com.notes.Main", "com.clock/com.clock.Main")
         val trip = com.quickdrawer.app.data.FolderDef("f", "Trip", "all", apps)

@@ -91,6 +91,19 @@
             </intent-filter>
         </activity>
 
+        <!-- "Add to home screen" for widgets inside other apps; Android only asks the current home app -->
+        <activity
+            android:name=".PinActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.QuickDrawer.Translucent">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Optional: system split-screen action for "Open in split screen" -->
         <service
             android:name=".SplitService"
