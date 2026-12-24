@@ -133,7 +133,7 @@ class ActivitiesTest {
         val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 200)).get()
         val screen = Phone.ctx.resources.displayMetrics.heightPixels
         val root = ui.onAllNodes(isRoot()).onFirst(); val x = 400f; val y = screen * 0.8f
-        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; go(100)
+        root.performTouchInput { down(Offset(x, y)); for (i in 1..10) moveTo(Offset(x, y - 12f * i), 16) }; until("drawer coming up") { has("Notes") }
         assertTrue("the panel is still hidden", icon("Notes").fetchSemanticsNode().positionInRoot.y < screen + 200)
         root.performTouchInput { for (i in 1..10) moveTo(Offset(x, y - 120f - 80f * i), 16); up() }; go(1500); assertTrue(a.drawerOpen)
         icon("Social").performClick(); go(); assertTrue(has("Chat"))
