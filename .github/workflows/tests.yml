@@ -45,3 +45,8 @@ jobs:
       - name: Coverage
         if: always()
         run: gradle koverXmlReportDebug --continue -x testDebugUnitTest || gradle koverXmlReportDebug --continue; python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml --missed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: app/build/screenshots
