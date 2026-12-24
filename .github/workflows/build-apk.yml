@@ -28,7 +28,7 @@ jobs:
           gradle-version: 8.11.1
 
       - name: Build APK
-        # stops here if a test fails or less than 85% of the lines are tested (see app/build.gradle.kts)
+        # stops here if a test fails or less than 95% of the lines are tested (see app/build.gradle.kts)
         run: gradle testDebugUnitTest koverXmlReportDebug koverVerifyDebug lintDebug assembleDebug --stacktrace
 
       - name: Coverage

@@ -94,7 +94,7 @@ android {
 // Coverage of the whole app, screens included. Only generated code is left out.
 kover.reports {
     filters.excludes.androidGeneratedClasses()
-    verify.rule("Lines covered by tests, in percent") { minBound(85) }
+    verify.rule("Lines covered by tests, in percent") { minBound(95) }
 }
 
 dependencies {
