@@ -97,14 +97,17 @@ class ScreenshotsTest : DrawerTest() {
 
     /** An app growing out of its icon. */
     @Test fun openingSheet() {
-        val all = labels.mapIndexed { i, n -> app(i, n) }; val o = com.quickdrawer.app.AppOpener()
+        val all = labels.mapIndexed { i, n -> app(i, n) }; val o = com.quickdrawer.app.AppOpener(); var style = com.quickdrawer.app.data.AppOpening.GROW
         val layout = HomeLayout(items = all.take(8).mapIndexed { i, a -> HomeItem("$i", x = i % 4, y = i / 4 * 2, appKey = a.key()) })
         ui.setContent {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, config, layout, {}, 0, 1, DrawerSlide(), { a, r -> o.open(a, r!!, config) }, {}, {}, { _, _, _ -> }); OpeningLayer(o, all) }
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, config, layout, {}, 0, 1, DrawerSlide(), { a, r -> o.open(a, r!!, config, style) }, {}, {}, { _, _, _ -> }); OpeningLayer(o, all) }
         }
         settle(1500); byHand(); val at = centre(icon("Photos"))
         ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }
         repeat(4) { settle(35); shoot("sheet-$it") }
+        for (s in com.quickdrawer.app.data.AppOpening.entries.filter { it.drawn && it != com.quickdrawer.app.data.AppOpening.GROW }) {
+            settle(2500); style = s; ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; settle(60); shoot("sheet-${s.name.lowercase()}")
+        }
     }
 
     /** Halfway between two pages, in each style. */

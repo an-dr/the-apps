@@ -17,12 +17,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.quickdrawer.app.AppOpener
 import com.quickdrawer.app.StartColours
 import com.quickdrawer.app.data.AppEntry
+import com.quickdrawer.app.data.AppOpening
 import com.quickdrawer.app.data.IconShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,20 +58,33 @@ fun OpeningLayer(opener: AppOpener, apps: List<AppEntry>) {
             opener.clear(s)
         }
         Canvas(Modifier.fillMaxSize()) {
-            val p = t.value
-            val full = Rect(Offset.Zero, size)
-            val r = lerpRect(s.from, full, p)
-            val fromCorner = if (s.app == null) 20.dp.toPx() else s.from.minDimension * if (s.look.iconShape == IconShape.CIRCLE) 0.5f else 0.27f
-            val corner = fromCorner + (24.dp.toPx() - fromCorner) * p
-            drawRoundRect(colour, r.topLeft, r.size, CornerRadius(corner), alpha = (p * 6f).coerceIn(0f, 1f))
-            if (icon != null) {
-                // an icon starts as itself; over a widget it comes in as the sheet grows
-                val start = if (s.app != null) s.from.minDimension else s.from.minDimension.coerceAtMost(48.dp.toPx())
-                val i = start + (96.dp.toPx() - start) * p
-                withTransform({ translate(r.center.x - i / 2, r.center.y - i / 2); scale(i / icon.width, i / icon.height, Offset.Zero) }) {
-                    drawImage(icon, alpha = if (s.app != null) 1f else (p * 3f).coerceAtMost(1f))
-                }
-            }
+            // an icon starts as itself; over a widget it comes in as the sheet grows
+            val start = if (s.app != null) s.from.minDimension else s.from.minDimension.coerceAtMost(48.dp.toPx())
+            val corner = if (s.app == null) 20.dp.toPx() else s.from.minDimension * if (s.look.iconShape == IconShape.CIRCLE) 0.5f else 0.27f
+            openingSheet(s.style, s.from, corner, t.value, colour, icon, start, s.app != null)
         }
     }
 }
+
+/** One moment ([p] from 0 to 1) of an app opening; the settings preview draws the same. */
+internal fun DrawScope.openingSheet(style: AppOpening, from: Rect, fromCorner: Float, p: Float, colour: Color, icon: ImageBitmap?, iconStart: Float = from.minDimension, iconStays: Boolean = true) {
+    val iconEnd = size.width * 0.23f
+    fun icon(at: Offset, side: Float, alpha: Float) = icon?.let {
+        withTransform({ translate(at.x - side / 2, at.y - side / 2); scale(side / it.width, side / it.height, Offset.Zero) }) { drawImage(it, alpha = alpha.coerceIn(0f, 1f)) }
+    }
+    if (style == AppOpening.REVEAL) {
+        val reach = from.minDimension / 2 + (size.getDistanceTo(from.center) - from.minDimension / 2) * p
+        drawCircle(colour, reach, from.center, alpha = (p * 6f).coerceIn(0f, 1f))
+        clipPath(Path().apply { addOval(Rect(from.center, reach)) }) { icon(size.center, iconEnd, p * 3f) }
+        return
+    }
+    val (r, visible) = openingWindow(style, from, size.width, size.height, p)
+    val grows = style == AppOpening.GROW
+    val corner = if (grows) fromCorner + (size.width * 0.06f - fromCorner) * p else size.width * 0.06f
+    drawRoundRect(colour, r.topLeft, r.size, CornerRadius(corner), alpha = if (grows) (p * 6f).coerceIn(0f, 1f) else visible)
+    if (grows) icon(r.center, iconStart + (iconEnd - iconStart) * p, if (iconStays) 1f else p * 3f)
+    else icon(r.center, iconEnd * r.width / size.width, visible)
+}
+
+/** From [p] to the corner farthest away. */
+private fun Size.getDistanceTo(p: Offset) = Offset(maxOf(p.x, width - p.x), maxOf(p.y, height - p.y)).getDistance()

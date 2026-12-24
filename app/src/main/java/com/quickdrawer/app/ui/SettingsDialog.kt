@@ -556,6 +556,7 @@ private fun OpeningPage(c: DrawerConfig, homeOn: Boolean, set: (DrawerConfig) ->
     if (!c.inAppAnimations) return AnimationsOff(c, set)
     Card("Opening") {
         MenuSelect("App", AppOpening.entries, c.appOpening, ::openingName) { set(c.copy(appOpening = it)) }
+        if (c.appOpening == AppOpening.SYSTEM) Hint("Your phone decides how this looks, so the preview can only guess.")
         if (homeOn) MenuSelect("Home screen behind it", LaunchBackdrop.entries, c.launchBackdrop, {
             when (it) { LaunchBackdrop.ZOOM -> "Zooms in"; LaunchBackdrop.SINK -> "Sinks back"; LaunchBackdrop.STILL -> "Stays still" }
         }) { set(c.copy(launchBackdrop = it)) }

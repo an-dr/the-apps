@@ -34,13 +34,13 @@ interface OpensApps {
 }
 
 /**
- * Growing out of an icon. Android only lets the phone's own home app animate another app's window freely, so this
- * draws the first half itself: the icon becomes a sheet in the app's colour that grows to the whole screen, and the
- * app's window appears on top of it.
+ * The opening animation. Android only lets the phone's own home app animate another app's window freely; all others
+ * get a plain fade. So this draws the movement itself: a sheet in the app's colour, with its icon, comes in the chosen
+ * way (out of the icon, from below, ...) and the app's window fades in on top once it is ready.
  */
 class AppOpener {
     /** [app] is null when only its package is known, as for a widget. */
-    class Sheet(val from: Rect, val app: AppEntry?, val owner: ComponentName?, val look: DrawerConfig)
+    class Sheet(val from: Rect, val app: AppEntry?, val owner: ComponentName?, val look: DrawerConfig, val style: AppOpening)
 
     var sheet by mutableStateOf<Sheet?>(null)
         private set
@@ -50,16 +50,16 @@ class AppOpener {
     var fromWidget: Int? = null
         private set
 
-    fun open(app: AppEntry, from: Rect, look: DrawerConfig) {
+    fun open(app: AppEntry, from: Rect, look: DrawerConfig, style: AppOpening) {
         fromWidget = null
-        sheet = Sheet(from, app, if (app.shortcut == null) ComponentName(app.packageName, app.activityName) else null, look)
+        sheet = Sheet(from, app, if (app.shortcut == null) ComponentName(app.packageName, app.activityName) else null, look, style)
     }
 
     /** A button in a widget may open its app, or do something without a window: that is only clear once ours is left. */
-    internal fun mayOpen(widget: Int, owner: String?, from: Rect, grow: Boolean) {
+    internal fun mayOpen(widget: Int, owner: String?, from: Rect, style: AppOpening) {
         fromWidget = widget
         // the search box opens see-through, with this window staying in view
-        waiting = if (grow && owner != "com.google.android.googlequicksearchbox") Sheet(from, null, owner?.let { ComponentName(it, "") }, DrawerConfig()) to SystemClock.uptimeMillis() else null
+        waiting = if (style.drawn && owner != "com.google.android.googlequicksearchbox") Sheet(from, null, owner?.let { ComponentName(it, "") }, DrawerConfig(), style) to SystemClock.uptimeMillis() else null
     }
 
     fun onPause() {
@@ -72,23 +72,11 @@ class AppOpener {
     fun clear(done: Sheet) { if (sheet === done) sheet = null }
 }
 
-/**
- * How Android should bring in the window. For another app it ignores animations of our own and only offers to scale
- * it up from a rectangle while it fades in, or to uncover it from one; every style is made out of those two.
- */
-internal fun openingOptions(v: View, style: AppOpening, from: Rect?): Bundle? {
-    val w = v.width; val h = v.height
-    fun grow(x: Float, y: Float, part: Float) = ActivityOptions.makeScaleUpAnimation(v, (w * x).toInt(), (h * y).toInt(), (w * part).toInt(), (h * part).toInt())
-    return when (style) {
-        // over our own sheet, so it only has to fade in
-        AppOpening.GROW -> if (from == null) null else grow(0f, 0f, 1f)
-        AppOpening.REVEAL -> from?.let { ActivityOptions.makeClipRevealAnimation(v, it.left.toInt(), it.top.toInt(), it.width.toInt(), it.height.toInt()) }
-        AppOpening.SLIDE -> grow(0.04f, 0.4f, 0.92f)
-        AppOpening.ZOOM -> grow(0.1f, 0.1f, 0.8f)
-        AppOpening.FADE -> grow(0f, 0f, 1f)
-        AppOpening.SYSTEM -> null
-        AppOpening.NONE -> ActivityOptions.makeCustomAnimation(v.context, 0, 0)
-    }?.toBundle()
+/** How Android should bring in the window itself: over our sheet it only fades in, in its place. */
+internal fun openingOptions(v: View, style: AppOpening): Bundle? = when {
+    style.drawn -> ActivityOptions.makeScaleUpAnimation(v, 0, 0, v.width, v.height).toBundle()
+    style == AppOpening.NONE -> ActivityOptions.makeCustomAnimation(v.context, 0, 0).toBundle()
+    else -> null
 }
 
 /**
@@ -107,8 +95,8 @@ internal class WidgetContext(base: Context, private val widget: Int) : ContextWr
         val host = window as? OpensApps ?: return theirs
         val at = IntArray(2).also(v::getLocationInWindow)
         val from = Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + v.width).toFloat(), (at[1] + v.height).toFloat())
-        host.opener.mayOpen(widget, owner, from, host.openingStyle == AppOpening.GROW)
-        val ours = openingOptions(window.window.decorView, host.openingStyle, from) ?: return theirs
+        host.opener.mayOpen(widget, owner, from, host.openingStyle)
+        val ours = openingOptions(window.window.decorView, host.openingStyle) ?: return theirs
         return Bundle(ours).apply {
             theirs?.keySet()?.forEach { k -> if (!k.contains("anim", true) && !k.endsWith("packageName")) @Suppress("DEPRECATION") when (val x = theirs.get(k)) {
                 is Int -> putInt(k, x); is Boolean -> putBoolean(k, x); is Long -> putLong(k, x); is String -> putString(k, x)

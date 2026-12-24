@@ -280,7 +280,12 @@ enum class SortMode { NAME, MANUAL }
 
 /** How an app's window appears. */
 @Serializable
-enum class AppOpening { GROW, REVEAL, SLIDE, ZOOM, FADE, SYSTEM, NONE }
+enum class AppOpening {
+    GROW, REVEAL, SLIDE, ZOOM, FADE, SYSTEM, NONE;
+
+    /** Drawn by us, so it looks the same on every phone. */
+    val drawn: Boolean get() = this != SYSTEM && this != NONE
+}
 
 /** What the home screen does behind an opening app. */
 @Serializable

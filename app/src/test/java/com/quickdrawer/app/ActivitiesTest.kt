@@ -72,7 +72,7 @@ class ActivitiesTest {
     }
 
     @Test fun drawerClosesAtOnceWithoutTheAnimationOrWithoutTheApp() {
-        val a = drawer(DrawerConfig(keepAlive = false, marginV = 0, appOpening = com.quickdrawer.app.data.AppOpening.FADE)).get()
+        val a = drawer(DrawerConfig(keepAlive = false, marginV = 0, appOpening = com.quickdrawer.app.data.AppOpening.SYSTEM)).get()
         icon("Notes").performClick(); go(300); assertTrue(a.isFinishing)
         val b = drawer().get(); icon("Notes").performClick(); go(300); assertFalse(b.isFinishing); go(1500); assertTrue(b.isFinishing)
     }

@@ -11,10 +11,24 @@ import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppOpening
 import com.quickdrawer.app.data.DrawerConfig
 
+/** Time for the first frames of the sheet: an app that is already running is there almost at once. */
+private const val HEAD_START = 48L
+
 /** Opens an app or a shortcut; [from] is its icon on the screen. */
 fun Activity.launchEntry(entry: AppEntry, from: Rect?, opening: AppOpening = AppOpening.SYSTEM, look: DrawerConfig = DrawerConfig()) {
-    if (this is OpensApps) if (opening == AppOpening.GROW && from != null) opener.open(entry, from, look) else opener.openedFromIcon()
-    val options = openingOptions(window.decorView, opening, from)
+    if (this is OpensApps) {
+        if (opening.drawn && from != null) {
+            opener.open(entry, from, look, opening)
+            window.decorView.postDelayed({ start(entry, opening) }, HEAD_START)
+            return
+        }
+        opener.openedFromIcon()
+    }
+    start(entry, opening)
+}
+
+private fun Activity.start(entry: AppEntry, opening: AppOpening) {
+    val options = openingOptions(window.decorView, opening)
     entry.shortcut?.let { id ->
         val opened = runCatching {
             getSystemService(LauncherApps::class.java).startShortcut(entry.packageName, id, null, options, entry.work ?: Process.myUserHandle())
