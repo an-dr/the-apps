@@ -207,6 +207,21 @@ class ActivitiesTest {
         back(press("com.other")); back(press("com.notes", android.os.Message.obtain())); back(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); assertEquals(n, answers.size)
     }
 
+    @Test fun realIconStaysHiddenUntilTheFlyingOneHasLanded() {
+        val a = home(HomeLayout(seeded = true)).get(); var landed = 0; val icon = ClosingIcon(a) { landed++ }; val done = mutableListOf<android.os.Message>()
+        val hears = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { m -> @Suppress("DEPRECATION") m.data.getParcelable<android.os.Message>("gesture_nav_contract_finish_callback")?.let { done += it }; true })
+        fun start() = icon.start(GestureHome.from(Intent().putExtra("gesture_nav_contract_v1", android.os.Bundle().apply {
+            putParcelable(Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName("a", "b")); putParcelable(Intent.EXTRA_USER, android.os.Process.myUserHandle())
+            putParcelable("android.intent.extra.REMOTE_CALLBACK", android.os.Message.obtain().apply { replyTo = hears })
+        }))!!, Landing(androidx.compose.ui.geometry.Rect(10f, 10f, 60f, 60f), android.graphics.Bitmap.createBitmap(5, 5, android.graphics.Bitmap.Config.ARGB_8888)))
+        fun report(m: android.os.Message) { m.replyTo.send(android.os.Message.obtain().apply { copyFrom(m) }); go(100) }
+        start(); go(300); assertEquals(0, landed); val first = done.first()
+        done.clear(); start(); go(100); assertEquals(0, landed)
+        report(first); assertEquals(0, landed) // about the one before
+        report(done.first()); assertEquals(1, landed)
+        start(); go(3000); assertEquals(2, landed) // Android never answered
+    }
+
     @Test fun otherAppsCanAskToAddAShortcut() {
         val site = android.content.pm.ShortcutInfo.Builder(Phone.ctx, "site").setShortLabel("My site").setIntent(Intent(Intent.ACTION_VIEW)).build()
         fun request(accepted: Boolean): android.os.Parcelable {

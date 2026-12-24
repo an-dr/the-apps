@@ -210,6 +210,8 @@ fun HomeScreen(
     var turning by remember { mutableStateOf<String?>(null) }
     val turned = remember { Animatable(0f) }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
+    /** The pictures enlarged or reshaped icons are drawn from. */
+    val tileIcons = remember { mutableMapOf<String, ImageBitmap>() }
     // leaving for an app and coming back: the whole screen zooms and fades a little
     val zoom = remember { Animatable(1f) }
     val fade = remember { Animatable(1f) }
@@ -464,11 +466,25 @@ fun HomeScreen(
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
                 if (i < 0) null else {
                     val box = iconBounds[item.id]!!
-                    // in a folder or on a large tile the picture lands on top of what is there
-                    closingInto = item.id.takeIf { item.isApp && !item.isTile && item.shape == null }
+                    closingInto = item.id
                     settled = true
-                    val at = if (item.isFolder) spotsIn(item, box).getOrNull(i) ?: plateIn(item, box).square() else box.square()
-                    Landing(at, iconFor(inside[i]).asAndroidBitmap())
+                    // exactly what is there, as it takes its place until it has landed
+                    if (item.isFolder) {
+                        val plate = plateIn(item, box)
+                        val shape = if (item.isTile || item.shape != null) tileShape(item.shape, configNow, with(density) { plate.minDimension.toDp() }) else folderLook.shape ?: RoundedCornerShape(28)
+                        Landing(plate, pictureOf(plate.size, density) {
+                            folderPlate(Rect(Offset.Zero, size), folderLook, shape, 1f)
+                            if (item.isTile) folderPlan(item, inside.size, configNow, box.width, box.height, density.density).rest?.let { folderRest(it.translate(box.topLeft - plate.topLeft)) }
+                            // the first one is in front where they overlap
+                            spotsIn(item, box).withIndex().reversed().forEach { (n, r) ->
+                                if (r != null && (item.isTile || n < previewCount(folderLook.style))) picture(iconFor(inside[n]), r.translate(-plate.left, -plate.top), if (item.isTile) null else folderLook.miniShape)
+                            }
+                        })
+                    } else {
+                        val tile = tileIcons[item.id].takeIf { item.isTile || item.shape != null }
+                        val at = if (tile != null && !nearlySquare(box.width / box.height)) box else box.square()
+                        Landing(at, if (tile == null) iconFor(inside[i]).asAndroidBitmap() else pictureOf(at.size, density) { appTile(inside[i], item.shape, configNow, tile) })
+                    }
                 }
             }
         }
@@ -725,10 +741,10 @@ fun HomeScreen(
                     FolderTile(item, inside, config, folderLook, iconFor, place)
                 }
                 item.isTile && app != null -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    AppTile(app, item.shape, config, iconFor(app), place)
+                    AppTile(app, item.shape, config, iconFor(app), place) { tileIcons[item.id] = it }
                 }
                 item.isFolder -> FolderIcon(inside, config.iconSize.dp, iconFor, null, if (item.shape == null) folderLook else folderLook.copy(shape = tileShape(item.shape, config, config.iconSize.dp)), icon)
-                app != null && item.shape != null -> AppTile(app, item.shape, config, iconFor(app), icon)
+                app != null && item.shape != null -> AppTile(app, item.shape, config, iconFor(app), icon) { tileIcons[item.id] = it }
                 app != null -> Image(iconFor(app), null, icon)
                 // still loading, or the app is unavailable right now
                 else -> Box(icon.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)))

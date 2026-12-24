@@ -54,7 +54,7 @@ internal fun List<FolderMorph>.shows(key: String): Float = minOfOrNull { it.show
 internal fun Rect.scaled(by: Float) = Rect(center - Offset(width * by / 2, height * by / 2), Size(width * by, height * by))
 internal fun Rect.square() = Rect(center - Offset(minDimension / 2, minDimension / 2), Size(minDimension, minDimension))
 
-private fun DrawScope.folderPlate(r: Rect, look: FolderLook, shape: Shape, alpha: Float) {
+internal fun DrawScope.folderPlate(r: Rect, look: FolderLook, shape: Shape, alpha: Float) {
     if (alpha <= 0f || r.width <= 0f) return
     withTransform({ translate(r.left, r.top) }) {
         val outline = shape.createOutline(r.size, layoutDirection, this)
