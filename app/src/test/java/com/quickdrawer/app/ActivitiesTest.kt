@@ -101,6 +101,7 @@ class ActivitiesTest {
         ui.mainClock.autoAdvance = false
         icon("Social").performTouchInput { down(center); advanceEventTime(700); move(); up() }; go()
         ui.onAllNodesWithText("Add widget").onLast().performClick()
+        go()
         ui.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextReplacement("Traffic")
         until("listed") { ui.onAllNodesWithText("Traffic").fetchSemanticsNodes().size > 1 }
         ui.onAllNodesWithText("Traffic").onLast().performClick(); go()
