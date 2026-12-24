@@ -51,7 +51,7 @@ object Shortcuts {
     }
 
     private fun load(ctx: Context) {
-        val query = LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        val query = LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
         val work = WorkProfile.user(ctx)
         // not the home app at the moment, or the phone is still locked: keep what we have
         val found = runCatching { listOfNotNull(Process.myUserHandle(), work).flatMap { service(ctx).getShortcuts(query, it).orEmpty() } }.getOrNull() ?: return

@@ -106,8 +106,8 @@ class ScreenshotsTest : DrawerTest() {
         settle(1500); byHand(); val root = ui.onAllNodes(androidx.compose.ui.test.isRoot())[0]; val from = androidx.compose.ui.geometry.Offset(700f, 1100f)
         for (s in listOf(com.quickdrawer.app.data.PageTransition.FADE, com.quickdrawer.app.data.PageTransition.STACK, com.quickdrawer.app.data.PageTransition.CUBE, com.quickdrawer.app.data.PageTransition.CAROUSEL)) {
             c = c.copy(pageTransition = s); settle(100)
-            root.performTouchInput { down(from); glide(from, from - androidx.compose.ui.geometry.Offset(330f, 0f)) }; settle(100); shoot("swipe-${s.name.lowercase()}")
-            root.performTouchInput { glide(from - androidx.compose.ui.geometry.Offset(330f, 0f), from); up() }; settle(900)
+            root.performTouchInput { down(from); glide(from, from - androidx.compose.ui.geometry.Offset(290f, 0f)) }; settle(100); shoot("swipe-${s.name.lowercase()}")
+            root.performTouchInput { glide(from - androidx.compose.ui.geometry.Offset(290f, 0f), from); up() }; settle(900)
         }
     }
 

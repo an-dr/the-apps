@@ -770,9 +770,13 @@ fun HomeScreen(
                   alpha = fade.value * (1f - 1.5f * l).coerceAtLeast(0f)
               }
           ) {
-            HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = 2, modifier = Modifier.fillMaxSize()) { page ->
-                Box(Modifier.fillMaxSize().graphicsLayer {
-                    if (config.inAppAnimations) pageTransition(config.pageTransition, page - pager.currentPage - pager.currentPageOffsetFraction)
+            // The pager only keeps track of the scrolling. It would cut off pages that a transition moves against it,
+            // so they are placed here.
+            HorizontalPager(pager, userScrollEnabled = false, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) }
+            for (page in (pager.currentPage - 2).coerceAtLeast(0)..(pager.currentPage + 2).coerceAtMost(pageCount - 1)) key(page) {
+                val offset = { page - pager.currentPage - pager.currentPageOffsetFraction }
+                Box(Modifier.offset { IntOffset((offset() * screen.width).roundToInt(), 0) }.fillMaxSize().graphicsLayer {
+                    if (config.inAppAnimations) pageTransition(config.pageTransition, offset())
                 }) {
                     // where the item will land
                     val t = target

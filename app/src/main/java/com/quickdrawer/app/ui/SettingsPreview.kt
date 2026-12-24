@@ -358,7 +358,7 @@ fun SwipePreview(config: DrawerConfig, apps: List<AppEntry>) {
     MovingScreen {
         repeat(2) { page ->
             val offset = { page - ramp(phase.value, 0.15f, 0.4f) + ramp(phase.value, 0.65f, 0.9f) }
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = offset() * size.width }.graphicsLayer { pageTransition(style, offset()) }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { pageTransition(style, offset()); translationX += offset() * size.width }) {
                 PreviewIcons(apps.drop(page * 9).ifEmpty { apps }, 3 + page, iconFor)
             }
         }
