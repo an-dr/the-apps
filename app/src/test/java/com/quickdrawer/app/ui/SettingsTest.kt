@@ -96,12 +96,12 @@ class SettingsTest : DrawerTest() {
         assertGone("Symbol"); toggle("Customise")
         choose("Type", "Fill and outline"); choose("Shape", "Circle"); assertEquals(PlateType.FILL_OUTLINE to IconShape.CIRCLE, config.plateType to config.iconShape)
         colour("Fill colour", "#E5484D"); colour("Outline colour", "#000000"); assertEquals(0xFFE5484D to 0xFF000000, config.themedPlateColor to config.themedOutlineColor)
-        slide(0, 2f); assertEquals(2f, config.themedOutline)
+        slide(0, 0.4f); assertEquals(0.4f, config.plateOpacity); slide(1, 2f); assertEquals(2f, config.themedOutline)
         choose("Style", "Glyph")
         for (c in listOf("Original", "Muted", "Grey", "White", "App pastel", "Accent", "Custom")) choose("Colour", c)
         assertEquals(IconColour.CUSTOM, config.iconColour); colour("Custom colour", "#0091FF"); assertEquals(0xFF0091FF, config.themedGlyphColor)
-        slide(1, 1f); assertEquals(1f, config.iconScale)
-        slide(2, 60f); assertEquals(60, config.iconSize); slide(3, 14f); assertEquals(14, config.labelSize)
+        slide(2, 1f); assertEquals(1f, config.iconScale)
+        slide(3, 60f); assertEquals(60, config.iconSize); slide(4, 14f); assertEquals(14, config.labelSize)
         choose("Label lines", "2"); assertEquals(2, config.labelLines); toggle("App names"); assertFalse(config.showAppNames)
     }
 
@@ -112,10 +112,10 @@ class SettingsTest : DrawerTest() {
         toggle("App count badge"); toggle("Same background as app icons"); assertFalse(config.folderSameAsIcons)
         choose("Type", "Outline"); choose("Shape", "Square"); colour("Outline colour", "#FFFFFF"); slide(0, 1.5f)
         assertEquals(PlateType.OUTLINE to IconShape.SQUARE, config.folderPlateType to config.folderShape)
-        choose("Type", "Fill"); colour("Fill colour", "#161922"); assertEquals(0xFF161922, config.folderPlateColor)
+        choose("Type", "Fill"); colour("Fill colour", "#161922"); assertEquals(0xFF161922, config.folderPlateColor); slide(0, 0.7f); assertEquals(0.7f, config.folderPlateOpacity)
         toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.openFolder.columns); assertFalse(config.openFolder.anchored)
         toggle("Full width"); toggle("Folder name"); choose("App names in folders", "Hide"); toggle("Same icon size as outside"); toggle("Colour from the panel"); colour("Folder colour", "#E5484D"); toggle("Border")
-        slide(0, 60f); slide(1, 20f); slide(2, 0.5f); slide(3, 10f); slide(4, 0.2f)
+        slide(1, 60f); slide(2, 20f); slide(3, 0.5f); slide(4, 10f); slide(5, 0.2f)
         assertEquals(FolderView(false, 4, false, 60, false, false, 0xFFE5484D, 0.5f, 10, 20, 0.2f, false), config.openFolder)
         toggle("Colour from the panel"); toggle("Same icon size as outside"); assertNull(config.openFolder.colour); assertEquals(0, config.openFolder.iconSize)
     }

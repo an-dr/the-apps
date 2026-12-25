@@ -234,8 +234,17 @@ private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<App
 @Composable
 private fun HomeScreen(modifier: Modifier) = Box(modifier.wallpaper())
 
+private val WallpaperBrush = Brush.linearGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFF2B4A6B), Color(0xFFD9A08B)))
+
+/** A wallpaper with lines fine enough to show what blur does to them. */
+private fun Modifier.finePattern() = this.background(WallpaperBrush).drawBehind {
+    val step = 11.dp.toPx()
+    var x = -size.height
+    while (x < size.width) { drawLine(Color.White.copy(alpha = 0.3f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 2.dp.toPx()); x += step }
+}
+
 private fun Modifier.wallpaper() =
-    this.background(Brush.linearGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFF2B4A6B), Color(0xFFD9A08B))))
+    this.background(WallpaperBrush)
         .drawBehind {
             val cell = 84.dp.toPx()
             val icon = 52.dp.toPx()
@@ -263,7 +272,7 @@ private fun BlurredWallpaper(blur: Int, size: Dp, corner: Float, area: () -> and
                 val whole = area()?.takeIf { it.isAttached }?.size ?: androidx.compose.ui.unit.IntSize(c.maxWidth, c.maxHeight)
                 val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(whole.width, whole.height))
                 layout(c.maxWidth, c.maxHeight) { p.place(-at.x, -at.y) }
-            }.blur(blur.dp).wallpaper()
+            }.blur(blur.dp).finePattern()
         )
     }
 }
@@ -295,7 +304,7 @@ fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>,
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .onPlaced { area = it }
-            .then(if (wallpaperBlur != null) Modifier.wallpaper() else Modifier.background(CardBg))
+            .then(if (wallpaperBlur != null) Modifier.finePattern() else Modifier.background(CardBg))
             .border(1.dp, TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
             .padding(vertical = 14.dp, horizontal = 6.dp)
             .clearAndSetSemantics {}
