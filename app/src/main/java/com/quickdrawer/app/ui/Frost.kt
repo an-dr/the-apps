@@ -9,8 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -38,8 +40,15 @@ internal class Frost private constructor(private val region: Drawable) {
         if (radius != this.radius) { this.radius = radius; attempt { call(region, "setBlurRadius", radius) } }
     }
 
-    fun strength(s: Float) { region.alpha = (s.coerceIn(0f, 1f) * 255).roundToInt() }
-    fun draw(canvas: android.graphics.Canvas) = region.draw(canvas)
+    /** Android leaves a fully faded region out of the picture, so it has to be drawn anew once it is back. */
+    private var there by mutableStateOf(false)
+
+    fun strength(s: Float) {
+        region.alpha = (s.coerceIn(0f, 1f) * 255).roundToInt()
+        there = region.alpha > 0
+    }
+    /** Reads [there]: whoever draws this does it again when that changes. */
+    fun draw(canvas: android.graphics.Canvas) { if (there) region.draw(canvas) }
     fun gone() { region.setVisible(false, false) }
 
     companion object {
