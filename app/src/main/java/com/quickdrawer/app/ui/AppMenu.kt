@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -234,7 +235,7 @@ private fun MenuPopup(title: String, icon: ImageBitmap?, anchor: Rect?, border: 
 @Composable
 fun WidgetMenu(
     widgetId: Int, anchor: Rect?, border: BorderStroke?, onResize: (() -> Unit)?, onRemove: (() -> Unit)?,
-    onStack: (() -> Unit)? = null, onUnstack: (() -> Unit)? = null, /** For the app's own widgets. */ onSetup: (() -> Unit)? = null, onDismiss: () -> Unit
+    onStack: (() -> Unit)? = null, onUnstack: (() -> Unit)? = null, /** For the app's own widgets. */ onSetup: (() -> Unit)? = null, /** For those of other apps. */ onBlur: (() -> Unit)? = null, onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val info = remember(widgetId) { Widgets.info(context, widgetId) }
@@ -250,6 +251,7 @@ fun WidgetMenu(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         if (onResize != null) MenuItem(Icons.Rounded.OpenInFull, "Resize") { run(onResize) }
+        if (info != null && onBlur != null) MenuItem(Icons.Rounded.BlurOn, "Blur behind it") { run(onBlur) }
         if (onStack != null) MenuItem(Icons.Rounded.Layers, "Stack another widget") { run(onStack) }
         if (onUnstack != null) MenuItem(Icons.Rounded.LayersClear, "Take out of the stack") { run(onUnstack) }
         if (info != null) MenuItem(Icons.Rounded.Info, "App info") {

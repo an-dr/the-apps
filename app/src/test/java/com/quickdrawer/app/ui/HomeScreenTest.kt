@@ -468,6 +468,46 @@ class HomeScreenTest : ScreenTest() {
         assertTrue("$w", w < size.width); screen().performTouchInput { up() }; go(900); assertEquals(ids[1], layout["w"]!!.widgetId)
     }
 
+    /** A picture of a widget: a see-through panel 10 px in from each side, with corners of 40 px and something on it. */
+    private fun widgetPicture(w: Int, h: Int, alpha: Int) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+        val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.color = android.graphics.Color.argb(alpha, 20, 20, 20); c.drawRoundRect(10f, 10f, w - 10f, h - 10f, 40f, 40f, p)
+        p.color = android.graphics.Color.WHITE; c.drawRect(60f, 60f, w / 2f, 80f, p)
+    }
+
+    @Test fun otherAppsWidgetsGetBlurWhereTheyAreSeeThrough() {
+        var alpha = 150; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear()
+        WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), alpha)) }
+        try {
+            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); val all = regions(); open(); val on = cell(0.5f, 2.5f)
+            assertEquals(0, looks); assertTrue(all.isEmpty()) // nothing happens unless asked for
+            fun slide(i: Int, to: Float) { ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[i].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(to) }; go(900); drawOnGpu() }
+            // the picture is examined in the background
+            fun until(what: () -> Boolean) { for (i in 1..40) { if (what()) return; Thread.sleep(20); go(400) }; assertTrue(what()) }
+            hold(on); press("Blur behind it"); until { WidgetPlates.found[5] != null }; assertShows("Off")
+            slide(0, 24f); assertEquals(24, layout.blurOf(5).radius)
+            val b = all.last { it.inPicture }.bounds; val w = Phone.ctx.resources.displayMetrics.density.let { (cellW() * 2 - 8 * it) }
+            assertEquals(10, b.left); assertEquals(10, b.top); assertTrue("$b $w", b.width() < w); assertEquals(255, all.last().strength)
+            press("Whole widget"); drawOnGpu(); assertEquals(0, all.last { it.inPicture }.bounds.left); slide(1, 40f); assertEquals(40, layout.blurOf(5).corners)
+            press("Its background"); press("Done"); assertGone("Blur behind the widget")
+            // the app draws it solid now
+            alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5] == null }
+            hold(on); press("Blur behind it"); assertTrue(ui.onAllNodes(androidx.compose.ui.test.hasText("No see-through background", substring = true)).fetchSemanticsNodes().isNotEmpty())
+            slide(0, 0f); press("Done"); change { layout = layout.copy(widgetBlurs = layout.widgetBlurs + (99 to com.quickdrawer.app.data.WidgetBlur(3))).withBlur(5, com.quickdrawer.app.data.WidgetBlur(9)) }
+            assertEquals(setOf(5), layout.widgetBlurs.keys)
+        } finally { WidgetPlates.copy = real; WidgetPlates.found.clear() }
+    }
+
+    @Test fun backgroundsOfWidgetsAreFound() {
+        fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height) { x, y -> b.getPixel(x, y) ushr 24 }
+        val p = plate(widgetPicture(400, 300, 120))!!; val size = androidx.compose.ui.geometry.Size(400f, 300f)
+        p.within(size).run { assertEquals(10f, left, 1f); assertEquals(10f, top, 1f); assertEquals(390f, right, 1f); assertEquals(290f, bottom, 1f) }
+        assertEquals(40f, p.corners * 280f, 5f); assertEquals(590f, p.within(androidx.compose.ui.geometry.Size(600f, 300f)).right, 1f)
+        assertNull(plate(widgetPicture(400, 300, 255))); assertNull(plate(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
+        assertNull(plate(widgetPicture(20, 20, 120))); assertNull(plateOf(100, 100) { _, _ -> 0 })
+        assertNull(plateOf(400, 300) { x, _ -> if (x in 150..250) 0 else 120 }) // two cards
+    }
+
     @Test fun marginsUnderTheStatusBarInLandscape() {
         assertEquals(12f to 12f, marginsTurned(400f, 12f, 0f, 300f)); assertEquals(38f to 38f, marginsTurned(400f, 12f, 38f, 300f))
         assertEquals(38f to 12f, marginsTurned(400f, 12f, 38f, 350f)); assertEquals(38f to 4f, marginsTurned(400f, 12f, 38f, 390f)) // the dock comes first
