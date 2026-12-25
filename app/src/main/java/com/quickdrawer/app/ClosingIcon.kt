@@ -78,8 +78,7 @@ class ClosingIcon(private val activity: Activity, private val onLanded: () -> Un
     private fun dropBlur() {
         val old = blur ?: return
         blur = null
-        if (Build.VERSION.SDK_INT >= 29) runCatching { SurfaceControl.Transaction().use { it.reparent(old, null).apply() } }
-        old.release()
+        if (Build.VERSION.SDK_INT >= 29) { runCatching { SurfaceControl.Transaction().use { it.reparent(old, null).apply() } }; old.release() }
     }
 
     /** Done, or the user touched the screen already. */

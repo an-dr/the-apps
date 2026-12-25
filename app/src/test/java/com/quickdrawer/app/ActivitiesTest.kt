@@ -233,23 +233,25 @@ class ActivitiesTest {
     @Test fun realIconStaysHiddenUntilTheFlyingOneHasLanded() {
         val a = home(HomeLayout(seeded = true)).get(); var landed = 0; val icon = ClosingIcon(a) { landed++ }; val done = mutableListOf<android.os.Message>()
         val hears = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { m -> @Suppress("DEPRECATION") m.data.getParcelable<android.os.Message>("gesture_nav_contract_finish_callback")?.let { done += it }; true })
-        var blur: LandingBlur? = null
         fun start() = icon.start(GestureHome.from(Intent().putExtra("gesture_nav_contract_v1", android.os.Bundle().apply {
             putParcelable(Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName("a", "b")); putParcelable(Intent.EXTRA_USER, android.os.Process.myUserHandle())
             putParcelable("android.intent.extra.REMOTE_CALLBACK", android.os.Message.obtain().apply { replyTo = hears })
-        }))!!, Landing(androidx.compose.ui.geometry.Rect(10f, 10f, 60f, 60f), android.graphics.Bitmap.createBitmap(5, 5, android.graphics.Bitmap.Config.ARGB_8888), blur))
+        }))!!, Landing(androidx.compose.ui.geometry.Rect(10f, 10f, 60f, 60f), android.graphics.Bitmap.createBitmap(5, 5, android.graphics.Bitmap.Config.ARGB_8888)))
         fun report(m: android.os.Message) { m.replyTo.send(android.os.Message.obtain().apply { copyFrom(m) }); go(100) }
         start(); go(300); assertEquals(0, landed); val first = done.first()
         done.clear(); start(); go(100); assertEquals(0, landed)
         report(first); assertEquals(0, landed) // about the one before
         report(done.first()); assertEquals(1, landed)
         start(); go(3000); assertEquals(2, landed) // Android never answered
-        // blur goes along as a layer of the same surface, where Android has that
-        val real = com.quickdrawer.app.ui.Frost.call; val regions = mutableListOf<FloatArray>()
-        com.quickdrawer.app.ui.Frost.call = { on, name, args -> if (name == "setBlurRegions") @Suppress("UNCHECKED_CAST") regions.addAll(args[1] as Array<FloatArray>); real(on, name, args) }
-        blur = LandingBlur(androidx.compose.ui.geometry.Rect(2f, 3f, 48f, 47f), 11f, 20); done.clear(); start(); go(300)
-        assertEquals(listOf(20f, 1f, 2f, 3f, 48f, 47f, 11f, 11f, 11f, 11f), regions.first().toList()); start(); go(300); report(done.last()); assertEquals(3, landed); assertEquals(2, regions.size)
-        com.quickdrawer.app.ui.Frost.call = { _, _, _ -> throw NoSuchMethodException() }; start(); go(300); report(done.last()); assertEquals(4, landed)
+    }
+
+    @Test fun blurTravelsOnTheSurfaceOfTheClosingIcon() {
+        val real = com.quickdrawer.app.ui.Frost.call; val regions = mutableListOf<FloatArray>(); val names = mutableListOf<String>()
+        com.quickdrawer.app.ui.Frost.call = { on, name, args -> names += name; if (name == "setBlurRegions") @Suppress("UNCHECKED_CAST") regions.addAll(args[1] as Array<FloatArray>); real(on, name, args) }
+        val surface = android.view.SurfaceControl.Builder().setName("icon").build(); val blur = LandingBlur(androidx.compose.ui.geometry.Rect(2f, 3f, 48f, 47f), 11f, 20)
+        assertNotNull(com.quickdrawer.app.ui.Frost.behind(surface, blur)); assertEquals(listOf("setEffectLayer", "setBlurRegions"), names)
+        assertEquals(listOf(20f, 1f, 2f, 3f, 48f, 47f, 11f, 11f, 11f, 11f), regions.single().toList())
+        com.quickdrawer.app.ui.Frost.call = { _, _, _ -> throw NoSuchMethodException() }; assertNull(com.quickdrawer.app.ui.Frost.behind(surface, blur)) // then without
     }
 
     @Test fun otherAppsCanAskToAddAShortcut() {
