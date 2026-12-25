@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.quickdrawer.app.data.forDrawer
+import com.quickdrawer.app.data.StyleStore
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
 import kotlinx.coroutines.flow.filterNotNull
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity(), OpensApps {
 
         com.quickdrawer.app.ui.WallpaperColours.load(this)
         val store = CategoryStore(applicationContext)
+        StyleStore.load(this)
         applyColors(store.load())
         KeepAliveService.sync(this)
         AppWatcher.start(this)
@@ -73,7 +76,7 @@ class MainActivity : ComponentActivity(), OpensApps {
                     setConfig = { config = it },
                     blurSupported = blurSupported,
                     onLaunchApp = { entry, bounds -> 
-                        launchEntry(entry, bounds, config.opening, config)
+                        launchEntry(entry, bounds, config.opening, config.forDrawer())
                         if (opener.sheet == null) finish() else {
                             leaving = true
                             window.decorView.postDelayed({ if (leaving) finish() }, 1200) // the app didn't open

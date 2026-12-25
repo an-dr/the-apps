@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,11 +74,11 @@ import kotlinx.coroutines.withContext
 
 /** Fullscreen widget picker: search, apps collapsed with their widgets folded underneath. */
 @Composable
-fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit) {
+fun WidgetPicker(ownStyle: com.quickdrawer.app.data.Style? = null, onOwn: ((com.quickdrawer.app.data.OwnKind) -> Unit)? = null, onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var groups by remember { mutableStateOf<List<Triple<String, ImageBitmap?, List<AppWidgetProviderInfo>>>?>(null) }
     var query by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(setOf<String>()) }
+    var expanded by remember { mutableStateOf(setOf("own")) }
     LaunchedEffect(Unit) {
         groups = withContext(Background.dispatcher) {
             Widgets.providers(ctx).groupBy { it.provider.packageName to it.profile }.map { (from, list) ->
@@ -122,29 +123,19 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
                         else list.filter { it.loadLabel(ctx.packageManager).lowercase().contains(q) }
                             .takeIf { it.isNotEmpty() }?.let { Triple(app, icon, it) }
                     }
+                    val kinds = if (onOwn == null) emptyList() else com.quickdrawer.app.data.OwnKind.entries.filter { q.isEmpty() || "the apps ${it.title} ${it.about}".lowercase().contains(q) }
                     LazyColumn(Modifier.fillMaxSize()) {
+                        if (kinds.isNotEmpty()) {
+                            val open = q.isNotEmpty() || "own" in expanded
+                            item(key = "own") { PickerHeader("The Apps", null, kinds.size, open) { expanded = if ("own" in expanded) expanded - "own" else expanded + "own" } }
+                            if (open) item(key = "own-widgets") { OwnWidgetChoices(kinds, ownStyle ?: com.quickdrawer.app.data.BuiltInStyles.first()) { onOwn!!(it) } }
+                        }
                         shown.forEach { (app, icon, list) ->
                             // two apps can have the same name, so the name can't identify them
                             val id = list.first().let { "${it.provider.packageName}|${it.profile}" }
                             val open = q.isNotEmpty() || id in expanded
                             item(key = "app:$id") {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { expanded = if (id in expanded) expanded - id else expanded + id }
-                                        .padding(horizontal = 8.dp, vertical = 10.dp)
-                                ) {
-                                    if (icon != null) Image(icon, null, Modifier.size(36.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(app, color = TextPrimary, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                                    Text("${list.size}", color = TextSecondary, fontSize = 13.sp)
-                                    androidx.compose.material3.Icon(
-                                        if (open) androidx.compose.material.icons.Icons.Rounded.ExpandLess else androidx.compose.material.icons.Icons.Rounded.ExpandMore,
-                                        null, tint = TextSecondary
-                                    )
-                                }
+                                PickerHeader(app, icon, list.size, open) { expanded = if (id in expanded) expanded - id else expanded + id }
                             }
                             if (open) items(list, key = { "${it.provider.flattenToString()}|${it.profile}" }) { p -> WidgetChoice(p) { onPick(p) } }
                         }
@@ -153,6 +144,19 @@ fun WidgetPicker(onPick: (AppWidgetProviderInfo) -> Unit, onDismiss: () -> Unit)
             }
         }
     }
+}
+
+@Composable
+private fun PickerHeader(name: String, icon: ImageBitmap?, count: Int, open: Boolean, onClick: () -> Unit) = Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp)
+) {
+    if (icon != null) Image(icon, null, Modifier.size(36.dp))
+    else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Widgets, null, tint = Accent, modifier = Modifier.size(36.dp).padding(4.dp))
+    Spacer(Modifier.width(12.dp))
+    Text(name, color = TextPrimary, fontSize = 16.sp, modifier = Modifier.weight(1f))
+    Text("$count", color = TextSecondary, fontSize = 13.sp)
+    androidx.compose.material3.Icon(if (open) androidx.compose.material.icons.Icons.Rounded.ExpandLess else androidx.compose.material.icons.Icons.Rounded.ExpandMore, null, tint = TextSecondary)
 }
 
 /** Compact entry for the app long-press menu: preview, name, size, and where to add it. */

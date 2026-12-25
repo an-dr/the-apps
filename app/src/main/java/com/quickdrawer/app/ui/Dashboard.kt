@@ -285,7 +285,9 @@ fun Dashboard(
 
             widgetMenu?.let { (id, at) ->
                 val item = items.firstOrNull { it.id == id }
+                val placeHere = LocalWidgetPlace.current
                 if (item != null) WidgetMenu(
+                    onSetup = { placeHere.onSetup(item.widgetId) }, widgetId =
                     item.widgetId, at, menuBorder,
                     onResize = {}, // the handles are already showing; closing the menu uncovers them
                     onRemove = { selected = null; onRemove(item) },
@@ -466,7 +468,7 @@ fun Dashboard(
                                 } else Modifier
                             )
                             .then(if (isSel) Modifier.border(2.dp, Accent, RoundedCornerShape(18.dp)) else Modifier)
-                            .clip(RoundedCornerShape(18.dp))
+                            .then(if (item.widgetId < 0) Modifier else Modifier.clip(RoundedCornerShape(18.dp)))
                     ) {
                         if (item.isApp) {
                             val app = apps[item.appKey]
@@ -605,6 +607,7 @@ private fun key(k: Any, content: @Composable () -> Unit) = androidx.compose.runt
 
 @Composable
 internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (AppWidgetHostView) -> Unit = {}) {
+    if (id < 0) return OwnWidgetHost(id)
     val ctx = LocalContext.current
     // looked up again on [refresh]: right after a reboot or during an update the widget can be briefly missing
     val info = remember(id, refresh) { Widgets.info(ctx, id) }

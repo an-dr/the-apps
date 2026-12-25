@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import com.quickdrawer.app.data.forDrawer
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.CategoryStore
 import com.quickdrawer.app.data.DashGrid
@@ -50,6 +51,10 @@ class DrawerSlide {
     /** Where it is heading, or resting. */
     var open by mutableStateOf(false)
         private set
+    /** Counts how often the search was asked for by a widget. */
+    var searches by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    fun search() { searches++; settle(true) }
     val level: Float get() = shown * (1f - pulledAway)
     /** Pixels between closed and open: from the panel's top edge touching the bottom of the screen to its place. */
     var travel = 0f
@@ -103,14 +108,16 @@ fun saveConfig(ctx: Context, old: DrawerConfig, new: DrawerConfig, set: (DrawerC
 /** The home screen lives in its own file; a backup carries both. */
 fun exportBackup(ctx: Context, config: DrawerConfig): String {
     HomeStore.load(ctx)
-    return CategoryStore(ctx.applicationContext).exportJson(config.copy(home = HomeStore.layout))
+    return CategoryStore(ctx.applicationContext).exportJson(config.copy(home = HomeStore.layout, styles = com.quickdrawer.app.data.StyleStore.book))
 }
 
 /** False if [text] isn't a backup. */
 fun importBackup(ctx: Context, text: String, change: (DrawerConfig) -> Unit): Boolean {
     val backup = CategoryStore(ctx.applicationContext).importJson(text) ?: return false
     backup.home?.let { HomeStore.set(ctx, it) }
-    change(backup.copy(home = null))
+    // one from before there were styles is turned into them, like the app itself was
+    com.quickdrawer.app.data.StyleStore.set(ctx, backup.styles?.takeIf { it.uses.isNotEmpty() } ?: com.quickdrawer.app.data.StyleBook.from(backup, HomeStore.layout).copy(widgets = com.quickdrawer.app.data.StyleStore.book.widgets))
+    change(backup.copy(home = null, styles = null))
     KeepAliveService.sync(ctx)
     return true
 }
@@ -134,7 +141,8 @@ fun DrawerHost(
     closeSignal: Int = 0,
     hosted: Boolean = false,
     active: () -> Boolean = { true },
-    resetSignal: Int = 0
+    resetSignal: Int = 0,
+    searchSignal: Int = 0
 ) {
     val change: (DrawerConfig) -> Unit = { saveConfig(activity, currentConfig(), it, setConfig) }
     val labelled = remember(apps, config.customLabels, config.showWork) {
@@ -145,7 +153,7 @@ fun DrawerHost(
     DrawerScreen(
         apps = labelled,
         isLoading = isLoading,
-        config = config,
+        config = remember(config, com.quickdrawer.app.data.StyleStore.book) { config.forDrawer() },
         onConfigChange = change,
         onLaunchApp = { entry, bounds -> onLaunchApp(entry, bounds) },
         onAddWidget = { gid, info ->
@@ -177,6 +185,7 @@ fun DrawerHost(
         onImport = { importBackup(activity, it, change) },
         hosted = hosted,
         active = active,
-        resetSignal = resetSignal
+        resetSignal = resetSignal,
+        searchSignal = searchSignal
     )
 }

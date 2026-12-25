@@ -111,6 +111,8 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.Velocity
 import com.quickdrawer.app.data.BorderStyle
 import com.quickdrawer.app.data.margins
+import com.quickdrawer.app.data.StyleStore
+import com.quickdrawer.app.data.StyleUse
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -185,7 +187,9 @@ fun DrawerScreen(
     /** Hosted and waiting off screen: must not react to Back. */
     active: () -> Boolean = { true },
     /** Counts up when a hosted drawer has closed: back to the first group, without search or edit mode. */
-    resetSignal: Int = 0
+    resetSignal: Int = 0,
+    /** Opens the search when it changes. */
+    searchSignal: Int = 0
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
@@ -366,6 +370,9 @@ fun DrawerScreen(
     var searchOpen by remember { mutableStateOf(false) }
     val searchScope = rememberCoroutineScope()
     val revealSearch: () -> Unit = { searchOpen = true }
+    LaunchedEffect(searchSignal) { if (searchSignal > 0) searchOpen = true }
+    /** One of our own widgets being set up. */
+    var settingUp by remember { mutableStateOf<Int?>(null) }
     // Over-scroll gestures on the app list:
     //  - pull DOWN at the top: the drawer follows the finger and closes on release (past the threshold)
     //  - push UP past the end, or swipe up out of the tab bar: the drawer lifts and release past the threshold opens search
@@ -625,6 +632,8 @@ fun DrawerScreen(
                 val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     val toggle: (AppItem) -> Unit = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key }
                     val dashBlock: @Composable (String, com.quickdrawer.app.data.DashStrip?, androidx.compose.ui.unit.Dp, androidx.compose.foundation.gestures.ScrollableState?) -> Unit = { catId, strip, cell, scroll ->
+                        val placeHere = remember { WidgetPlace(StyleUse.DRAWER_WIDGETS, onSearch = { searchOpen = true }, onSetup = { settingUp = it }) }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides placeHere) {
                         Dashboard(
                             items = config.dash.filter { it.groupId == catId },
                             rows = config.dashRowsFor(catId),
@@ -669,6 +678,7 @@ fun DrawerScreen(
                                 onConfigChange(config.copy(dash = config.dash.filterNot { it.id == r.id }))
                             }
                         )
+                        }
                     }
 
                     fun hasDash(catId: String) = selectMode || config.dash.any { it.groupId == catId }
@@ -1162,8 +1172,17 @@ fun DrawerScreen(
         )
     }
 
+    settingUp?.let { OwnWidgetEditor(it, StyleUse.DRAWER_WIDGETS) { settingUp = null } }
     widgetPickerFor?.let { gid ->
         WidgetPicker(
+            ownStyle = StyleStore.book.of(StyleUse.DRAWER_WIDGETS),
+            onOwn = { kind ->
+                widgetPickerFor = null
+                val id = StyleStore.add(context, kind)
+                val (x, y) = com.quickdrawer.app.data.DashGrid.place(config.dash.filter { it.groupId == gid }, kind.w, kind.h, config.dashRowsFor(gid))
+                onConfigChange(config.copy(dash = config.dash + com.quickdrawer.app.data.DashItem("w$id", gid, widgetId = id, x = x, y = y, w = kind.w, h = kind.h)))
+                if (kind.needsSetup) settingUp = id
+            },
             onPick = { info -> widgetPickerFor = null; onAddWidget(gid, info) },
             onDismiss = { widgetPickerFor = null }
         )
@@ -1224,7 +1243,7 @@ fun DrawerScreen(
                 look = folderLook,
                 view = config.openFolder,
                 origin = folderOrigin,
-                border = drawerBorder,
+                border = folderBorder(config, folderLook),
                 tileCornerFraction = folderLook.cornerFraction,
 
                 icons = folderIcons(config),

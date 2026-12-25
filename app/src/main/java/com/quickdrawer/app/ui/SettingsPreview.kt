@@ -237,7 +237,7 @@ private fun HomeScreen(modifier: Modifier) = Box(modifier.wallpaper())
 private val WallpaperBrush = Brush.linearGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFF2B4A6B), Color(0xFFD9A08B)))
 
 /** A wallpaper with lines fine enough to show what blur does to them. */
-private fun Modifier.finePattern() = this.background(WallpaperBrush).drawBehind {
+internal fun Modifier.finePattern() = this.background(WallpaperBrush).drawBehind {
     val step = 11.dp.toPx()
     var x = -size.height
     while (x < size.width) { drawLine(Color.White.copy(alpha = 0.3f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 2.dp.toPx()); x += step }
@@ -259,11 +259,16 @@ private fun Modifier.wallpaper() =
 
 /** The part of the preview's [area] that is behind an icon of [size], blurred. */
 @Composable
-private fun BlurredWallpaper(blur: Int, size: Dp, corner: Float, area: () -> androidx.compose.ui.layout.LayoutCoordinates?) {
+internal fun BlurredWallpaper(blur: Int, size: Dp, corner: Float, area: () -> androidx.compose.ui.layout.LayoutCoordinates?) {
+    BlurredWallpaper(blur, Modifier.size(size), RoundedCornerShape(size * corner), area)
+}
+
+@Composable
+internal fun BlurredWallpaper(blur: Int, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, area: () -> androidx.compose.ui.layout.LayoutCoordinates?) {
     if (blur <= 0) return
     var at by remember { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * corner)).onGloballyPositioned { me ->
+        modifier.clip(shape).onGloballyPositioned { me ->
             area()?.takeIf { it.isAttached }?.let { a -> a.localPositionOf(me, Offset.Zero).let { at = androidx.compose.ui.unit.IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
         }
     ) {
@@ -329,6 +334,9 @@ fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>,
     }
 }
 
+/** Around an open folder: its style's outline, or the panel's. */
+internal fun folderBorder(config: DrawerConfig, look: FolderLook) = if (config.openFolder.ownOutline) look.outline else drawerBorderFor(config)
+
 /** A closed folder at its real size, and next to it one open over other icons, scaled down. */
 @Composable
 fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>) {
@@ -340,13 +348,13 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
     val name = folder?.label ?: "Folder"
     val view = config.openFolder
     val icons = folderIcons(config)
-    val label: @Composable (String, Int, Int) -> Unit = { text, size, lines ->
-        Text(text, color = TextPrimary, fontSize = size.sp, lineHeight = (size + 2).sp, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    val label: @Composable (String, Int, Int, Color) -> Unit = { text, size, lines, colour ->
+        Text(text, color = colour, fontSize = size.sp, lineHeight = (size + 2).sp, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clearAndSetSemantics {}) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.size(96.dp, 110.dp), verticalArrangement = Arrangement.Center) {
             FolderIcon(inside, config.iconSize.dp, iconFor, null, look)
-            if (config.showAppNames) { Spacer(Modifier.height(5.dp)); label(name, config.labelSize, config.labelLines) }
+            if (config.showAppNames) { Spacer(Modifier.height(5.dp)); label(name, config.labelSize, config.labelLines, TextPrimary) }
         }
         Box(Modifier.weight(1f).height(230.dp).clip(RoundedCornerShape(18.dp)).background(CardBg).border(1.dp, TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(18.dp))) {
             val real = LocalDensity.current
@@ -359,7 +367,8 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
                 }
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = view.dim)))
                 val shape = RoundedCornerShape(view.corners.dp)
-                val border = drawerBorderFor(config).takeIf { view.outline }
+                val border = folderBorder(config, look).takeIf { view.outline }
+                val ink = view.text?.let { colourOf(it) } ?: TextPrimary
                 val cols = folderColumns(view, inside.size)
                 Box(Modifier.matchParentSize().padding(8.dp), contentAlignment = if (view.anchored) Alignment.TopStart else Alignment.Center) {
                     Column(
@@ -368,7 +377,7 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
                             .then(if (border != null) Modifier.border(border, shape) else Modifier).padding(horizontal = 16.dp, vertical = 18.dp)
                     ) {
                         if (view.title) {
-                            Text(name, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(name, color = ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Spacer(Modifier.height(16.dp))
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(view.rowSpacing.dp)) {
@@ -377,7 +386,7 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
                                     row.forEach { a ->
                                         Column(Modifier.weight(1f).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Image(iconFor(a), null, Modifier.size(icons.iconSize))
-                                            if (icons.showNames) { Spacer(Modifier.height(5.dp)); label(a.label, icons.labelSize, icons.labelLines) }
+                                            if (icons.showNames) { Spacer(Modifier.height(5.dp)); label(a.label, icons.labelSize, icons.labelLines, ink) }
                                         }
                                     }
                                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }

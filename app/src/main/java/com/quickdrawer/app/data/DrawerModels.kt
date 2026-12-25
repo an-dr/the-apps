@@ -133,6 +133,9 @@ data class DrawerConfig(
     val folderShape: IconShape = IconShape.SQUIRCLE,
     val folderPlateColor: Long = 0xFF24262C,
     val folderPlateOpacity: Float = 1f,
+    /** Filled in from the styles; null = as [HomeLayout.iconBlur] says. */
+    val iconBlur: Int? = null,
+    val folderBlur: Int? = null,
     val folderOutline: Float = 1f,
     val folderOutlineColor: Long = 0xFF55585F,
     val splitMethod: SplitMethod = SplitMethod.REOPEN_PREVIOUS,
@@ -149,7 +152,9 @@ data class DrawerConfig(
     val dashStyle: DashStyle = DashStyle.CARD,
     val dashAtBottom: Boolean = false,
     /** Only filled in inside backup files; the live layout is in [HomeStore]. */
-    val home: HomeLayout? = null
+    val home: HomeLayout? = null,
+    /** Likewise; the live ones are in [StyleStore]. */
+    val styles: StyleBook? = null
 )
 
 @Serializable
@@ -280,7 +285,11 @@ data class FolderView(
     val rowSpacing: Int = 10,
     /** How dark the screen behind it gets. */
     val dim: Float = 0.45f,
-    val outline: Boolean = true
+    val outline: Boolean = true,
+    /** Of the names; null = the drawer's. */
+    val text: Long? = null,
+    /** The outline is the closed folder's, not the panel's. */
+    val ownOutline: Boolean = false
 )
 
 val DrawerConfig.openFolder: FolderView get() = folderView ?: FolderView(anchored = folderAnchored, columns = folderColumns)

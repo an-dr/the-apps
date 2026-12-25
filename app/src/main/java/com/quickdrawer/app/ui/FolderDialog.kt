@@ -285,7 +285,7 @@ fun FolderDialog(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                textStyle = TextStyle(color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                textStyle = TextStyle(color = (view.text?.let { colourOf(it) } ?: TextPrimary), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                 cursorBrush = SolidColor(Accent),
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
@@ -367,7 +367,7 @@ fun FolderDialog(
                         if (icons.showNames) {
                             Spacer(Modifier.height(5.dp))
                             Text(
-                                app.label, color = TextPrimary, fontSize = icons.labelSize.sp,
+                                app.label, color = (view.text?.let { colourOf(it) } ?: TextPrimary), fontSize = icons.labelSize.sp,
                                 lineHeight = (icons.labelSize + 2).sp, maxLines = icons.labelLines,
                                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                 modifier = Modifier.graphicsLayer { alpha = names.value }
