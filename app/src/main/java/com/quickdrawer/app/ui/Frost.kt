@@ -2,7 +2,6 @@ package com.quickdrawer.app.ui
 
 import android.graphics.drawable.Drawable
 import android.os.Build
-import android.view.SurfaceControl
 import android.view.View
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
@@ -21,7 +20,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
-import com.quickdrawer.app.LandingBlur
 import kotlin.math.roundToInt
 
 /**
@@ -59,29 +57,6 @@ internal class Frost private constructor(private val region: Drawable) {
 
         private fun <T> attempt(f: () -> T): T? = try { f() } catch (_: Throwable) { missing = true; null }
 
-        private val shown = mutableSetOf<() -> Unit>()
-        /** Everything takes its strength right now, to be part of the next frame for certain. */
-        fun refresh() = shown.toList().forEach { it() }
-        internal fun follow(f: () -> Unit): () -> Unit { shown += f; return { shown -= f } }
-
-        /**
-         * A layer that blurs whatever is behind the part of [parent] that [blur] says, and moves and grows with it.
-         * Null where that isn't possible.
-         */
-        fun behind(parent: SurfaceControl, blur: LandingBlur): SurfaceControl? = runCatching {
-            val b = SurfaceControl.Builder().setName("Blur of the closing icon").setParent(parent)
-            call(b, "setEffectLayer") // it has nothing to show of its own
-            val layer = b.build()
-            val at = blur.at
-            // as Android's BackgroundBlurDrawable writes it down: radius, alpha, place, four corners
-            val region = floatArrayOf(blur.radius.toFloat(), 1f, at.left, at.top, at.right, at.bottom, blur.corner, blur.corner, blur.corner, blur.corner)
-            SurfaceControl.Transaction().use { t ->
-                call(t, "setBlurRegions", layer, arrayOf(region))
-                t.setLayer(layer, -1).setVisibility(layer, true).apply()
-            }
-            layer
-        }.getOrNull()
-
         fun of(view: View): Frost? {
             val root = view.rootView.parent
             return if (missing || root == null) null else attempt { Frost(call(root, "createBackgroundBlurDrawable") as Drawable) }
@@ -102,10 +77,7 @@ internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect,
     LaunchedEffect(view) {
         snapshotFlow { strengthNow() }.collect { frost[0]?.let { f -> f.strength(it); view.invalidate() } }
     }
-    DisposableEffect(view) {
-        val leave = Frost.follow { frost[0]?.let { f -> f.strength(strengthNow()); view.invalidate() } }
-        onDispose { leave(); frost[0]?.gone(); frost[0] = null }
-    }
+    DisposableEffect(view) { onDispose { frost[0]?.gone(); frost[0] = null } }
     return drawBehind {
         drawIntoCanvas { c ->
             if (!c.nativeCanvas.isHardwareAccelerated) return@drawIntoCanvas
