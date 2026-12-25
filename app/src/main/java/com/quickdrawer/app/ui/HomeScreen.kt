@@ -768,23 +768,37 @@ fun HomeScreen(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxSize().onPlaced { cells[0] = it }.padding(horizontal = 2.dp)
         ) {
+            val visible = { if (item.id == seeThrough || item.id == closingInto || (item.id == launching && item.isApp && config.opening == com.quickdrawer.app.data.AppOpening.GROW)) 0f else morphs.shows(item.id) }
+            // the wallpaper blurred behind the fill, if that lets it through
+            val through = if (item.isFolder) folderLook.fill != Color.Unspecified && folderLook.fill.alpha < 1f else hasPlate(config) && config.plateOpacity < 1f
+            val frost = Modifier.frosted(
+                if (through) with(density) { layout.iconBlur.dp.roundToPx() } else 0,
+                if (item.isApp && item.shape == null) cornerOf(config.iconShape) else if (item.isFolder && item.shape == null) folderLook.cornerFraction else tileCorner(item.shape, config),
+                { size ->
+                    val all = Rect(Offset.Zero, size)
+                    if (item.isTile && item.isFolder) plateIn(item, all) else if (nearlySquare(size.width / size.height)) all.square() else all
+                }
+            ) {
+                val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
+                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else visible() * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
+            }
             val place = Modifier
                 .onGloballyPositioned {
                     iconBounds[item.id] = it.boundsInWindow()
                     // the one under the finger while dragging isn't in any cells
                     if (!inAir) cells[0]?.takeIf { c -> c.isAttached }?.let { c -> iconInCells[item.id] = Rect(c.localPositionOf(it, Offset.Zero), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
                 }
-                .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = if (item.id == seeThrough || item.id == closingInto || (item.id == launching && item.isApp && config.opening == com.quickdrawer.app.data.AppOpening.GROW)) 0f else morphs.shows(item.id) }
+                .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = visible() }
             val icon = place.size(config.iconSize.dp).formingFolder(folderLook) { forming }
-                .graphicsLayer { val s = 1f - (1f - FORMING_ICON) * forming; scaleX = s; scaleY = s }
+                .graphicsLayer { val s = 1f - (1f - FORMING_ICON) * forming; scaleX = s; scaleY = s }.then(frost)
             val app = if (item.isApp) appOf(item.appKey) else null
             val inside = item.folderApps.mapNotNull(appOf)
             when {
                 item.isTile && item.isFolder -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    FolderTile(item, inside, config, folderLook, iconFor, place)
+                    FolderTile(item, inside, config, folderLook, iconFor, place.then(frost))
                 }
                 item.isTile && app != null -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    AppTile(app, item.shape, config, iconFor(app), place) { tileIcons[item.id] = it }
+                    AppTile(app, item.shape, config, iconFor(app), place.then(frost)) { tileIcons[item.id] = it }
                 }
                 item.isFolder -> FolderIcon(inside, config.iconSize.dp, iconFor, null, if (item.shape == null) folderLook else folderLook.copy(shape = tileShape(item.shape, config, config.iconSize.dp)), icon)
                 app != null && item.shape != null -> AppTile(app, item.shape, config, iconFor(app), icon) { tileIcons[item.id] = it }

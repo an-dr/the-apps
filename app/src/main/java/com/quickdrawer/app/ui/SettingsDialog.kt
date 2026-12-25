@@ -174,7 +174,7 @@ fun SettingsDialog(
                     SettingsPage.ICONS -> IconPreview(config, previewGroup, allApps)
                     SettingsPage.FOLDERS -> FolderPreview(config, previewGroup, allApps)
                     SettingsPage.HOME_FOLDERS -> FolderPreview(home.styled(config), previewGroup, allApps)
-                    SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps)
+                    SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps, wallpaperBlur = if (blurSupported) home.iconBlur else 0)
                     SettingsPage.OPENING -> OpeningPreview(config, allApps, homeOn)
                     SettingsPage.HOME_SWIPE -> SwipePreview(home.styled(config), allApps)
                     else -> Unit
@@ -190,7 +190,13 @@ fun SettingsDialog(
                         SettingsPage.APPS -> AppsPage(config, onConfigChange, allApps)
                         SettingsPage.HOME -> HomeCard { homeOn = it }
                         SettingsPage.HOME_LAYOUT -> Card("Grid and dock") { HomeLayoutControls(home) { HomeStore.set(context, it) } }
-                        SettingsPage.HOME_ICONS -> HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconControls(c, allApps, set) }
+                        SettingsPage.HOME_ICONS -> {
+                            HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconControls(c, allApps, set) }
+                            Card("Wallpaper behind icons and folders") {
+                                LabeledSlider("Blur", if (home.iconBlur == 0) "Off" else "${home.iconBlur} dp", home.iconBlur.toFloat(), 0f..60f) { HomeStore.set(context, home.copy(iconBlur = it.roundToInt())) }
+                                Hint(if (blurSupported) "Shows through a fill that is less than fully opaque." else "Needs Android 12+ with blur enabled (off in battery saver).")
+                            }
+                        }
                         SettingsPage.HOME_FOLDERS -> HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> FoldersPage(c, set) }
                         SettingsPage.COLOURS -> ColoursPage(config, onConfigChange)
                         SettingsPage.PANEL -> PanelPage(config, onConfigChange, blurSupported)
@@ -269,8 +275,8 @@ private fun IconControls(c: DrawerConfig, apps: List<AppEntry>, set: (DrawerConf
     if (custom) {
         Card("Background") {
             PlateControls(
-                type = c.plateType, shape = c.iconShape, fill = c.themedPlateColor, outline = c.themedOutline, outlineColour = c.themedOutlineColor,
-                onType = { set(c.copy(plateType = it)) }, onShape = { set(c.copy(iconShape = it)) }, onFill = { set(c.copy(themedPlateColor = it)) },
+                type = c.plateType, shape = c.iconShape, fill = c.themedPlateColor, opacity = c.plateOpacity, outline = c.themedOutline, outlineColour = c.themedOutlineColor,
+                onType = { set(c.copy(plateType = it)) }, onShape = { set(c.copy(iconShape = it)) }, onFill = { set(c.copy(themedPlateColor = it)) }, onOpacity = { set(c.copy(plateOpacity = it)) },
                 onOutline = { set(c.copy(themedOutline = it)) }, onOutlineColour = { set(c.copy(themedOutlineColor = it)) }
             )
         }
@@ -331,8 +337,8 @@ private fun FolderIconCard(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         ToggleRow("App count badge", null, c.folderShowCount) { set(c.copy(folderShowCount = it)) }
         ToggleRow("Same background as app icons", null, c.folderSameAsIcons) { set(c.copy(folderSameAsIcons = it)) }
         if (!c.folderSameAsIcons) PlateControls(
-            type = c.folderPlateType, shape = c.folderShape, fill = c.folderPlateColor, outline = c.folderOutline, outlineColour = c.folderOutlineColor,
-            onType = { set(c.copy(folderPlateType = it)) }, onShape = { set(c.copy(folderShape = it)) }, onFill = { set(c.copy(folderPlateColor = it)) },
+            type = c.folderPlateType, shape = c.folderShape, fill = c.folderPlateColor, opacity = c.folderPlateOpacity, outline = c.folderOutline, outlineColour = c.folderOutlineColor,
+            onType = { set(c.copy(folderPlateType = it)) }, onShape = { set(c.copy(folderShape = it)) }, onFill = { set(c.copy(folderPlateColor = it)) }, onOpacity = { set(c.copy(folderPlateOpacity = it)) },
             onOutline = { set(c.copy(folderOutline = it)) }, onOutlineColour = { set(c.copy(folderOutlineColor = it)) }
         )
     }
@@ -667,8 +673,8 @@ private fun BackupPage(onExport: () -> String, onImport: (String) -> Boolean) {
 /** Background controls shared by app icons and folder icons. */
 @Composable
 private fun PlateControls(
-    type: PlateType, shape: IconShape, fill: Long, outline: Float, outlineColour: Long,
-    onType: (PlateType) -> Unit, onShape: (IconShape) -> Unit, onFill: (Long) -> Unit,
+    type: PlateType, shape: IconShape, fill: Long, opacity: Float, outline: Float, outlineColour: Long,
+    onType: (PlateType) -> Unit, onShape: (IconShape) -> Unit, onFill: (Long) -> Unit, onOpacity: (Float) -> Unit,
     onOutline: (Float) -> Unit, onOutlineColour: (Long) -> Unit
 ) {
     MenuSelect("Type", PlateType.entries, type, {
@@ -677,6 +683,7 @@ private fun PlateControls(
     MenuSelect("Shape", IconShape.entries, shape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }, onSelect = onShape)
     if (type == PlateType.FILL || type == PlateType.FILL_OUTLINE) {
         ColourRow("Fill colour", fill, onFill)
+        LabeledSlider("Fill opacity", "${(opacity * 100).roundToInt()}%", opacity, 0f..1f, onOpacity)
     }
     if (type == PlateType.OUTLINE || type == PlateType.FILL_OUTLINE) {
         LabeledSlider("Outline width", "%.1f dp".format(outline), outline, 0.3f..3f) { onOutline((it * 10).roundToInt() / 10f) }

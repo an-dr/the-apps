@@ -117,4 +117,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    // the blur behind icons on the home screen (ui/Frost.kt), which Android keeps to itself
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }

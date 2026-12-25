@@ -151,6 +151,12 @@ class ActivitiesTest {
         a.showDrawer(); go(1500); icon("Clock").performClick(); go(2500); assertFalse(a.drawerOpen) // the app never opened
     }
 
+    @Test fun turningThePhoneDoesNotRestartTheDrawer() {
+        val c = drawer(); val a = c.get()
+        c.configurationChange(android.content.res.Configuration(a.resources.configuration).apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; screenWidthDp = 891; screenHeightDp = 411 }); go()
+        assertTrue(a === c.get()); assertFalse(a.isFinishing || a.isDestroyed)
+    }
+
     @Test fun turnsWithThePhoneIfAllowed() {
         val a = home(HomeLayout(seeded = true)).get(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER, a.requestedOrientation)
         HomeStore.set(a, HomeStore.layout.copy(turns = false)); go(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.requestedOrientation)

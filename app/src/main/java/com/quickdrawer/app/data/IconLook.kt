@@ -12,7 +12,8 @@ data class IconLook(
     val folderPlateType: PlateType, val folderShape: IconShape, val folderPlateColor: Long,
     val folderOutline: Float, val folderOutlineColor: Long,
     /** Null in looks saved before it existed: the drawer's. */
-    val folderView: FolderView? = null
+    val folderView: FolderView? = null,
+    val plateOpacity: Float = 1f, val folderPlateOpacity: Float = 1f
 ) {
     fun applyTo(c: DrawerConfig) = c.copy(
         iconSize = iconSize, labelSize = labelSize, labelLines = labelLines,
@@ -21,7 +22,8 @@ data class IconLook(
         folderStyle = folderStyle, folderShowCount = folderShowCount, folderSameAsIcons = folderSameAsIcons,
         folderPlateType = folderPlateType, folderShape = folderShape, folderPlateColor = folderPlateColor,
         folderOutline = folderOutline, folderOutlineColor = folderOutlineColor,
-        folderView = folderView ?: c.folderView
+        folderView = folderView ?: c.folderView,
+        plateOpacity = plateOpacity, folderPlateOpacity = folderPlateOpacity
     )
 
     companion object {
@@ -30,7 +32,8 @@ data class IconLook(
             c.plateType, c.iconShape, c.themedPlateColor, c.themedOutline, c.themedOutlineColor,
             c.iconContent, c.iconColour, c.themedGlyphColor, c.iconScale,
             c.folderStyle, c.folderShowCount, c.folderSameAsIcons,
-            c.folderPlateType, c.folderShape, c.folderPlateColor, c.folderOutline, c.folderOutlineColor, c.openFolder
+            c.folderPlateType, c.folderShape, c.folderPlateColor, c.folderOutline, c.folderOutlineColor, c.openFolder,
+            c.plateOpacity, c.folderPlateOpacity
         )
     }
 }

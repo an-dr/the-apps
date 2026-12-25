@@ -185,6 +185,20 @@ class DrawerUseTest : DrawerTest() {
         assertEquals(before.y + 60f, centre(icon("Maps")).y, 2f); assertTrue(centre(icon("Maps")).x > before.x)
     }
 
+    @Test fun turningThePhoneKeepsTheGroupAndTheScroll() {
+        apps = (10..90).map { Phone.entry("App$it") } + Phone.entry("Chat", "social")
+        config = config.copy(columnsPortrait = 4, columnsLandscape = 7, dash = listOf(DashItem("a", "all", appKey = "com.chat/com.chat.Main"))); wide = false; open()
+        // at the top it stays at the top, widgets included
+        wide = true; settle(); assertTrue(showsIcon("App10")); wide = false; settle(); assertTrue(showsIcon("App10") && showsIcon("Chat"))
+        swipe(ui.onAllNodes(androidx.compose.ui.test.isRoot())[0], Offset(0f, -700f), 40); settle(1500)
+        fun first() = (10..90).firstOrNull { showsIcon("App$it") } ?: throw AssertionError(screenText())
+        fun y(n: Int) = icon("App$n").fetchSemanticsNode().positionInRoot.y
+        val top = first() + 4 /* the row before is half gone */; val at = y(top); assertTrue("$top", top > 13)
+        wide = true; settle(); assertTrue("${first()} for $top", first() in (top - 11)..top)
+        wide = false; settle(); assertEquals(at, y(top), 1f)
+        tap("Social"); wide = true; settle(); assertShows("Social"); assertGone("App10")
+    }
+
     @Test fun closesWithBackTheToggleAndATapOutside() {
         config = config.copy(marginV = 120, marginH = 40); open()
         back(); settle(500); assertEquals(1, closed)

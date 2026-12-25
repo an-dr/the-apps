@@ -349,6 +349,7 @@ fun AppGrid(
     // Auto-scroll while dragging near the top/bottom edge; faster the closer the finger is to the edge
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     androidx.compose.runtime.LaunchedEffect(resetSignal) { if (resetSignal > 0) gridState.scrollToItem(0) }
+    KeepPlaceWhenTurned(gridState, header != null)
     var gridBounds by remember { mutableStateOf<Rect?>(null) }
     val dragging = drag.item != null
     val edgePx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
@@ -625,6 +626,28 @@ fun AppGrid(
 
 /** Horizontal padding of the app area; [bleed] lets something reach past it to the panel edges. */
 val PaneBleed = 12.dp
+
+private class PlaceWhenTurned(var wide: Boolean, var header: Boolean) { var before: Pair<Int, Int>? = null; var scrolled = false }
+
+/**
+ * When the phone is turned the first app in view stays the first one, though the number of columns changes and the
+ * widget area above the apps ([header]) comes and goes. Turning back ends exactly where it started.
+ */
+@Composable
+private fun KeepPlaceWhenTurned(grid: androidx.compose.foundation.lazy.grid.LazyGridState, header: Boolean) {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val place = remember { PlaceWhenTurned(wide, header) }
+    if (place.wide != wide) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        val now = grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset
+        val back = place.before?.takeIf { !place.scrolled }
+        if (back != null) grid.requestScrollToItem(back.first, back.second) else grid.requestScrollToItem(if (now.first == 0) 0 else now.first - (if (place.header) 1 else 0) + (if (header) 1 else 0))
+        place.wide = wide; place.before = now; place.scrolled = false
+    }
+    place.header = header
+    androidx.compose.runtime.LaunchedEffect(grid) {
+        androidx.compose.runtime.snapshotFlow { grid.isScrollInProgress }.collect { if (it) place.scrolled = true }
+    }
+}
 
 fun Modifier.bleed(): Modifier = this.layout { m, c ->
     val extra = (PaneBleed * 2).roundToPx()

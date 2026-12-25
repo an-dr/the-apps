@@ -362,6 +362,25 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(listOf(Turn.NONE, Turn.LEFT, Turn.RIGHT, Turn.NONE), listOf(turnFor(false, 1), turnFor(true, 1), turnFor(true, 3), turnFor(true, 0)))
     }
 
+    @Test fun wallpaperIsBlurredBehindSeeThroughIcons() {
+        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
+        layout = layout.copy(iconBlur = 20, items = layout.items + HomeItem("f", y = 3, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")) + HomeItem("t", x = 2, y = 3, w = 2, h = 1, appKey = "com.bank/com.bank.Main") + HomeItem("g", y = 4, w = 2, h = 2, folderName = "Large", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
+        val made = mutableListOf<android.graphics.drawable.Drawable>(); val real = Frost.call
+        Frost.call = { on, name, args -> real(on, name, args).also { if (name == "createBackgroundBlurDrawable") made += it as android.graphics.drawable.Drawable } }
+        open(); drawOnGpu(); assertEquals(6, made.size); assertTrue(made.all { it.isVisible && !it.bounds.isEmpty })
+        fun strength(d: android.graphics.drawable.Drawable) = org.robolectric.util.ReflectionHelpers.getField<Float>(d, "mAlpha")
+        assertTrue(made.all { strength(it) == 1f }); ui.runOnUiThread { slide.settle(true) }; go(900); assertTrue(made.all { strength(it) == 0f }) // gone under the drawer
+        ui.runOnUiThread { slide.settle(false) }; go(900); change { config = config.copy(plateOpacity = 1f) }; assertTrue(made.none { it.isVisible }) // nothing to see through any more
+        // where Android has no such thing, everything works without
+        Frost.call = { _, _, _ -> throw NoSuchMethodException() }; change { config = config.copy(plateOpacity = 0.4f) }; drawOnGpu(); assertEquals(6, made.size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
+    }
+
+    /** Tests draw into pictures; this draws the way a phone does. */
+    private fun drawOnGpu() = ui.runOnUiThread {
+        val v = ui.activity.window.decorView; val node = android.graphics.RenderNode("test").apply { setPosition(0, 0, v.width, v.height) }
+        v.draw(node.beginRecording()); node.endRecording()
+    }
+
     @Test fun shortcutsBehaveLikeApps() {
         val site = Phone.entry("Maps").copy(activityName = "#site", label = "Site", badge = Phone.entry("Maps").icon)
         apps = apps + site; layout = layout.copy(items = layout.items + HomeItem("s", x = 2, y = 2, appKey = "com.maps/#site") + HomeItem("gone", x = 3, y = 3, appKey = "com.maps/#gone")); open()

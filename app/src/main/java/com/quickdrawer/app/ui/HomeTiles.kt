@@ -68,6 +68,12 @@ fun tileShape(shape: TileShape?, cfg: DrawerConfig, side: Dp): Shape = when (sha
     null -> iconShape(if (cfg.folderSameAsIcons) cfg.iconShape else cfg.folderShape)
 }
 
+/** The corners [tileShape] has, as a part of the shorter side. */
+internal fun tileCorner(shape: TileShape?, cfg: DrawerConfig): Float = when (shape) {
+    TileShape.CIRCLE -> 0.5f; TileShape.ROUNDED -> 0.26f; TileShape.SQUARE -> 0.07f
+    null -> cornerOf(if (cfg.folderSameAsIcons) cfg.iconShape else cfg.folderShape)
+}
+
 /** Cells are a little taller than wide; anything close to square is drawn square, so circles are round. */
 internal fun nearlySquare(ratio: Float) = ratio in 0.72f..1.38f
 
@@ -109,7 +115,7 @@ fun AppTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, small: ImageBit
     }
 }
 
-private fun hasPlate(cfg: DrawerConfig) = cfg.plateType == PlateType.FILL || cfg.plateType == PlateType.FILL_OUTLINE
+internal fun hasPlate(cfg: DrawerConfig) = cfg.plateType == PlateType.FILL || cfg.plateType == PlateType.FILL_OUTLINE
 private fun hasArtwork(cfg: DrawerConfig) = !hasPlate(cfg) && cfg.iconContent == IconContent.FULL
 
 /** The tile is the plate, so its icon comes without one; artwork comes unmasked and runs on into the tile. */
@@ -122,7 +128,7 @@ internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConf
     val all = Rect(Offset.Zero, size)
     if (shape == null && nearlySquare(size.width / size.height)) return picture(icon, all.square())
     val artwork = hasArtwork(cfg)
-    val fill = if (hasPlate(cfg)) colourOf(cfg.themedPlateColor) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f)
+    val fill = if (hasPlate(cfg)) plateColour(cfg) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f)
     val outline = tileShape(shape, cfg, size.minDimension.toDp()).createOutline(size, layoutDirection, this)
     clipPath(Path().apply { addOutline(outline) }) {
         drawRect(fill)
