@@ -17,8 +17,18 @@ object Widgets {
     private const val HOST_ID = 0x7A99
     @Volatile private var hostRef: AppWidgetHost? = null
 
+    /** Its views tell when their app has changed them: the background may be another one then. */
+    private class Host(ctx: Context) : AppWidgetHost(ctx, HOST_ID) {
+        override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?): android.appwidget.AppWidgetHostView = object : android.appwidget.AppWidgetHostView(context) {
+            override fun updateAppWidget(views: android.widget.RemoteViews?) {
+                super.updateAppWidget(views)
+                com.quickdrawer.app.ui.WidgetPlates.changed(id)
+            }
+        }
+    }
+
     fun host(ctx: Context): AppWidgetHost =
-        hostRef ?: synchronized(this) { hostRef ?: AppWidgetHost(ctx.applicationContext, HOST_ID).also { hostRef = it } }
+        hostRef ?: synchronized(this) { hostRef ?: Host(ctx.applicationContext).also { hostRef = it } }
 
     // The home screen and the drawer can be on screen together; widgets update while either one is
     private val listeners = mutableSetOf<Any>()

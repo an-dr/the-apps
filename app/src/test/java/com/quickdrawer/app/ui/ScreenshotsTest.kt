@@ -179,6 +179,11 @@ class ScreenshotsTest : DrawerTest() {
         val from = androidx.compose.ui.geometry.Offset(1200f, 400f); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(from); glide(from, from - androidx.compose.ui.geometry.Offset(600f, 0f)) }; settle(100); shoot("land-swipe")
     }
 
+    @Test fun widgetBlurPanel() {
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { WidgetBlurPanel(5, "Tasks", com.quickdrawer.app.data.WidgetBlur(24, com.quickdrawer.app.data.BlurArea.ALL), false, null, {}, {}) } }
+        settle(900); shoot("blur-panel")
+    }
+
     /** What flies along with a closing app takes the place of the real icon, so where it lands nothing may change. */
     @Test fun flyingIconsLookLikeTheRealOnes() {
         val all = labels.mapIndexed { i, n -> app(i, n) }; val keys = all.map { it.key() }; val icons = HomeIcons()

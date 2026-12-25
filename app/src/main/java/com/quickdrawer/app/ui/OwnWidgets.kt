@@ -193,7 +193,7 @@ internal fun OwnWidgetView(
         val square = if (w.kind == OwnKind.BUTTON) Modifier.align(Alignment.Center).size(minOf(maxWidth, maxHeight)) else Modifier.fillMaxSize()
         Box(square) {
             val part = corner / least
-            if (frost != null && style.opacity < 1f) Box(Modifier.fillMaxSize().frosted(blur, part, { Rect(Offset.Zero, it) }, seen?.let { s -> { own -> s(room)?.moved((own.width - room.width) / 2, (own.height - room.height) / 2) } }, frost))
+            if (frost != null && style.opacity < 1f) Box(Modifier.fillMaxSize().frosted(blur, part, { Rect(Offset.Zero, it) }, seen?.let { s -> { own -> s(room)?.moved((own.width - room.width) / 2, (own.height - room.height) / 2) } }, strength = frost))
             BoxWithConstraints(
                 Modifier.fillMaxSize().clip(shape).background(colourOf(style.fill).let { it.copy(alpha = it.alpha * style.opacity) })
                     .then(if (style.outline > 0f) Modifier.border((style.outline * 1.1f).dp, colourOf(style.outlineColour), shape) else Modifier),

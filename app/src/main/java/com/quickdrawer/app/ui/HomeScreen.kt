@@ -301,6 +301,8 @@ fun HomeScreen(
     var pulled by remember { mutableStateOf<Rect?>(null) }
     /** One of our own widgets being set up. */
     var settingUp by remember { mutableStateOf<Int?>(null) }
+    /** Widget of another app whose blur is being set. */
+    var blurring by remember { mutableStateOf<Int?>(null) }
     var widgetsOf by remember { mutableStateOf<AppEntry?>(null) }
     /** Item that was just dropped and where, so it glides from the finger into its cell. */
     var landing by remember { mutableStateOf<Pair<String, Offset>?>(null) }
@@ -921,7 +923,7 @@ fun HomeScreen(
             if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).then(if (item.stack.size > 1 || item.widgetIds.all { it < 0 }) Modifier else Modifier.clip(RoundedCornerShape(20.dp)))) {
                 val strength = {
                     val away = abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
-                    if (away >= 1f || drag?.item?.id == item.id) 0f else fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
+                    if (away >= 1f || drag?.item?.id == item.id || closingInto == item.id) 0f else (if (clearing == item.id) cleared else 1f) * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
                 }
                 val pull = { if (turning == item.id) turned.value else 0f }
                 fun seenOf(item: HomeItem, id: Int, full: Size): Seen {
@@ -931,7 +933,14 @@ fun HomeScreen(
                 }
                 val view: @Composable (Int) -> Unit = { id ->
                     if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item, id, geo, cutAt) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, seen = { full -> seenOf(item, id, full) }, onSearch = slide::search, onSetup = { settingUp = it }) }) { OwnWidgetHost(id) }
-                    else WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it }
+                    else BlurredWidget(
+                        id, layout.blurOf(id), look = blurring == id, view = { widgetViews[id] },
+                        atRest = {
+                            pager.currentPage == item.page && pager.currentPageOffsetFraction == 0f && slide.level == 0f && zoom.value == 1f && fade.value == 1f && grow.value == 1f &&
+                                drag == null && landing == null && resizing == null && turning == null && closingInto == null && item.widgetId == id && !at.isRunning
+                        },
+                        seen = { full -> seenOf(item, id, full) }, strength = strength
+                    ) { WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it } }
                 }
                 if (item.stack.size > 1) WidgetStack(item.stack, item.widgetId, widgetCorners(item.widgetId), pull, widget = view)
                 else view(item.widgetId)
@@ -1054,6 +1063,7 @@ fun HomeScreen(
                     onLayout(layout.dropFront(item.id).compact())
                 } },
                 onSetup = { resizing = null; settingUp = item.widgetId },
+                onBlur = if (android.os.Build.VERSION.SDK_INT < 31) null else { { resizing = null; blurring = item.widgetId } },
                 onStack = if (layout.locked) null else { { resizing = null; stackOn = item.id; picking = true } },
                 onUnstack = if (layout.locked || item.stack.size < 2) null else { { resizing = null; onLayout(layout.unstack(item.id, "w${item.widgetId}-${UUID.randomUUID()}")) } },
                 onDismiss = { widgetMenu = null }
@@ -1081,6 +1091,13 @@ fun HomeScreen(
         }
         widgetsOf?.let { app ->
             AppWidgetsDialog(app, iconFor(app), drawerBorderFor(config), onPick = { widgetsOf = null; onAddWidget(it, pager.currentPage, null) }, onDismiss = { widgetsOf = null })
+        }
+        blurring?.let { id ->
+            val item = layout.items.firstOrNull { id in it.widgetIds } ?: return@let
+            WidgetBlurPanel(
+                id, remember(id) { Widgets.info(ctx, id)?.loadLabel(ctx.packageManager) ?: "Widget" }, layout.blurOf(id), atTop = geo.box(item).center.y > screen.height / 2,
+                drawerBorderFor(config), onChange = { onLayoutNow(layoutNow.withBlur(id, it)) }, onDismiss = { blurring = null }
+            )
         }
         settingUp?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS) { settingUp = null } }
         if (picking) WidgetPicker(ownStyle = StyleStore.book.of(StyleUse.HOME_WIDGETS), onOwn = { kind ->

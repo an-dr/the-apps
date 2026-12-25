@@ -84,7 +84,7 @@ internal class Seen(val frame: Rect?, val cut: Rect?) {
  * [strength] fades it: being behind the window, it doesn't fade with what is in front of it.
  */
 @Composable
-internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, strength: () -> Float): Modifier {
+internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, /** Corners in pixels instead. */ round: Float? = null, strength: () -> Float): Modifier {
     if (radius <= 0 || Build.VERSION.SDK_INT < 31) return this
     val view = LocalView.current
     val frost = remember(view) { arrayOfNulls<Frost>(1) }
@@ -101,7 +101,7 @@ internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect,
             val framed = s?.frame?.let(all::intersect) ?: all
             val at = s?.cut?.let(framed::intersect) ?: framed
             if (at.width < 1f || at.height < 1f) return@drawIntoCanvas
-            f.shape(at, minOf(all.minDimension * corner, at.minDimension / 2), radius, at.left > framed.left, at.right < framed.right)
+            f.shape(at, minOf(round ?: (all.minDimension * corner), at.minDimension / 2), radius, at.left > framed.left, at.right < framed.right)
             f.draw(c.nativeCanvas)
         }
     }
