@@ -307,13 +307,20 @@ class DrawerEditTest : DrawerTest() {
         config = config.copy(widgetsPinned = true); settle(); assertShows("Height 1")
     }
 
+    @Test fun ownWidgetsInTheDrawer() {
+        com.quickdrawer.app.data.StyleStore.set(Phone.ctx, com.quickdrawer.app.data.StyleBook(uses = com.quickdrawer.app.data.StyleUse.entries.associateWith { "pastel" }))
+        open(); byHand(); editMode(); tapIcon("Add widget"); pressInDialog("Clock"); val clock = config.dash.single(); assertTrue(clock.widgetId < 0); assertEquals(4 to 2, clock.w to clock.h); assertShows("Thursday, 14 May")
+        tapIcon("Add widget"); typeInDialog("note"); pressInDialog("Note"); typeInDialog("Milk"); tapIcon("Back"); assertShows("Milk"); tapIcon("Widget"); tap("Set up and style"); tapIcon("Back")
+        tapIcon("Widget"); tap("Remove widget"); assertEquals(config.dash.size, com.quickdrawer.app.data.StyleStore.book.widgets.size)
+    }
+
     @Test fun widgetPickerSearchesAndPicks() {
         Phone.install("com.maps", "Maps"); Phone.install("com.clock", "Clock")
         Phone.offerWidget(Phone.widget("com.maps", "Traffic")); Phone.offerWidget(Phone.widget("com.clock", "Alarm", 250, 110, cells = 3 to 2))
         open(); byHand(); editMode(); tapIcon("Add widget")
         searchWidgets("Alarm"); assertGone("Traffic"); tap("Alarm")
         assertEquals("all" to "Alarm", widgets.single().let { it.first to it.second.loadLabel(Phone.ctx.packageManager) })
-        press(icon("Media")); tap("Add widget"); searchWidgets("Traffic"); typeInDialog(""); assertGone("Traffic"); pressInDialog("Maps"); assertShows("Traffic"); pressInDialog("Maps"); assertGone("Traffic"); tapIcon("Back")
+        press(icon("Media")); tap("Add widget"); searchWidgets("Traffic"); typeInDialog(""); assertGone("Traffic"); pressInDialog("Other apps"); pressInDialog("Maps"); assertShows("Traffic"); pressInDialog("Maps"); assertGone("Traffic"); tapIcon("Back")
         tapIcon("Ungrouped"); press(icon("Maps")); assertShows("Drawer widgets (1)"); tap("Drawer widgets (1)"); tap("Add to this group"); assertEquals(2, widgets.size)
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -64,7 +65,7 @@ class OwnWidgetsTest : ScreenTest() {
         next(OwnKind.MONTH, 360, 280); assertShows("31"); assertGone("32"); tap("May"); assertEquals(Intent.ACTION_VIEW, started()!!.action)
         next(OwnKind.YEAR, 360, 120); assertShows("2026"); assertShows("36%"); next(OwnKind.MOON, 80, 80); size = DpSize(180.dp, 180.dp); settle(); assertShows("Waning crescent")
         next(OwnKind.ALARM, 180, 80); assertShows("No alarm")
-        next(OwnKind.WORLD, 180, 80); tap("Tap to choose a city"); assertEquals(id, asked); change { it.copy(zone = "Asia/Tokyo") }; assertShows("17:09"); assertShows("+7 h"); change { it.copy(zone = "Asia/Kolkata") }; assertShows("+3.5 h")
+        next(OwnKind.WORLD, 180, 80); tap("Tap to choose a city"); assertEquals(id, asked); change { it.copy(zone = "Asia/Tokyo") }; assertShows("5:09"); assertShows("+7 h"); change { it.copy(zone = "Asia/Kolkata") }; assertShows("+3.5 h")
         next(OwnKind.COUNTDOWN); assertShows("Tap to choose a date"); val today = java.time.LocalDate.of(2026, 5, 14).toEpochDay()
         change { it.copy(day = today + 1, text = "Holiday") }; assertShows("day to go"); assertShows("Holiday"); change { it.copy(day = today - 10) }; assertShows("days since"); change { it.copy(day = today) }; assertShows("Today")
         next(OwnKind.NOTE); tap("Tap to write a note"); change { it.copy(text = "Milk") }; assertShows("Milk")
@@ -87,7 +88,7 @@ class OwnWidgetsTest : ScreenTest() {
         assertShows("18°"); assertShows("Rain"); assertShows("21° / 9°"); assertShows("Prague"); assertTrue("latitude=50.09&longitude=14.42" in pages.single())
         size = DpSize(360.dp, 90.dp); settle(); assertShows("21° / 9°"); StyleStore.set(ctx, StyleStore.book.copy(fahrenheit = true)); settle(); assertShows("65°"); StyleStore.set(ctx, StyleStore.book.copy(fahrenheit = false))
         next(OwnKind.FORECAST, 360, 160); assertShows("Fri"); assertShows("24°"); change { it.copy(hourly = true) }; assertShows("10:00"); size = DpSize(360.dp, 90.dp); settle(); assertShows("18°")
-        next(OwnKind.SUN, 180, 90); assertShows("05:10"); Weather.refresh(ctx); assertEquals(1, pages.size) // still fresh
+        next(OwnKind.SUN, 180, 90); assertShows("5:10"); Weather.refresh(ctx); assertEquals(1, pages.size) // still fresh
         online = false; Now.clock = { ZonedDateTime.of(2026, 5, 14, 12, 0, 0, 0, ZoneId.of("Europe/Prague")) }; Weather.refresh(ctx); assertNotNull(Weather.forecast)
         Weather.forecast = null; Weather.refresh(ctx); assertNotNull(Weather.forecast) // from the last time
         StyleStore.set(ctx, StyleStore.book.copy(place = Place("Brno", 49.2, 16.6))); settle(600); assertShows("No weather yet"); assertNull(Weather.find("Brno"))
@@ -156,7 +157,7 @@ class OwnWidgetsTest : ScreenTest() {
         edit(OwnKind.CONTROLS); tap("Torch"); assertFalse(Control.TORCH in w().controls); tap("Torch"); assertEquals(Control.TORCH, w().controls.last())
         edit(OwnKind.BUTTON); tap("What it does"); tap("Do not disturb"); assertEquals(listOf(Control.DND), w().controls)
         tap("Style"); 
-        edit(OwnKind.COUNTDOWN); tap("Choose a date"); val d = org.robolectric.shadows.ShadowDatePickerDialog.getLatestDialog() as android.app.DatePickerDialog
+        edit(OwnKind.COUNTDOWN); topText("Choose a date").performClick(); val d = org.robolectric.shadows.ShadowDatePickerDialog.getLatestDialog() as android.app.DatePickerDialog
         ui.runOnUiThread { d.updateDate(2027, 0, 1); d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }; settle(); assertEquals(java.time.LocalDate.of(2027, 1, 1).toEpochDay(), w().day)
     }
 }

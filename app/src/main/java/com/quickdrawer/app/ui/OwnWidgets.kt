@@ -130,6 +130,7 @@ import com.quickdrawer.app.daysUntil
 import com.quickdrawer.app.moonName
 import com.quickdrawer.app.moonPhase
 import com.quickdrawer.app.timeAt
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
@@ -225,12 +226,19 @@ private fun BoxWithConstraintsScope.Content(w: OwnWidget, ink: Ink, onSearch: ()
 
 // ---------------------------------------------------------------- pieces
 
+/** Runs [work] only while the screen is on and in front, and again when it is back: nothing here may use the battery unseen. */
+@Composable
+private fun WhileShown(work: suspend () -> Unit) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { work() } }
+}
+
 /** The current time, new every minute. */
 @Composable
 private fun now(ink: Ink): ZonedDateTime {
     if (ink.sample) return remember { ZonedDateTime.of(2026, 5, 14, 10, 9, 0, 0, ZoneId.of("Europe/Prague")) }
     var t by remember { mutableStateOf(Now.clock()) }
-    LaunchedEffect(Unit) { while (true) { t = Now.clock(); delay(60_000L - (t.second * 1000L + t.nano / 1_000_000)) } }
+    WhileShown { while (true) { t = Now.clock(); delay(60_000L - (t.second * 1000L + t.nano / 1_000_000)) } }
     return t
 }
 
@@ -550,7 +558,7 @@ internal fun controlIcon(c: Control): ImageVector = when (c) {
 private fun ControlButton(c: Control, ink: Ink, modifier: Modifier, plain: Boolean = false) {
     val ctx = LocalContext.current
     var looked by remember { mutableIntStateOf(0) }
-    if (!ink.sample) LaunchedEffect(Unit) { Controls.watch(ctx); while (true) { delay(2000); looked++ } } // other things switch them too
+    if (!ink.sample) WhileShown { Controls.watch(ctx); while (true) { looked++; delay(2000) } } // other things switch them too
     val on = if (ink.sample) c.ordinal % 3 == 0 else { looked; if (c == Control.TORCH) Controls.torch else Controls.isOn(ctx, c) == true }
     BoxWithConstraints(
         modifier.clip(if (plain) RoundedCornerShape(0) else iconShape(ink.style.shape)).background(if (on) ink.accent else if (plain) Color.Transparent else ink.faint)
@@ -595,7 +603,7 @@ private fun Volume(ink: Ink) {
 private fun Music(ink: Ink) {
     val ctx = LocalContext.current; val audio = remember { ctx.getSystemService(AudioManager::class.java) }
     var playing by remember { mutableStateOf(false) }
-    if (!ink.sample) LaunchedEffect(Unit) { while (true) { playing = audio.isMusicActive; delay(1500) } }
+    if (!ink.sample) WhileShown { while (true) { playing = audio.isMusicActive; delay(1500) } }
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         listOf(Triple(Icons.Rounded.SkipPrevious, "Previous", KeyEvent.KEYCODE_MEDIA_PREVIOUS), Triple(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE), Triple(Icons.Rounded.SkipNext, "Next", KeyEvent.KEYCODE_MEDIA_NEXT)).forEach { (icon, name, key) ->
             val main = key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE

@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,7 +77,9 @@ fun WidgetPicker(ownStyle: com.quickdrawer.app.data.Style? = null, onOwn: ((com.
     val ctx = LocalContext.current
     var groups by remember { mutableStateOf<List<Triple<String, ImageBitmap?, List<AppWidgetProviderInfo>>>?>(null) }
     var query by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(setOf("own")) }
+    /** The app's own widgets or those of others; a search looks through both. */
+    var own by remember { mutableStateOf(onOwn != null) }
+    var expanded by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(Unit) {
         groups = withContext(Background.dispatcher) {
             Widgets.providers(ctx).groupBy { it.provider.packageName to it.profile }.map { (from, list) ->
@@ -113,23 +114,23 @@ fun WidgetPicker(ownStyle: com.quickdrawer.app.data.Style? = null, onOwn: ((com.
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
+                if (onOwn != null && query.isBlank()) {
+                    Segments(listOf("The Apps", "Other apps"), if (own) 0 else 1) { own = it == 0 }
+                    Spacer(Modifier.height(8.dp))
+                }
                 val all = groups
                 if (all == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
                 } else {
                     val q = query.trim().lowercase()
-                    val shown = if (q.isEmpty()) all else all.mapNotNull { (app, icon, list) ->
+                    val shown = if (q.isEmpty()) (if (own) emptyList() else all) else all.mapNotNull { (app, icon, list) ->
                         if (app.lowercase().contains(q)) Triple(app, icon, list)
                         else list.filter { it.loadLabel(ctx.packageManager).lowercase().contains(q) }
                             .takeIf { it.isNotEmpty() }?.let { Triple(app, icon, it) }
                     }
-                    val kinds = if (onOwn == null) emptyList() else com.quickdrawer.app.data.OwnKind.entries.filter { q.isEmpty() || "the apps ${it.title} ${it.about}".lowercase().contains(q) }
+                    val kinds = if (onOwn == null || (q.isEmpty() && !own)) emptyList() else com.quickdrawer.app.data.OwnKind.entries.filter { q.isEmpty() || "the apps ${it.title} ${it.about}".lowercase().contains(q) }
                     LazyColumn(Modifier.fillMaxSize()) {
-                        if (kinds.isNotEmpty()) {
-                            val open = q.isNotEmpty() || "own" in expanded
-                            item(key = "own") { PickerHeader("The Apps", null, kinds.size, open) { expanded = if ("own" in expanded) expanded - "own" else expanded + "own" } }
-                            if (open) item(key = "own-widgets") { OwnWidgetChoices(kinds, ownStyle ?: com.quickdrawer.app.data.BuiltInStyles.first()) { onOwn!!(it) } }
-                        }
+                        if (kinds.isNotEmpty()) item(key = "own") { OwnWidgetChoices(kinds, ownStyle ?: com.quickdrawer.app.data.BuiltInStyles.first()) { onOwn!!(it) } }
                         shown.forEach { (app, icon, list) ->
                             // two apps can have the same name, so the name can't identify them
                             val id = list.first().let { "${it.provider.packageName}|${it.profile}" }
@@ -152,7 +153,6 @@ private fun PickerHeader(name: String, icon: ImageBitmap?, count: Int, open: Boo
     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp)
 ) {
     if (icon != null) Image(icon, null, Modifier.size(36.dp))
-    else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Widgets, null, tint = Accent, modifier = Modifier.size(36.dp).padding(4.dp))
     Spacer(Modifier.width(12.dp))
     Text(name, color = TextPrimary, fontSize = 16.sp, modifier = Modifier.weight(1f))
     Text("$count", color = TextSecondary, fontSize = 13.sp)

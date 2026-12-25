@@ -147,8 +147,8 @@ class SettingsTest : DrawerTest() {
         icon(swatch).performScrollTo(); icon(swatch).performClick(); settle(200)
         assertTrue(WallpaperColours.isRef(config.accentColor)); assertShows("Wallpaper")
         assertEquals(Phone.ctx.getColor(android.R.color.system_accent1_200), WallpaperColours.argb(WallpaperColours.accent))
-        goTo("Icons"); row("Wallpaper").performScrollTo(); tap("Wallpaper"); assertTrue(WallpaperColours.isRef(config.themedPlateColor))
-        renderIcon(apps.first(), config, 0)
+        goTo("Icons"); choose("Drawer icons", "Wallpaper"); assertTrue(WallpaperColours.isRef(styleOf(StyleUse.DRAWER_ICONS).fill))
+        renderIcon(apps.first(), styleOf(StyleUse.DRAWER_ICONS).icons(config), 0)
     }
 
     @Test fun openingAndSwipePages() {
