@@ -382,6 +382,32 @@ class HomeScreenTest : ScreenTest() {
         Frost.call = { _, _, _ -> throw NoSuchMethodException() }; change { config = config.copy(plateOpacity = 0.4f) }; drawOnGpu(); assertEquals(6, made.size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
     }
 
+    /** Like Android's: while it is fully faded, drawing it does nothing, and what was drawn stays until it is drawn anew. */
+    class Region : android.graphics.drawable.Drawable() {
+        var strength = 255; var inPicture = false
+        override fun draw(canvas: android.graphics.Canvas) { inPicture = strength > 0 && isVisible }
+        override fun setAlpha(alpha: Int) { strength = alpha }
+        override fun getAlpha() = strength
+        override fun setColorFilter(f: android.graphics.ColorFilter?) = Unit
+        @Deprecated("") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        fun setCornerRadius(r: Float) = Unit
+        fun setBlurRadius(r: Int) = Unit
+        val seen get() = strength > 0 && inPicture
+    }
+
+    @Test fun blurIsBackAfterAnAppClosed() {
+        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
+        val made = mutableListOf<Region>(); val real = Frost.call
+        Frost.call = { on, name, args -> if (name == "createBackgroundBlurDrawable") Region().also { made += it } else real(on, name, args) }
+        open(); drawOnGpu(); assertTrue(made.isNotEmpty() && made.all { it.seen })
+        // redrawn while the icon is on its way, or while the drawer is over it
+        ui.runOnUiThread { icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle()) }; go(100)
+        change { config = config.copy(iconSize = config.iconSize + 4) }; go(300); drawOnGpu(); assertEquals(1, made.count { !it.seen })
+        ui.runOnUiThread { icons.landed(); Frost.refresh() }; go(300); drawOnGpu(); assertTrue("after closing", made.all { it.seen })
+        ui.runOnUiThread { slide.settle(true) }; go(900); change { config = config.copy(iconSize = config.iconSize - 4) }; go(300); drawOnGpu(); assertTrue(made.none { it.seen })
+        ui.runOnUiThread { slide.settle(false) }; go(900); drawOnGpu(); assertTrue("after the drawer", made.all { it.seen })
+    }
+
     /** Tests draw into pictures; this draws the way a phone does. */
     private fun drawOnGpu() = ui.runOnUiThread {
         val v = ui.activity.window.decorView; val node = android.graphics.RenderNode("test").apply { setPosition(0, 0, v.width, v.height) }
