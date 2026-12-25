@@ -52,6 +52,7 @@ import com.quickdrawer.app.data.HomeStore
 import com.quickdrawer.app.data.styled
 import com.quickdrawer.app.ui.HomeIcons
 import com.quickdrawer.app.ui.HomeScreen
+import com.quickdrawer.app.ui.frosted
 import com.quickdrawer.app.ui.OpeningLayer
 import com.quickdrawer.app.ui.key
 import kotlinx.coroutines.delay
@@ -123,11 +124,9 @@ class HomeActivity : ComponentActivity(), OpensApps {
                     requestedOrientation = if (layout.turns) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 val blur = config.background == BackgroundMode.BLUR && blurSupported
-                LaunchedEffect(blur, config.blurRadius) {
-                    // stepped: every change makes the system blur the wallpaper again
-                    snapshotFlow { (slide.level * 20).roundToInt() / 20f }.collect { setWallpaperBlur(if (blur) (config.blurRadius * it).toInt() else 0) }
-                }
                 Box(Modifier.fillMaxSize()) {
+                    // Android's public blur is for translucent windows only, which a home screen isn't
+                    Box(Modifier.fillMaxSize().frosted(if (blur) config.blurRadius else 0, 0f, { androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, it) }) { slide.level })
                     HomeScreen(
                         apps = named + Shortcuts.entries,
                         config = remember(layout, config) { layout.styled(config) },
@@ -206,14 +205,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
     val drawerOpen: Boolean get() = slide.open
     fun showDrawer() = slide.settle(true)
     fun hideDrawer() = slide.settle(false)
-
-    private var wallpaperBlur = 0
-    private fun setWallpaperBlur(radius: Int) {
-        if (Build.VERSION.SDK_INT < 31 || radius == wallpaperBlur) return
-        wallpaperBlur = radius
-        // unlike "blur behind" this doesn't lay the window out again on every step
-        window.setBackgroundBlurRadius(radius)
-    }
 
     private fun reloadConfig() {
         com.quickdrawer.app.ui.WallpaperColours.load(this)

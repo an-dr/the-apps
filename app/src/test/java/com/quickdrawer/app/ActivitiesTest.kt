@@ -157,6 +157,17 @@ class ActivitiesTest {
         assertTrue(a === c.get()); assertFalse(a.isFinishing || a.isDestroyed)
     }
 
+    @Test fun drawerBlursTheWallpaperOnTheHomeScreen() {
+        val made = mutableListOf<android.graphics.drawable.Drawable>(); val real = com.quickdrawer.app.ui.Frost.call
+        com.quickdrawer.app.ui.Frost.call = { on, name, args -> real(on, name, args).also { if (name == "createBackgroundBlurDrawable") made += it as android.graphics.drawable.Drawable } }
+        org.robolectric.shadows.ShadowSystemProperties.override("ro.surface_flinger.supports_background_blur", "1")
+        val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 0, background = BackgroundMode.BLUR, blurRadius = 40)).get()
+        if (!a.windowManager.isCrossWindowBlurEnabled) return // this simulated phone has none
+        ui.runOnUiThread { val v = a.window.decorView; val n = android.graphics.RenderNode("t").apply { setPosition(0, 0, v.width, v.height) }; v.draw(n.beginRecording()); n.endRecording() }
+        fun strength() = org.robolectric.util.ReflectionHelpers.getField<Float>(made.single(), "mAlpha")
+        assertEquals(0f, strength()); a.showDrawer(); go(1500); assertEquals(1f, strength()); a.hideDrawer(); go(1500); assertEquals(0f, strength())
+    }
+
     @Test fun turnsWithThePhoneIfAllowed() {
         val a = home(HomeLayout(seeded = true)).get(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER, a.requestedOrientation)
         HomeStore.set(a, HomeStore.layout.copy(turns = false)); go(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.requestedOrientation)
