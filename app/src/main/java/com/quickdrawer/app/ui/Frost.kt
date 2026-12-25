@@ -32,9 +32,16 @@ internal class Frost private constructor(private val region: Drawable) {
     private var radius = -1
     private var corner = -1f
 
-    fun shape(at: Rect, corner: Float, radius: Int) {
+    private var straight = false to false
+
+    /** [left], [right]: that side is cut off, so it has no round corners. */
+    fun shape(at: Rect, corner: Float, radius: Int, left: Boolean = false, right: Boolean = false) {
         region.setBounds(at.left.roundToInt(), at.top.roundToInt(), at.right.roundToInt(), at.bottom.roundToInt())
-        if (corner != this.corner) { this.corner = corner; attempt { call(region, "setCornerRadius", corner) } }
+        if (corner != this.corner || straight != (left to right)) {
+            this.corner = corner; straight = left to right
+            val l = if (left) 0f else corner; val r = if (right) 0f else corner
+            if (left || right) runCatching { call(region, "setCornerRadius", l, r, l, r) } else attempt { call(region, "setCornerRadius", corner) }
+        }
         if (radius != this.radius) { this.radius = radius; attempt { call(region, "setBlurRadius", radius) } }
     }
 
@@ -65,11 +72,19 @@ internal class Frost private constructor(private val region: Drawable) {
 }
 
 /**
+ * How much of something is in sight, in its own coordinates. Blur is behind the window and no clip stops it, so it has
+ * to be told. [frame] has round corners like the thing itself, [cut] is a straight edge.
+ */
+internal class Seen(val frame: Rect?, val cut: Rect?) {
+    fun moved(x: Float, y: Float) = Seen(frame?.translate(x, y), cut?.translate(x, y))
+}
+
+/**
  * Blur by [radius] pixels behind the part of this that [plate] says, with corners of [corner] times its shorter side.
  * [strength] fades it: being behind the window, it doesn't fade with what is in front of it.
  */
 @Composable
-internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, strength: () -> Float): Modifier {
+internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, strength: () -> Float): Modifier {
     if (radius <= 0 || Build.VERSION.SDK_INT < 31) return this
     val view = LocalView.current
     val frost = remember(view) { arrayOfNulls<Frost>(1) }
@@ -82,8 +97,11 @@ internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect,
         drawIntoCanvas { c ->
             if (!c.nativeCanvas.isHardwareAccelerated) return@drawIntoCanvas
             val f = frost[0] ?: Frost.of(view)?.also { it.strength(strengthNow()); frost[0] = it } ?: return@drawIntoCanvas
-            val at = plate(size)
-            f.shape(at, at.minDimension * corner, radius)
+            val all = plate(size); val s = seen?.invoke(size)
+            val framed = s?.frame?.let(all::intersect) ?: all
+            val at = s?.cut?.let(framed::intersect) ?: framed
+            if (at.width < 1f || at.height < 1f) return@drawIntoCanvas
+            f.shape(at, minOf(all.minDimension * corner, at.minDimension / 2), radius, at.left > framed.left, at.right < framed.right)
             f.draw(c.nativeCanvas)
         }
     }

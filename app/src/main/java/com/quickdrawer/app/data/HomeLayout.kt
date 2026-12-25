@@ -115,12 +115,11 @@ data class HomeLayout(
         return settle(i.copy(x = x, y = y, w = w, h = h))
     }
 
-    /** Drops an app onto another app (making a folder) or into a folder, or a widget onto a widget (making a stack). */
+    /** Drops an app onto another app (making a folder) or into a folder. Widgets are only stacked on request, see [stackOn]. */
     fun merge(dragged: String, onto: String): HomeLayout? {
         val a = get(dragged) ?: return null
         val b = get(onto) ?: return null
         if (a.id == b.id) return null
-        if (a.isWidget && b.isWidget) return remove(dragged).replace(b.copy(stack = b.widgetIds + a.widgetIds))
         if (!a.isApp || b.isWidget) return null
         return remove(dragged).replace(b.copy(appKey = "", folderApps = (b.appKeys + a.appKey).distinct())).unfoldSingles()
     }

@@ -146,8 +146,15 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Which styles widgets here follow, and how strong the blur behind them may be right now. */
-internal class WidgetPlace(val use: StyleUse, val editing: Boolean = false, val frost: (() -> Float)? = null, val onSearch: () -> Unit = {}, val onSetup: (Int) -> Unit = {})
+internal class WidgetPlace(val use: StyleUse, val editing: Boolean = false, val frost: (() -> Float)? = null, /** How much of a widget of this size is in sight. */ val seen: ((Size) -> Seen?)? = null, val onSearch: () -> Unit = {}, val onSetup: (Int) -> Unit = {})
 internal val LocalWidgetPlace = compositionLocalOf { WidgetPlace(StyleUse.HOME_WIDGETS) }
+
+/** Corners of what is at the front of a stack: the app's own widgets have those of their style. */
+internal fun widgetCorners(id: Int): androidx.compose.ui.unit.Dp {
+    val book = StyleStore.book
+    if (id >= 0) return 20.dp
+    return ((book.find(book.widgets.firstOrNull { it.id == id }?.style) ?: book.of(StyleUse.HOME_WIDGETS))?.corners ?: 20f).toFloat().dp
+}
 
 /** The app's own widget with this id, as it is set up. */
 @Composable
@@ -157,7 +164,7 @@ internal fun OwnWidgetHost(id: Int) {
     val place = LocalWidgetPlace.current
     if (w == null) return Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(SearchBg), contentAlignment = Alignment.Center) { Text("Widget unavailable", color = TextSecondary, fontSize = 12.sp) }
     val style = book.find(w.style) ?: book.of(place.use) ?: BuiltInStyles.first()
-    OwnWidgetView(w, style, frost = place.frost, onSearch = place.onSearch, onSetup = { place.onSetup(id) })
+    OwnWidgetView(w, style, frost = place.frost, seen = place.seen, onSearch = place.onSearch, onSetup = { place.onSetup(id) })
 }
 
 /** What a widget has to draw with. */
@@ -173,7 +180,7 @@ private class Ink(val style: Style, val sample: Boolean) {
 /** The background a style gives a widget. [sample] shows made-up content that does nothing: for previews. */
 @Composable
 internal fun OwnWidgetView(
-    w: OwnWidget, style: Style, modifier: Modifier = Modifier, sample: Boolean = false, frost: (() -> Float)? = null, onSearch: () -> Unit = {}, onSetup: () -> Unit = {}
+    w: OwnWidget, style: Style, modifier: Modifier = Modifier, sample: Boolean = false, frost: (() -> Float)? = null, seen: ((Size) -> Seen?)? = null, onSearch: () -> Unit = {}, onSetup: () -> Unit = {}
 ) {
     val ink = remember(style, sample, colourOf(style.text), colourOf(style.accent)) { Ink(style, sample) }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -182,10 +189,11 @@ internal fun OwnWidgetView(
         val corner = if (w.kind == OwnKind.BUTTON) minOf(maxWidth, maxHeight) * cornerOf(style.shape) else minOf(style.corners.dp, minOf(maxWidth, maxHeight) / 2)
         val shape = RoundedCornerShape(corner)
         val blur = with(LocalDensity.current) { style.blur.dp.roundToPx() }
+        val room = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val square = if (w.kind == OwnKind.BUTTON) Modifier.align(Alignment.Center).size(minOf(maxWidth, maxHeight)) else Modifier.fillMaxSize()
         Box(square) {
             val part = corner / least
-            if (frost != null && style.opacity < 1f) Box(Modifier.fillMaxSize().frosted(blur, part, { Rect(Offset.Zero, it) }, frost))
+            if (frost != null && style.opacity < 1f) Box(Modifier.fillMaxSize().frosted(blur, part, { Rect(Offset.Zero, it) }, seen?.let { s -> { own -> s(room)?.moved((own.width - room.width) / 2, (own.height - room.height) / 2) } }, frost))
             BoxWithConstraints(
                 Modifier.fillMaxSize().clip(shape).background(colourOf(style.fill).let { it.copy(alpha = it.alpha * style.opacity) })
                     .then(if (style.outline > 0f) Modifier.border((style.outline * 1.1f).dp, colourOf(style.outlineColour), shape) else Modifier),

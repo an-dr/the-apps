@@ -260,21 +260,28 @@ fun ShapeRow(chosen: TileShape?, onChoose: (TileShape?) -> Unit) {
     }
 }
 
-/** Widgets sharing one place. The one in front moves with [offset] (in widths); its neighbour comes in behind it. */
+/** Between two widgets of a stack while it turns. */
+internal val STACK_GAP = 10.dp
+
+/** Where widget [i] of [n] is, in widths: 0 is in front, -1 left of it, 1 or more right of it. [x] is how far the stack was pulled. */
+internal fun stackPlace(i: Int, front: Int, n: Int, x: Float): Float {
+    val behind = (i - front + n) % n
+    // round and round: with the finger going right, the last one comes in from the left
+    return (if (x > 0f && behind == n - 1) -1 else behind) + x
+}
+
+/**
+ * Widgets sharing one place, turned sideways like a carousel by [offset] (in widths). The place itself is a frame with
+ * corners of [corners]: nothing of the widgets is ever outside of it.
+ */
 @Composable
-fun WidgetStack(ids: List<Int>, front: Int, offset: () -> Float, modifier: Modifier = Modifier, widget: @Composable (Int) -> Unit) {
+fun WidgetStack(ids: List<Int>, front: Int, corners: Dp, offset: () -> Float, modifier: Modifier = Modifier, widget: @Composable (Int) -> Unit) {
     val n = ids.size
     val at = ids.indexOf(front).coerceAtLeast(0)
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().clip(RoundedCornerShape(corners))) {
         ids.forEachIndexed { i, id ->
             androidx.compose.runtime.key(id) {
-                Box(Modifier.fillMaxSize().graphicsLayer {
-                    val x = offset()
-                    val behind = (i - at + n) % n
-                    // with the finger going right, the previous one comes from the left
-                    val place = if (x > 0f && behind == n - 1) -1 else behind
-                    translationX = (place + x) * size.width
-                }) { widget(id) }
+                Box(Modifier.fillMaxSize().graphicsLayer { translationX = stackPlace(i, at, n, offset()) * (size.width + STACK_GAP.toPx()) }) { widget(id) }
             }
         }
         Row(
@@ -282,7 +289,11 @@ fun WidgetStack(ids: List<Int>, front: Int, offset: () -> Float, modifier: Modif
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
                 .semantics { contentDescription = "Widget ${at + 1} of $n" }
         ) {
-            repeat(n) { Box(Modifier.size(5.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it == at) 0.95f else 0.4f)).border(0.5.dp, Color.Black.copy(alpha = 0.3f), CircleShape)) }
+            // they go along with the finger
+            repeat(n) { i ->
+                Box(Modifier.size(5.dp).graphicsLayer { alpha = 0.4f + 0.55f * (1f - kotlin.math.abs(stackPlace(i, at, n, offset()))).coerceAtLeast(0f) }
+                    .clip(CircleShape).background(Color.White).border(0.5.dp, Color.Black.copy(alpha = 0.3f), CircleShape))
+            }
         }
     }
 }
