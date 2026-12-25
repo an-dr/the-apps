@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Apps
@@ -90,6 +91,8 @@ import com.quickdrawer.app.data.PageTransition
 import com.quickdrawer.app.data.PlateType
 import com.quickdrawer.app.data.SortMode
 import com.quickdrawer.app.data.TabPosition
+import com.quickdrawer.app.data.StyleStore
+import com.quickdrawer.app.data.StyleUse
 import kotlin.math.roundToInt
 
 /** Every settings page, in the order of the main list. Drawer and home screen are kept apart. */
@@ -105,6 +108,7 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     HOME_SWIPE("Home screen", "Page swipes", Icons.Rounded.Swipe),
     HOME_ICONS("Home screen", "Home icons", Icons.Rounded.Category),
     HOME_FOLDERS("Home screen", "Home folders", Icons.Rounded.Folder),
+    STYLES("Look", "Styles", Icons.Rounded.Style),
     COLOURS("Look", "Colours", Icons.Rounded.Palette),
     PANEL("Look", "Panel & background", Icons.Rounded.CropSquare),
     MOTION("Look", "Animations", Icons.Rounded.Animation),
@@ -120,14 +124,16 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
 /** What the main list says under a page's name: its current state, not a description. */
 private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: Boolean, hidden: Int): String = when (p) {
     SettingsPage.LAYOUT -> "Tabs ${prettyEnum(c.tabPosition).lowercase()}, ${if (c.columnsPortrait == 0) "automatic columns" else "${c.columnsPortrait} columns"}"
-    SettingsPage.ICONS -> "${IconPresets.firstOrNull { it.apply(c) == c }?.name ?: "Custom"} theme, ${c.iconSize} dp"
-    SettingsPage.FOLDERS -> "${folderStyleName(c.folderStyle)}, opens ${if (c.openFolder.anchored) "in place" else "in the middle"}"
+    SettingsPage.ICONS -> "${StyleStore.book.of(StyleUse.DRAWER_ICONS)?.name ?: "Own"} style, ${c.iconSize} dp"
+    SettingsPage.FOLDERS -> "${StyleStore.book.of(StyleUse.DRAWER_FOLDERS)?.name ?: "Own"} style, opens ${if (c.openFolder.anchored) "in place" else "in the middle"}"
     SettingsPage.WIDGETS -> "${if (c.dashAtBottom) "Below" else "Above"} the apps, ${if (c.widgetsPinned) "pinned" else "scrolls along"}"
     SettingsPage.SEARCH -> if (c.inAppKeyboard) "Drawer keyboard" else "System keyboard"
     SettingsPage.APPS -> listOfNotNull(if (c.autoGroup) "Grouped by type" else "Grouped by hand", if (hidden > 0) "$hidden hidden" else null).joinToString(", ")
     SettingsPage.HOME -> if (homeOn) "On" else "Off"
     SettingsPage.HOME_LAYOUT -> "${home.cols} × ${home.rows}, ${home.dockSlots} in the dock${if (home.locked) ", locked" else ""}"
-    SettingsPage.HOME_ICONS, SettingsPage.HOME_FOLDERS -> if (home.icons == null) "Same as the drawer" else "Own look"
+    SettingsPage.HOME_ICONS -> "${StyleStore.book.of(StyleUse.HOME_ICONS)?.name ?: "Own"} style, ${if (home.icons == null) "sizes as in the drawer" else "own sizes"}"
+    SettingsPage.HOME_FOLDERS -> "${StyleStore.book.of(StyleUse.HOME_FOLDERS)?.name ?: "Own"} style, ${if (home.icons == null) "layout as in the drawer" else "own layout"}"
+    SettingsPage.STYLES -> StyleStore.book.uses.values.distinct().mapNotNull { StyleStore.book.find(it)?.name }.joinToString()
     SettingsPage.COLOURS -> "Accent ${colourName(c.accentColor)}, panel ${colourName(c.panelColor)}"
     SettingsPage.PANEL -> when (c.background) { BackgroundMode.NONE -> "Nothing behind it"; BackgroundMode.DIM -> "Dimmed behind"; BackgroundMode.BLUR -> "Blurred and dimmed behind" }
     SettingsPage.MOTION -> if (c.animation != OpenAnimation.NONE && c.inAppAnimations) "On" else if (c.animation == OpenAnimation.NONE && !c.inAppAnimations) "Off" else "Partly on"
@@ -152,38 +158,39 @@ fun SettingsDialog(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    remember { HomeStore.also { it.load(context.applicationContext) } } // before the first frame reads the layout
+    /** The style being looked at, over the list of them or over the page it was opened from. */
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val style = StyleStore.book.find(editing)
+    remember { StyleStore.load(context.applicationContext); HomeStore.also { it.load(context.applicationContext) } } // before the first frame reads the layout
     val home = HomeStore.layout
     var homeOn by remember { mutableStateOf(HomeRole.isEnabled(context)) }
-    val back: () -> Unit = { if (page == null) onDismiss() else page = null }
+    val back: () -> Unit = { if (editing != null) editing = null else if (page == null) onDismiss() else page = null }
 
-    // blur is the home screen's, but belongs next to the opacity that lets it through, wherever that is set
-    val blur: @Composable (String) -> Unit = { name ->
-        LabeledSlider(name, if (home.iconBlur == 0) "Off" else "${home.iconBlur} dp", home.iconBlur.toFloat(), 0f..60f) { HomeStore.set(context, home.copy(iconBlur = it.roundToInt())) }
-        if (!blurSupported) Hint("Needs Android 12+ with blur enabled (off in battery saver).")
-    }
-    val homeBlur: @Composable () -> Unit = { blur("Blur behind it") }
-    val drawerBlur: @Composable () -> Unit = { if (homeOn && home.icons == null) blur("Blur behind it on the home screen") }
+    val openStyle: (String?) -> Unit = { editing = it }
 
-    FullscreenPanel(title = page?.title ?: "Settings", onBack = back) {
+    FullscreenPanel(title = style?.name ?: page?.title ?: "Settings", onBack = back) {
         AnimatedContent(
-            targetState = page,
+            targetState = page to style?.id,
             transitionSpec = {
-                val dir = if (targetState != null) 1 else -1
+                val dir = if (targetState.second != null || (targetState.first != null && initialState.second == null)) 1 else -1
                 (slideInHorizontally(tween(220)) { dir * it / 5 } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(220)) { -dir * it / 5 } + fadeOut(tween(120)))
             },
             label = "settingsPage"
-        ) { shown ->
-            if (shown == null) MainList(config, home, homeOn, allApps.count { it.owner in config.hiddenPackages }, appVersion) { page = it }
+        ) { (shown, styleId) ->
+            val looked = StyleStore.book.find(styleId)
+            if (looked != null) Column(Modifier.fillMaxSize()) {
+                StylePreview(looked, config, previewGroup, allApps, blurSupported)
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { StyleEditor(looked, homeOn, blurSupported, openStyle); Spacer(Modifier.height(24.dp)) }
+            } else if (shown == null) MainList(config, home, homeOn, allApps.count { it.owner in config.hiddenPackages }, appVersion) { page = it }
             else Column(Modifier.fillMaxSize()) {
                 // stays put while the settings scroll, so the effect of every change is in view
                 when (shown) {
                     SettingsPage.LAYOUT, SettingsPage.WIDGETS, SettingsPage.COLOURS, SettingsPage.PANEL -> DrawerPreview(config, previewGroup, allApps, blurSupported)
-                    // see-through icons are shown as on the home screen, if it shares them: there is more behind them
-                    SettingsPage.ICONS -> IconPreview(config, previewGroup, allApps, wallpaperBlur = if (homeOn && home.icons == null && hasPlate(config) && config.plateOpacity < 1f) (if (blurSupported) home.iconBlur else 0) else null)
+                    SettingsPage.ICONS -> IconPreview(config, previewGroup, allApps)
                     SettingsPage.FOLDERS -> FolderPreview(config, previewGroup, allApps)
                     SettingsPage.HOME_FOLDERS -> FolderPreview(home.styled(config), previewGroup, allApps)
-                    SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps, wallpaperBlur = if (blurSupported) home.iconBlur else 0)
+                    SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps, wallpaperBlur = if (blurSupported) StyleStore.book.of(StyleUse.HOME_ICONS)?.blur ?: home.iconBlur else 0)
                     SettingsPage.OPENING -> OpeningPreview(config, allApps, homeOn)
                     SettingsPage.HOME_SWIPE -> SwipePreview(home.styled(config), allApps)
                     else -> Unit
@@ -192,15 +199,16 @@ fun SettingsDialog(
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when (shown) {
                         SettingsPage.LAYOUT -> LayoutPage(config, onConfigChange)
-                        SettingsPage.ICONS -> IconsPage(config, allApps, drawerBlur, onConfigChange)
-                        SettingsPage.FOLDERS -> FoldersPage(config, drawerBlur, onConfigChange)
-                        SettingsPage.WIDGETS -> WidgetsPage(config, onConfigChange)
+                        SettingsPage.ICONS -> { StyleChoice(StyleUse.DRAWER_ICONS, openStyle); IconSizes(config, onConfigChange) }
+                        SettingsPage.FOLDERS -> { StyleChoice(StyleUse.DRAWER_FOLDERS, openStyle); FoldersPage(config, onConfigChange) }
+                        SettingsPage.WIDGETS -> { WidgetsPage(config, onConfigChange); StyleChoice(StyleUse.DRAWER_WIDGETS, openStyle) }
                         SettingsPage.SEARCH -> SearchPage(config, onConfigChange)
                         SettingsPage.APPS -> AppsPage(config, onConfigChange, allApps)
                         SettingsPage.HOME -> HomeCard { homeOn = it }
                         SettingsPage.HOME_LAYOUT -> Card("Grid and dock") { HomeLayoutControls(home) { HomeStore.set(context, it) } }
-                        SettingsPage.HOME_ICONS -> HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconControls(c, allApps, homeBlur, set) }
-                        SettingsPage.HOME_FOLDERS -> HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> FoldersPage(c, homeBlur, set) }
+                        SettingsPage.HOME_ICONS -> { StyleChoice(StyleUse.HOME_ICONS, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconSizes(c, set) } }
+                        SettingsPage.HOME_FOLDERS -> { StyleChoice(StyleUse.HOME_FOLDERS, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> FoldersPage(c, set) } }
+                        SettingsPage.STYLES -> StylesPage(config, allApps, homeOn, openStyle)
                         SettingsPage.COLOURS -> ColoursPage(config, onConfigChange)
                         SettingsPage.PANEL -> PanelPage(config, onConfigChange, blurSupported)
                         SettingsPage.MOTION -> MotionPage(config, onConfigChange)
@@ -262,39 +270,9 @@ private fun LayoutPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     }
 }
 
+/** Used for the drawer and for the home screen. */
 @Composable
-private fun IconsPage(c: DrawerConfig, apps: List<AppEntry>, blur: @Composable () -> Unit, set: (DrawerConfig) -> Unit) {
-    IconControls(c, apps, blur, set)
-}
-
-/** Theme first, as pictures; the single settings behind it only when asked for. Used for the drawer and for the home screen. */
-@Composable
-private fun IconControls(c: DrawerConfig, apps: List<AppEntry>, blur: @Composable () -> Unit, set: (DrawerConfig) -> Unit) {
-    var custom by rememberSaveable { mutableStateOf(!isPreset(c)) }
-    Card("Theme") {
-        PresetRow(c, apps, set) { custom = true }
-        ExpandRow("Customise", "Shape, background and symbol", custom) { custom = it }
-    }
-    if (custom) {
-        Card("Background") {
-            PlateControls(
-                type = c.plateType, shape = c.iconShape, fill = c.themedPlateColor, opacity = c.plateOpacity, outline = c.themedOutline, outlineColour = c.themedOutlineColor,
-                onType = { set(c.copy(plateType = it)) }, onShape = { set(c.copy(iconShape = it)) }, onFill = { set(c.copy(themedPlateColor = it)) }, onOpacity = { set(c.copy(plateOpacity = it)) },
-                onOutline = { set(c.copy(themedOutline = it)) }, onOutlineColour = { set(c.copy(themedOutlineColor = it)) }, blur = blur
-            )
-        }
-        Card("Symbol") {
-            MenuSelect("Style", IconContent.entries, c.iconContent, { if (it == IconContent.FULL) "App icon" else "Glyph" }) { set(c.copy(iconContent = it)) }
-            MenuSelect("Colour", IconColour.entries, c.iconColour, {
-                when (it) {
-                    IconColour.ORIGINAL -> "Original"; IconColour.MUTED -> "Muted"; IconColour.GRAYSCALE -> "Grey"
-                    IconColour.WHITE -> "White"; IconColour.APP -> "App pastel"; IconColour.ACCENT -> "Accent"; IconColour.CUSTOM -> "Custom"
-                }
-            }) { set(c.copy(iconColour = it)) }
-            if (c.iconColour == IconColour.CUSTOM) ColourRow("Custom colour", c.themedGlyphColor) { set(c.copy(themedGlyphColor = it)) }
-            LabeledSlider("Size inside the shape", "${(c.iconScale * 100).roundToInt()}%", c.iconScale, 0.4f..1.2f) { set(c.copy(iconScale = it)) }
-        }
-    }
+private fun IconSizes(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Size and names") {
         LabeledSlider("Icon size", "${c.iconSize} dp", c.iconSize.toFloat(), 32f..80f) { set(c.copy(iconSize = it.roundToInt())) }
         ToggleRow("App names", null, c.showAppNames) { set(c.copy(showAppNames = it)) }
@@ -305,72 +283,8 @@ private fun IconControls(c: DrawerConfig, apps: List<AppEntry>, blur: @Composabl
     }
 }
 
-private fun isPreset(c: DrawerConfig) = IconPresets.any { it.apply(c) == c }
-
-/** Opens and closes the settings under it. It has no state of its own to be on or off. */
 @Composable
-private fun ExpandRow(title: String, subtitle: String, open: Boolean, onChange: (Boolean) -> Unit) {
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "expand")
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (open) "Close" else "Open") { onChange(!open) }.padding(vertical = 10.dp)
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontSize = 14.sp)
-            Text(subtitle, color = TextSecondary, fontSize = 12.sp)
-        }
-        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = TextSecondary, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn })
-    }
-}
-
-/** A real app drawn as it is now, and in each theme. */
-@Composable
-private fun PresetRow(c: DrawerConfig, apps: List<AppEntry>, set: (DrawerConfig) -> Unit, onCustom: () -> Unit) {
-    val app = apps.firstOrNull() ?: return
-    val tile: @Composable (String, DrawerConfig, Boolean, () -> Unit) -> Unit = { name, look, on, choose ->
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .width(82.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (on) Accent.copy(alpha = 0.18f) else Color.Transparent)
-                .border(1.dp, if (on) Accent else Color.Transparent, RoundedCornerShape(14.dp))
-                .clickable(onClick = choose)
-                .padding(vertical = 10.dp)
-        ) {
-            Image(remember(look, app) { renderIcon(app, look, Accent.toArgb()) }, null, Modifier.size(44.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(name, color = if (on) TextPrimary else TextSecondary, fontSize = 11.sp, maxLines = 1)
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp)) {
-        tile("Custom", c, !isPreset(c), onCustom)
-        IconPresets.filter { it.name != "Wallpaper" || WallpaperColours.available }.forEach { p ->
-            val look = p.apply(c)
-            tile(p.name, look, look == c) { set(look) }
-        }
-    }
-}
-
-private fun folderStyleName(s: FolderStyle) = when (s) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" }
-
-@Composable
-private fun FolderIconCard(c: DrawerConfig, blur: @Composable () -> Unit, set: (DrawerConfig) -> Unit) {
-    Card("Folder icon") {
-        MenuSelect("Contents", FolderStyle.entries, c.folderStyle, ::folderStyleName) { set(c.copy(folderStyle = it)) }
-        ToggleRow("App count badge", null, c.folderShowCount) { set(c.copy(folderShowCount = it)) }
-        ToggleRow("Same background as app icons", null, c.folderSameAsIcons) { set(c.copy(folderSameAsIcons = it)) }
-        if (!c.folderSameAsIcons) PlateControls(
-            type = c.folderPlateType, shape = c.folderShape, fill = c.folderPlateColor, opacity = c.folderPlateOpacity, outline = c.folderOutline, outlineColour = c.folderOutlineColor,
-            onType = { set(c.copy(folderPlateType = it)) }, onShape = { set(c.copy(folderShape = it)) }, onFill = { set(c.copy(folderPlateColor = it)) }, onOpacity = { set(c.copy(folderPlateOpacity = it)) },
-            onOutline = { set(c.copy(folderOutline = it)) }, onOutlineColour = { set(c.copy(folderOutlineColor = it)) }, blur = blur
-        )
-    }
-}
-
-@Composable
-private fun FoldersPage(c: DrawerConfig, blur: @Composable () -> Unit, set: (DrawerConfig) -> Unit) {
-    FolderIconCard(c, blur, set)
+private fun FoldersPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     val v = c.openFolder
     val view: (FolderView) -> Unit = { set(c.copy(folderView = it)) }
     Card("Open folder") {
@@ -383,20 +297,12 @@ private fun FoldersPage(c: DrawerConfig, blur: @Composable () -> Unit, set: (Dra
         if (v.iconSize > 0) LabeledSlider("Icon size in folders", "${v.iconSize} dp", v.iconSize.toFloat(), 32f..80f) { view(v.copy(iconSize = it.roundToInt())) }
         LabeledSlider("Space between rows", "${v.rowSpacing} dp", v.rowSpacing.toFloat(), 0f..32f) { view(v.copy(rowSpacing = it.roundToInt())) }
     }
-    Card("Open folder background") {
-        ToggleRow("Colour from the panel", null, v.colour == null) { view(v.copy(colour = if (it) null else c.panelColor)) }
-        v.colour?.let { colour -> ColourRow("Folder colour", colour) { view(v.copy(colour = it)) } }
-        LabeledSlider("Opacity", "${(v.opacity * 100).roundToInt()}%", v.opacity, 0.2f..1f) { view(v.copy(opacity = it)) }
-        LabeledSlider("Corners", "${v.corners} dp", v.corners.toFloat(), 0f..48f) { view(v.copy(corners = it.roundToInt())) }
-        LabeledSlider("Darken behind", "${(v.dim * 100).roundToInt()}%", v.dim, 0f..0.9f) { view(v.copy(dim = it)) }
-        if (c.borderWidth > 0f) ToggleRow("Border", "The same as the panel's", v.outline) { view(v.copy(outline = it)) }
-    }
 }
 
 @Composable
 private fun WidgetsPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Widget area") {
-        MenuSelect("Style", DashStyle.entries, if (c.dashTinted) c.dashStyle else DashStyle.NONE, { prettyEnum(it) }) {
+        MenuSelect("Area", DashStyle.entries, if (c.dashTinted) c.dashStyle else DashStyle.NONE, { prettyEnum(it) }) {
             set(c.copy(dashStyle = it, dashTinted = true))
         }
         ToggleRow("Pinned", "Off: the area scrolls with the apps. With the phone on its side it is always beside them", c.widgetsPinned) { set(c.copy(widgetsPinned = it)) }
@@ -518,12 +424,12 @@ internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
 /** The home screen looks like the drawer until it gets its own look, which covers icons and folders. */
 @Composable
 private fun HomeLook(c: DrawerConfig, home: HomeLayout, set: (HomeLayout) -> Unit, controls: @Composable (DrawerConfig, (DrawerConfig) -> Unit) -> Unit) {
-    Card("Home screen look") {
+    Card("Sizes and layout") {
         val own = home.icons != null
-        Segments(listOf("Same as drawer", "Own look"), if (own) 1 else 0) { i ->
+        Segments(listOf("As in the drawer", "Own"), if (own) 1 else 0) { i ->
             if ((i == 1) != own) set(home.copy(icons = if (i == 1) IconLook.of(c) else null))
         }
-        Hint(if (own) "For icons and folders. Changes here leave the drawer alone." else "Follows Drawer → Icons and Folders.")
+        Hint(if (own) "Sizes and names of icons, and how folders open. Changes here leave the drawer alone." else "Follows Drawer → Icons and Folders.")
     }
     if (home.icons != null) controls(home.styled(c)) { set(home.copy(icons = IconLook.of(it), showLabels = it.showAppNames)) }
 }
@@ -694,24 +600,3 @@ private fun BackupPage(onExport: () -> String, onImport: (String) -> Boolean) {
     }
 }
 
-/** Background controls shared by app icons and folder icons. */
-@Composable
-private fun PlateControls(
-    type: PlateType, shape: IconShape, fill: Long, opacity: Float, outline: Float, outlineColour: Long,
-    onType: (PlateType) -> Unit, onShape: (IconShape) -> Unit, onFill: (Long) -> Unit, onOpacity: (Float) -> Unit,
-    onOutline: (Float) -> Unit, onOutlineColour: (Long) -> Unit, blur: @Composable () -> Unit
-) {
-    MenuSelect("Type", PlateType.entries, type, {
-        when (it) { PlateType.NONE -> "None"; PlateType.FILL -> "Fill"; PlateType.OUTLINE -> "Outline"; PlateType.FILL_OUTLINE -> "Fill and outline" }
-    }, onSelect = onType)
-    MenuSelect("Shape", IconShape.entries, shape, { if (it == IconShape.ORIGINAL) "System" else prettyEnum(it) }, onSelect = onShape)
-    if (type == PlateType.FILL || type == PlateType.FILL_OUTLINE) {
-        ColourRow("Fill colour", fill, onFill)
-        LabeledSlider("Fill opacity", "${(opacity * 100).roundToInt()}%", opacity, 0f..1f, onOpacity)
-        if (opacity < 1f) blur()
-    }
-    if (type == PlateType.OUTLINE || type == PlateType.FILL_OUTLINE) {
-        LabeledSlider("Outline width", "%.1f dp".format(outline), outline, 0.3f..3f) { onOutline((it * 10).roundToInt() / 10f) }
-        ColourRow("Outline colour", outlineColour, onOutlineColour)
-    }
-}

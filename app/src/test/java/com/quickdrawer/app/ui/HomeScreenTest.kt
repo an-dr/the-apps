@@ -383,6 +383,16 @@ class HomeScreenTest : ScreenTest() {
         v.draw(node.beginRecording()); node.endRecording()
     }
 
+    @Test fun ownWidgetsAreAddedSetUpAndRemoved() {
+        com.quickdrawer.app.data.StyleStore.set(Phone.ctx, com.quickdrawer.app.data.StyleBook(uses = com.quickdrawer.app.data.StyleUse.entries.associateWith { "glass" }))
+        open(); val free = Offset(size.width * 0.4f, size.height * 0.6f); hold(free); press("Add widget"); go(); pressInDialog("Clock"); go()
+        val w = layout.items.last(); assertTrue(w.widgetId < 0); assertEquals(4 to 2, w.w to w.h); assertShows("Thursday, 14 May")
+        val at = centre(text("Thursday, 14 May")); carry(at, at + Offset(0f, 300f)); assertTrue(layout[w.id]!!.y > w.y)
+        hold(centre(text("Thursday, 14 May"))); press("Stack another widget"); go(); typeInDialog("note"); go(); pressInDialog("Note"); go(); assertEquals(2, layout[w.id]!!.stack.size); tapIcon("Back"); go()
+        val note = layout[w.id]!!; hold(at + Offset(0f, 300f)); press("Set up and style"); go(); tapIcon("Back"); go(); hold(at + Offset(0f, 300f)); press("Remove widget"); assertTrue(layout[w.id]!!.stack.isEmpty() && note.widgetId != layout[w.id]!!.widgetId)
+        slide.search(); go(900); assertTrue(slide.open); assertEquals(1, slide.searches)
+    }
+
     @Test fun shortcutsBehaveLikeApps() {
         val site = Phone.entry("Maps").copy(activityName = "#site", label = "Site", badge = Phone.entry("Maps").icon)
         apps = apps + site; layout = layout.copy(items = layout.items + HomeItem("s", x = 2, y = 2, appKey = "com.maps/#site") + HomeItem("gone", x = 3, y = 3, appKey = "com.maps/#gone")); open()

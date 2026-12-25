@@ -14,6 +14,11 @@ import androidx.compose.ui.geometry.Offset
 import com.quickdrawer.app.HomeRole
 import com.quickdrawer.app.Phone
 import com.quickdrawer.app.WorkProfile
+import com.quickdrawer.app.data.IconShape
+import com.quickdrawer.app.data.FolderStyle
+import com.quickdrawer.app.data.WidgetFont
+import com.quickdrawer.app.data.StyleUse
+import com.quickdrawer.app.data.StyleStore
 import com.quickdrawer.app.data.Margins
 import com.quickdrawer.app.data.margins
 import com.quickdrawer.app.data.*
@@ -62,7 +67,7 @@ class SettingsTest : DrawerTest() {
         config = config.copy(tabPosition = TabPosition.BOTTOM, columnsPortrait = 5, dashAtBottom = true, widgetsPinned = true, inAppKeyboard = false, autoGroup = false, hiddenPackages = setOf("com.maps"), background = BackgroundMode.NONE, inAppAnimations = false, keepAlive = false, accentColor = 0xFF112233)
         HomeRole.setEnabled(Phone.ctx, true); HomeStore.set(Phone.ctx, HomeLayout(locked = true, icons = IconLook.of(config)))
         open(); tapIcon("More"); tap("Settings")
-        for (t in listOf("Tabs bottom, 5 columns", "Original theme, 46 dp", "Below the apps, pinned", "System keyboard", "Grouped by hand, 1 hidden", "4 × 6, 5 in the dock, locked", "Own look", "Nothing behind it", "Partly on", "Loaded when needed")) assertShows(t)
+        for (t in listOf("Tabs bottom, 5 columns", "Original style, 46 dp", "Below the apps, pinned", "System keyboard", "Grouped by hand, 1 hidden", "4 × 6, 5 in the dock, locked", "Original style, own sizes", "Nothing behind it", "Partly on", "Loaded when needed")) assertShows(t)
         assertShows("Accent #112233", true)
         config = config.copy(background = BackgroundMode.BLUR, animation = OpenAnimation.NONE); settle(); assertShows("Blurred and dimmed behind"); assertShows("Off")
     }
@@ -79,7 +84,7 @@ class SettingsTest : DrawerTest() {
 
     @Test fun searchWidgetsAndAppsPages() {
         settings("Search"); toggle("Drawer keyboard"); toggle("Pull up to search"); assertFalse(config.inAppKeyboard || config.pullToSearch)
-        goTo("Widgets & favourites"); choose("Style", "Band"); toggle("Pinned"); choose("Default position", "Below the apps"); choose("Default height", "4 rows")
+        goTo("Widgets & favourites"); choose("Area", "Band"); toggle("Pinned"); choose("Default position", "Below the apps"); choose("Default height", "4 rows")
         assertEquals(DashStyle.BAND, config.dashStyle); assertTrue(config.widgetsPinned && config.dashAtBottom); assertEquals(4, config.dashRows)
         goTo("Apps & groups"); toggle("Auto-group apps"); choose("Sort", "Manual"); assertEquals(SortMode.MANUAL, config.sortMode)
     }
@@ -90,53 +95,41 @@ class SettingsTest : DrawerTest() {
         assertTrue(config.dashRowsByGroup.isEmpty() && config.dashBottomByGroup.isEmpty())
     }
 
-    @Test fun iconsPage() {
-        settings("Icons")
-        for (p in IconPresets.filter { it.name != "Wallpaper" }) { row(p.name).performScrollTo(); tap(p.name); assertEquals(p.apply(config), config) }
-        assertGone("Symbol"); tap("Customise")
-        choose("Type", "Fill and outline"); choose("Shape", "Circle"); assertEquals(PlateType.FILL_OUTLINE to IconShape.CIRCLE, config.plateType to config.iconShape)
-        colour("Fill colour", "#E5484D"); colour("Outline colour", "#000000"); assertEquals(0xFFE5484D to 0xFF000000, config.themedPlateColor to config.themedOutlineColor)
-        slide(0, 0.4f); assertEquals(0.4f, config.plateOpacity); slide(1, 2f); assertEquals(2f, config.themedOutline)
-        choose("Style", "Glyph")
-        for (c in listOf("Original", "Muted", "Grey", "White", "App pastel", "Accent", "Custom")) choose("Colour", c)
-        assertEquals(IconColour.CUSTOM, config.iconColour); colour("Custom colour", "#0091FF"); assertEquals(0xFF0091FF, config.themedGlyphColor)
-        slide(2, 1f); assertEquals(1f, config.iconScale)
-        slide(3, 60f); assertEquals(60, config.iconSize); slide(4, 14f); assertEquals(14, config.labelSize)
-        choose("Label lines", "2"); assertEquals(2, config.labelLines); toggle("App names"); assertFalse(config.showAppNames)
+    private val book get() = StyleStore.book
+    private fun styleOf(use: StyleUse) = book.of(use)!!
+
+    @Test fun iconAndFolderPages() {
+        settings("Icons"); assertEquals("original", styleOf(StyleUse.DRAWER_ICONS).id)
+        slide(0, 60f); slide(1, 14f); assertEquals(60 to 14, config.iconSize to config.labelSize); choose("Label lines", "2"); assertEquals(2, config.labelLines); toggle("App names"); assertFalse(config.showAppNames)
+        choose("Drawer icons", "Glass"); assertEquals("glass", book.uses[StyleUse.DRAWER_ICONS]); assertEquals("original", book.uses[StyleUse.DRAWER_FOLDERS])
+        tap("Look at Glass"); assertShows("Copy and change"); assertGone("Fill opacity"); tapIcon("Back"); assertShows("Icon size")
+        goTo("Folders"); toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.openFolder.columns); assertFalse(config.openFolder.anchored)
+        toggle("Full width"); toggle("Folder name"); choose("App names in folders", "Hide"); toggle("Same icon size as outside"); slide(0, 60f); slide(1, 20f)
+        config.openFolder.run { assertEquals(listOf(false, false, false, 60, 20), listOf(wide, title, names, iconSize, rowSpacing)) }
+        toggle("Same icon size as outside"); assertEquals(0, config.openFolder.iconSize)
     }
 
-    @Test fun customIconsAreShownAsSuch() {
-        HomeRole.setEnabled(Phone.ctx, true); config = IconPresets.first { it.name == "Pastel" }.apply(config)
-        settings("Icons"); assertGone("Symbol"); tap("Custom"); assertShows("Symbol"); assertGone("Blur behind it on the home screen")
-        slide(0, 0.4f); assertShows("Blur behind it on the home screen"); slide(1, 25f); assertEquals(25, HomeStore.layout.iconBlur)
-        goTo("Icons"); assertShows("Symbol") // open, as it is in use
-        tap("Pastel"); assertEquals(1f, config.plateOpacity)
-        goTo("Folders"); toggle("Same background as app icons"); slide(0, 0.4f); assertShows("Blur behind it on the home screen")
-        goTo("Home icons"); tap("Own look"); goTo("Folders"); assertGone("Blur behind it on the home screen"); goTo("Home folders"); assertShows("Blur behind it")
+    @Test fun stylesAreCopiedChangedAndUsed() {
+        HomeRole.setEnabled(Phone.ctx, true); settings("Styles"); choose("Home widgets", "Dots"); assertEquals("dots", styleOf(StyleUse.HOME_WIDGETS).id)
+        row("Paper").performScrollTo(); tap("Paper"); for (what in listOf("Folders", "Widgets", "Icons")) tap(what)
+        tap("Copy and change"); val mine = book.styles.single(); assertEquals("My Paper", mine.name); fun now() = book.find(mine.id)!!
+        typeInDialog("Mine"); settle(); assertEquals("Mine", now().name)
+        toggle("Drawer icons"); assertEquals(mine.id, book.uses[StyleUse.DRAWER_ICONS]); toggle("Drawer icons"); assertEquals(mine.id, book.uses[StyleUse.DRAWER_ICONS])
+        choose("Shape", "Circle"); colour("Fill colour", "#E5484D"); assertEquals(IconShape.CIRCLE to 0xFFE5484D, now().shape to now().fill); assertGone("Blur behind it")
+        slide(0, 0.4f); slide(1, 25f); assertEquals(0.4f to 25, now().opacity to now().blur); slide(2, 2f); assertEquals(2f, now().outline); colour("Outline colour", "#000000")
+        toggle("Background"); assertFalse(now().iconBackground); choose("Symbol", "App icon"); for (c in listOf("Original", "Muted", "Grey", "White", "App pastel", "Style's accent", "Custom")) choose("Symbol colour", c); colour("Custom colour", "#0091FF")
+        slide(3, 1f); choose("Contents", "3×3"); toggle("App count badge"); slide(4, 0.5f); slide(5, 10f); slide(6, 0.2f); colour("Text", "#FFFFFF"); colour("Accent", "#0091FF"); choose("Letters", "Mono"); slide(7, 5f)
+        now().run { assertEquals(listOf(1f, FolderStyle.GRID9, true, 0.5f, 10, 0.2f, 0xFFFFFFFF, 0xFF0091FF, WidgetFont.MONO, 5), listOf(iconScale, folderContents, folderCount, openOpacity, openCorners, openDim, text, accent, font, corners)) }
+        row("Copy").performScrollTo(); tap("Copy"); assertEquals(listOf("Mine", "My Mine"), book.styles.map { it.name }); row("Delete").performScrollTo(); tap("Delete"); assertEquals(listOf("Mine"), book.styles.map { it.name }); assertShows("Where they are used")
+        row("New style").performScrollTo(); tap("New style"); assertEquals(2, book.styles.size); tapIcon("Back"); assertShows("Where they are used")
     }
 
-    @Test fun foldersPage() {
-        config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", listOf("com.maps/com.maps.Main", "com.notes/com.notes.Main"))))
-        settings("Folders")
-        for (s in listOf("3×3", "Stack", "First app", "2×2")) choose("Contents", s)
-        toggle("App count badge"); toggle("Same background as app icons"); assertFalse(config.folderSameAsIcons)
-        choose("Type", "Outline"); choose("Shape", "Square"); colour("Outline colour", "#FFFFFF"); slide(0, 1.5f)
-        assertEquals(PlateType.OUTLINE to IconShape.SQUARE, config.folderPlateType to config.folderShape)
-        choose("Type", "Fill"); colour("Fill colour", "#161922"); assertEquals(0xFF161922, config.folderPlateColor); slide(0, 0.7f); assertEquals(0.7f, config.folderPlateOpacity)
-        toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.openFolder.columns); assertFalse(config.openFolder.anchored)
-        toggle("Full width"); toggle("Folder name"); choose("App names in folders", "Hide"); toggle("Same icon size as outside"); toggle("Colour from the panel"); colour("Folder colour", "#E5484D"); toggle("Border")
-        slide(1, 60f); slide(2, 20f); slide(3, 0.5f); slide(4, 10f); slide(5, 0.2f)
-        assertEquals(FolderView(false, 4, false, 60, false, false, 0xFFE5484D, 0.5f, 10, 20, 0.2f, false), config.openFolder)
-        toggle("Colour from the panel"); toggle("Same icon size as outside"); assertNull(config.openFolder.colour); assertEquals(0, config.openFolder.iconSize)
-    }
-
-    @Test fun homeScreenIconsCanDiffer() {
+    @Test fun homeScreenSizesCanDiffer() {
         HomeRole.setEnabled(Phone.ctx, true); settings("Home icons")
-        assertGone("Theme"); tap("Own look"); assertNotNull(HomeStore.layout.icons)
-        val before = config; row("Pastel").performScrollTo(); tap("Pastel")
-        assertEquals(IconColour.APP, HomeStore.layout.icons!!.colour); assertEquals(before, config)
+        assertGone("Icon size"); tap("Own"); assertNotNull(HomeStore.layout.icons)
+        val before = config; slide(0, 70f); assertEquals(70, HomeStore.layout.icons!!.iconSize); assertEquals(before, config)
         goTo("Home folders"); toggle("Full width"); assertFalse(HomeStore.layout.styled(config).openFolder.wide); assertTrue(config.openFolder.wide)
-        row("Same as drawer").performScrollTo(); tap("Same as drawer"); assertNull(HomeStore.layout.icons)
+        row("As in the drawer").performScrollTo(); tap("As in the drawer"); assertNull(HomeStore.layout.icons)
     }
 
     @Test fun anyColourAtAll() {
@@ -154,8 +147,8 @@ class SettingsTest : DrawerTest() {
         icon(swatch).performScrollTo(); icon(swatch).performClick(); settle(200)
         assertTrue(WallpaperColours.isRef(config.accentColor)); assertShows("Wallpaper")
         assertEquals(Phone.ctx.getColor(android.R.color.system_accent1_200), WallpaperColours.argb(WallpaperColours.accent))
-        goTo("Icons"); row("Wallpaper").performScrollTo(); tap("Wallpaper"); assertTrue(WallpaperColours.isRef(config.themedPlateColor))
-        renderIcon(apps.first(), config, 0)
+        goTo("Icons"); choose("Drawer icons", "Wallpaper"); assertTrue(WallpaperColours.isRef(styleOf(StyleUse.DRAWER_ICONS).fill))
+        renderIcon(apps.first(), styleOf(StyleUse.DRAWER_ICONS).icons(config), 0)
     }
 
     @Test fun openingAndSwipePages() {

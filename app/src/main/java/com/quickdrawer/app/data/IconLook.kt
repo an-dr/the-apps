@@ -39,4 +39,8 @@ data class IconLook(
 }
 
 /** The drawer's config as the home screen should draw it: its own icon look if it has one. */
-fun HomeLayout.styled(c: DrawerConfig): DrawerConfig = (icons?.applyTo(c) ?: c).copy(showAppNames = showLabels)
+fun HomeLayout.styled(c: DrawerConfig): DrawerConfig = StyleStore.book.let { b ->
+    val sized = (icons?.applyTo(c) ?: c).copy(showAppNames = showLabels)
+    val styled = b.of(StyleUse.HOME_ICONS)?.icons(sized) ?: sized
+    b.of(StyleUse.HOME_FOLDERS)?.folders(styled) ?: styled
+}

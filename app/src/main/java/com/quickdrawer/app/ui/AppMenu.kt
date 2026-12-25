@@ -234,15 +234,16 @@ private fun MenuPopup(title: String, icon: ImageBitmap?, anchor: Rect?, border: 
 @Composable
 fun WidgetMenu(
     widgetId: Int, anchor: Rect?, border: BorderStroke?, onResize: (() -> Unit)?, onRemove: (() -> Unit)?,
-    onStack: (() -> Unit)? = null, onUnstack: (() -> Unit)? = null, onDismiss: () -> Unit
+    onStack: (() -> Unit)? = null, onUnstack: (() -> Unit)? = null, /** For the app's own widgets. */ onSetup: (() -> Unit)? = null, onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val info = remember(widgetId) { Widgets.info(context, widgetId) }
-    val title = remember(info) { info?.let { "${Widgets.appLabel(context, it)}: ${it.loadLabel(context.packageManager)}" } ?: "Widget unavailable" }
+    val title = remember(info) { info?.let { "${Widgets.appLabel(context, it)}: ${it.loadLabel(context.packageManager)}" } ?: com.quickdrawer.app.data.StyleStore.widget(widgetId)?.kind?.title ?: "Widget unavailable" }
     val icon = remember(info) { info?.let { Widgets.appIcon(context, it) } }
     MenuPopup(title, icon, anchor, border, onDismiss) {
         val run: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
-        if (info?.configure != null) MenuItem(Icons.Rounded.Tune, "Widget settings") {
+        if (widgetId < 0) { if (onSetup != null) MenuItem(Icons.Rounded.Tune, "Set up and style") { run(onSetup) } }
+        else if (info?.configure != null) MenuItem(Icons.Rounded.Tune, "Widget settings") {
             run { if (!Widgets.configure(context, widgetId)) Toast.makeText(context, "This widget's settings can't be opened", Toast.LENGTH_LONG).show() }
         } else if (info != null) Text(
             "This widget has no settings of its own", color = TextSecondary, fontSize = 13.sp,

@@ -111,6 +111,8 @@ import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeLayout.Companion.DOCK
+import com.quickdrawer.app.data.StyleStore
+import com.quickdrawer.app.data.StyleUse
 import com.quickdrawer.app.data.TileShape
 import com.quickdrawer.app.data.openFolder
 import kotlinx.coroutines.delay
@@ -258,6 +260,8 @@ fun HomeScreen(
     var morphs by remember { mutableStateOf(emptyList<FolderMorph>()) }
     /** Edges of the item being resized, exactly under the finger. */
     var pulled by remember { mutableStateOf<Rect?>(null) }
+    /** One of our own widgets being set up. */
+    var settingUp by remember { mutableStateOf<Int?>(null) }
     var widgetsOf by remember { mutableStateOf<AppEntry?>(null) }
     /** Item that was just dropped and where, so it glides from the finger into its cell. */
     var landing by remember { mutableStateOf<Pair<String, Offset>?>(null) }
@@ -546,7 +550,7 @@ fun HomeScreen(
 
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
-        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false; widgetsOf = null
+        openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false; widgetsOf = null; settingUp = null
         pager.animateScrollToPage(0)
     }
     // a folder that dissolved (one app left) must not count as open any more
@@ -772,7 +776,7 @@ fun HomeScreen(
             // the wallpaper blurred behind the fill, if that lets it through
             val through = if (item.isFolder) folderLook.fill != Color.Unspecified && folderLook.fill.alpha < 1f else hasPlate(config) && config.plateOpacity < 1f
             val frost = Modifier.frosted(
-                if (through) with(density) { layout.iconBlur.dp.roundToPx() } else 0,
+                if (through) with(density) { ((if (item.isFolder) config.folderBlur else config.iconBlur) ?: layout.iconBlur).dp.roundToPx() } else 0,
                 if (item.isApp && item.shape == null) cornerOf(config.iconShape) else if (item.isFolder && item.shape == null) folderLook.cornerFraction else tileCorner(item.shape, config),
                 { size ->
                     val all = Rect(Offset.Zero, size)
@@ -841,8 +845,16 @@ fun HomeScreen(
                     }
                 )
         ) {
-            if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp))) {
-                val view: @Composable (Int) -> Unit = { id -> WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it } }
+            // our own widgets have corners of their own
+            if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).then(if (item.widgetIds.all { it < 0 }) Modifier else Modifier.clip(RoundedCornerShape(20.dp)))) {
+                val strength = {
+                    val away = abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
+                    if (away >= 1f || drag?.item?.id == item.id) 0f else fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
+                }
+                val view: @Composable (Int) -> Unit = { id ->
+                    if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item.id) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, onSearch = slide::search, onSetup = { settingUp = it }) }) { OwnWidgetHost(id) }
+                    else WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it }
+                }
                 if (item.stack.size > 1) WidgetStack(item.stack, item.widgetId, { if (turning == item.id) turned.value else 0f }, widget = view)
                 else view(item.widgetId)
             } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id, false)
@@ -929,6 +941,7 @@ fun HomeScreen(
                         .graphicsLayer { scaleX = lift.value; scaleY = scaleX; alpha = 0.92f }
                 ) {
                     if (!d.item.isWidget) face(d.item, false, false, true)
+                    else if (d.item.widgetId < 0) Box(Modifier.fillMaxSize().padding(4.dp)) { OwnWidgetHost(d.item.widgetId) }
                     else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)))
                     else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
                 }
@@ -960,6 +973,7 @@ fun HomeScreen(
                     Widgets.delete(ctx, item.widgetId)
                     onLayout(layout.dropFront(item.id).compact())
                 } },
+                onSetup = { resizing = null; settingUp = item.widgetId },
                 onStack = if (layout.locked) null else { { resizing = null; stackOn = item.id; picking = true } },
                 onUnstack = if (layout.locked || item.stack.size < 2) null else { { resizing = null; onLayout(layout.unstack(item.id, "w${item.widgetId}-${UUID.randomUUID()}")) } },
                 onDismiss = { widgetMenu = null }
@@ -988,7 +1002,15 @@ fun HomeScreen(
         widgetsOf?.let { app ->
             AppWidgetsDialog(app, iconFor(app), drawerBorderFor(config), onPick = { widgetsOf = null; onAddWidget(it, pager.currentPage, null) }, onDismiss = { widgetsOf = null })
         }
-        if (picking) WidgetPicker(onPick = { picking = false; onAddWidget(it, pager.currentPage, stackOn); stackOn = null }, onDismiss = { picking = false; stackOn = null })
+        settingUp?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS) { settingUp = null } }
+        if (picking) WidgetPicker(ownStyle = StyleStore.book.of(StyleUse.HOME_WIDGETS), onOwn = { kind ->
+            picking = false
+            val id = StyleStore.add(ctx, kind)
+            val onto = stackOn?.takeIf { layout[it] != null }
+            stackOn = null
+            onLayout(if (onto != null) layout.stackOn(onto, id) else layout.add(HomeItem("w$id-${UUID.randomUUID()}", w = kind.w, h = kind.h, widgetId = id), fromPage = pager.currentPage))
+            if (kind.needsSetup) settingUp = id
+        }, onPick = { picking = false; onAddWidget(it, pager.currentPage, stackOn); stackOn = null }, onDismiss = { picking = false; stackOn = null })
         layout.items.firstOrNull { it.id == openFolder && it.isFolder }?.let { f ->
             FolderDialog(
                 folder = FolderItem(FolderDef(f.id, f.folderName, "", f.folderApps), f.folderApps.mapNotNull(appOf)),
@@ -1014,7 +1036,7 @@ fun HomeScreen(
                     }
                 ),
                 onRename = { onLayoutNow(layoutNow.replace(f.copy(folderName = it))) },
-                origin = iconBounds[f.id]?.let { plateIn(f, it) }, border = drawerBorderFor(config), view = config.openFolder,
+                origin = iconBounds[f.id]?.let { plateIn(f, it) }, border = folderBorder(config, folderLook), view = config.openFolder,
                 tileCornerFraction = when (f.shape) {
                     TileShape.CIRCLE -> 0.5f; TileShape.ROUNDED -> 0.26f; TileShape.SQUARE -> 0.07f; null -> folderLook.cornerFraction
                 },

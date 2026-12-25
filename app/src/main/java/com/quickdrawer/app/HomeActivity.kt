@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.lifecycleScope
+import com.quickdrawer.app.data.forDrawer
+import com.quickdrawer.app.data.StyleStore
 import com.quickdrawer.app.data.margins
 import com.quickdrawer.app.data.AppEntry
 import com.quickdrawer.app.data.AppRepository
@@ -98,6 +100,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         HomeStore.load(this)
+        StyleStore.load(this)
         Shortcuts.refresh(this)
         reloadConfig()
         KeepAliveService.sync(this)
@@ -129,7 +132,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                     Box(Modifier.fillMaxSize().frosted(if (blur) config.blurRadius else 0, 0f, { androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, it) }) { slide.level })
                     HomeScreen(
                         apps = named + Shortcuts.entries,
-                        config = remember(layout, config) { layout.styled(config) },
+                        config = remember(layout, config, StyleStore.book) { layout.styled(config) },
                         layout = layout,
                         onLayout = { HomeStore.set(this@HomeActivity, it) },
                         homePresses = homePresses,
@@ -176,7 +179,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                                 setConfig = { config = it },
                                 blurSupported = blurSupported,
                                 onLaunchApp = { app, from ->
-                                    launchEntry(app, from, config.opening, config)
+                                    launchEntry(app, from, config.opening, config.forDrawer())
                                     leaving = true
                                     // normally closed in onStop, unseen; this is for an app that didn't open
                                     main.postDelayed({ if (leaving) { leaving = false; slide.settle(false) } }, 1200)
@@ -185,7 +188,8 @@ class HomeActivity : ComponentActivity(), OpensApps {
                                 onDismissProgress = { slide.pulledAway = it },
                                 hosted = true,
                                 active = { slide.open },
-                                resetSignal = session
+                                resetSignal = session,
+                                searchSignal = slide.searches
                             )
                     }
                     OpeningLayer(opener, apps)

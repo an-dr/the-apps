@@ -77,5 +77,6 @@ object Widgets {
     /** Changing an existing widget: nothing to do afterwards, whatever the result. */
     private const val REQ_RECONFIGURE = 7103
 
-    fun delete(ctx: Context, id: Int) = runCatching { host(ctx).deleteAppWidgetId(id) }
+    /** Ids below zero are the app's own widgets. */
+    fun delete(ctx: Context, id: Int) = if (id < 0) com.quickdrawer.app.data.StyleStore.remove(ctx, id) else runCatching { host(ctx).deleteAppWidgetId(id) }.let {}
 }
