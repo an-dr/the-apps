@@ -981,7 +981,7 @@ fun HomeScreen(
                     screenMenu = null
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }
                 }
-                HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; onSettings() }
+                HomeMenuItem(Icons.Rounded.Settings, "Settings") { screenMenu = null; onSettings() }
             }
         }
         widgetsOf?.let { app ->

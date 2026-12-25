@@ -73,8 +73,8 @@ class ScreenshotsTest : DrawerTest() {
         HomeRole.setEnabled(Phone.ctx, true); apps = labels.mapIndexed { i, n -> app(i, n) }
         com.quickdrawer.app.data.HomeStore.set(Phone.ctx, HomeLayout(iconBlur = 14))
         config = IconPresets.first { it.name == "Pastel" }.apply(config).copy(plateOpacity = 0.45f, iconSize = 60, folders = listOf(FolderDef("f", "Trip", "all", apps.take(4).map { it.key() })))
-        open(); tapIcon("More"); tap("Settings"); page("Home icons"); shoot("see-through")
-        topText("Blur").performScrollTo(); shoot("see-through-blur")
+        open(); tapIcon("More"); tap("Settings"); page("Icons"); shoot("see-through")
+        topText("Fill opacity").performScrollTo(); shoot("see-through-blur")
     }
 
     @Test fun settings() {

@@ -177,7 +177,7 @@ class HomeScreenTest : ScreenTest() {
         Phone.install("com.maps", "Maps"); Phone.offerWidget(Phone.widget("com.maps", "Traffic")); open()
         val free = Offset(size.width / 2, size.height / 2)
         hold(free); topText("Wallpaper").performTouchInput { click() }; go(); assertNotNull(Phone.nextActivity())
-        hold(free); topText("Home settings").performTouchInput { click() }; go(); assertEquals(1, settingsOpened)
+        hold(free); topText("Settings").performTouchInput { click() }; go(); assertEquals(1, settingsOpened)
         hold(free); topText("Add widget").performTouchInput { click() }; go()
         searchWidgets("Traffic"); topText("Traffic").performTouchInput { click() }; go()
         assertEquals(0, widget!!.second)

@@ -93,7 +93,7 @@ class SettingsTest : DrawerTest() {
     @Test fun iconsPage() {
         settings("Icons")
         for (p in IconPresets.filter { it.name != "Wallpaper" }) { row(p.name).performScrollTo(); tap(p.name); assertEquals(p.apply(config), config) }
-        assertGone("Symbol"); toggle("Customise")
+        assertGone("Symbol"); tap("Customise")
         choose("Type", "Fill and outline"); choose("Shape", "Circle"); assertEquals(PlateType.FILL_OUTLINE to IconShape.CIRCLE, config.plateType to config.iconShape)
         colour("Fill colour", "#E5484D"); colour("Outline colour", "#000000"); assertEquals(0xFFE5484D to 0xFF000000, config.themedPlateColor to config.themedOutlineColor)
         slide(0, 0.4f); assertEquals(0.4f, config.plateOpacity); slide(1, 2f); assertEquals(2f, config.themedOutline)
@@ -103,6 +103,16 @@ class SettingsTest : DrawerTest() {
         slide(2, 1f); assertEquals(1f, config.iconScale)
         slide(3, 60f); assertEquals(60, config.iconSize); slide(4, 14f); assertEquals(14, config.labelSize)
         choose("Label lines", "2"); assertEquals(2, config.labelLines); toggle("App names"); assertFalse(config.showAppNames)
+    }
+
+    @Test fun customIconsAreShownAsSuch() {
+        HomeRole.setEnabled(Phone.ctx, true); config = IconPresets.first { it.name == "Pastel" }.apply(config)
+        settings("Icons"); assertGone("Symbol"); tap("Custom"); assertShows("Symbol"); assertGone("Blur behind it on the home screen")
+        slide(0, 0.4f); assertShows("Blur behind it on the home screen"); slide(1, 25f); assertEquals(25, HomeStore.layout.iconBlur)
+        goTo("Icons"); assertShows("Symbol") // open, as it is in use
+        tap("Pastel"); assertEquals(1f, config.plateOpacity)
+        goTo("Folders"); toggle("Same background as app icons"); slide(0, 0.4f); assertShows("Blur behind it on the home screen")
+        goTo("Home icons"); tap("Own look"); goTo("Folders"); assertGone("Blur behind it on the home screen"); goTo("Home folders"); assertShows("Blur behind it")
     }
 
     @Test fun foldersPage() {

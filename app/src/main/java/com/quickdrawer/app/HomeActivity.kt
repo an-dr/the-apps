@@ -143,7 +143,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                         onAddWidget = ::addWidget
                     )
                     if (settings) SettingsDialog(
-                        config = config, blurSupported = blurSupported, appVersion = BuildConfig.VERSION_NAME, start = SettingsPage.HOME_LAYOUT,
+                        config = config, blurSupported = blurSupported, appVersion = BuildConfig.VERSION_NAME,
                         onExport = { exportBackup(this@HomeActivity, config) },
                         onImport = { text -> importBackup(this@HomeActivity, text) { saveConfig(this@HomeActivity, config, it) { c -> config = c } } },
                         onConfigChange = { saveConfig(this@HomeActivity, config, it) { c -> config = c } },
