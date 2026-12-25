@@ -370,9 +370,14 @@ class HomeScreenTest : ScreenTest() {
         open(); drawOnGpu(); assertEquals(6, made.size); assertTrue(made.all { it.isVisible && !it.bounds.isEmpty })
         fun strength(d: android.graphics.drawable.Drawable) = org.robolectric.util.ReflectionHelpers.getField<Float>(d, "mAlpha")
         assertTrue(made.all { strength(it) == 1f }); ui.runOnUiThread { slide.settle(true) }; go(900); assertTrue(made.all { strength(it) == 0f }) // gone under the drawer
-        ui.runOnUiThread { slide.settle(false) }; go(900); ui.runOnUiThread { icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle()) }; go(300)
-        assertTrue(made.all { strength(it) == 1f }); change { icons.landed() } // waits for the closing app
+        // the closing app takes the blur of its icon along; the one at home is back in the moment it lands
+        fun closing(app: String) = ui.runOnUiThread<com.quickdrawer.app.Landing?> { icons.closing(android.content.ComponentName("com.$app", "com.$app.Main"), android.os.Process.myUserHandle()) }!!
+        ui.runOnUiThread { slide.settle(false) }; go(900); assertTrue(made.all { strength(it) == 1f }); val lands = closing("maps"); go(300); assertEquals(1, made.count { strength(it) == 0f })
+        lands.blur!!.run { assertEquals(androidx.compose.ui.geometry.Rect(0f, 0f, lands.at.width, lands.at.height), at); assertTrue(radius > 0 && corner > 0f) }
+        ui.runOnUiThread { icons.landed(); Frost.refresh(); assertTrue(made.all { strength(it) == 1f }) }; go(300)
+        closing("radio").run { assertTrue(blur!!.at.width <= at.width && blur!!.at.width > 0f) }; change { icons.landed() }
         change { config = config.copy(plateOpacity = 1f) }; assertTrue(made.none { it.isVisible }) // nothing to see through any more
+        assertNull(closing("maps").blur); change { icons.landed() }
         // where Android has no such thing, everything works without
         Frost.call = { _, _, _ -> throw NoSuchMethodException() }; change { config = config.copy(plateOpacity = 0.4f) }; drawOnGpu(); assertEquals(6, made.size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
     }

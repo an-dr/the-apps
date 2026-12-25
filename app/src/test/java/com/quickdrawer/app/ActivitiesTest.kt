@@ -245,6 +245,15 @@ class ActivitiesTest {
         start(); go(3000); assertEquals(2, landed) // Android never answered
     }
 
+    @Test fun blurTravelsOnTheSurfaceOfTheClosingIcon() {
+        val real = com.quickdrawer.app.ui.Frost.call; val regions = mutableListOf<FloatArray>(); val names = mutableListOf<String>()
+        com.quickdrawer.app.ui.Frost.call = { on, name, args -> names += name; if (name == "setBlurRegions") @Suppress("UNCHECKED_CAST") regions.addAll(args[1] as Array<FloatArray>); real(on, name, args) }
+        val surface = android.view.SurfaceControl.Builder().setName("icon").build(); val blur = LandingBlur(androidx.compose.ui.geometry.Rect(2f, 3f, 48f, 47f), 11f, 20)
+        assertNotNull(com.quickdrawer.app.ui.Frost.behind(surface, blur)); assertEquals(listOf("setEffectLayer", "setBlurRegions"), names)
+        assertEquals(listOf(20f, 1f, 2f, 3f, 48f, 47f, 11f, 11f, 11f, 11f), regions.single().toList())
+        com.quickdrawer.app.ui.Frost.call = { _, _, _ -> throw NoSuchMethodException() }; assertNull(com.quickdrawer.app.ui.Frost.behind(surface, blur)) // then without
+    }
+
     @Test fun otherAppsCanAskToAddAShortcut() {
         val site = android.content.pm.ShortcutInfo.Builder(Phone.ctx, "site").setShortLabel("My site").setIntent(Intent(Intent.ACTION_VIEW)).build()
         fun request(accepted: Boolean): android.os.Parcelable {
