@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.view.inspector.WindowInspector
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import com.quickdrawer.app.DrawerSlide
 import com.quickdrawer.app.HomeRole
 import com.quickdrawer.app.Phone
+import com.quickdrawer.app.data.styled
 import com.quickdrawer.app.data.*
 import org.junit.Test
 import java.io.File
@@ -69,12 +71,30 @@ class ScreenshotsTest : DrawerTest() {
 
     private fun page(t: String) { val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[0]; n.performScrollTo(); n.performClick(); settle() }
 
-    @Test fun seeThroughIcons() {
+    /** Every built-in style's widgets, and the settings that go with styles. */
+    @Test fun styles() {
         HomeRole.setEnabled(Phone.ctx, true); apps = labels.mapIndexed { i, n -> app(i, n) }
-        com.quickdrawer.app.data.HomeStore.set(Phone.ctx, HomeLayout(iconBlur = 14))
-        config = IconPresets.first { it.name == "Pastel" }.apply(config).copy(plateOpacity = 0.45f, iconSize = 60, folders = listOf(FolderDef("f", "Trip", "all", apps.take(4).map { it.key() })))
-        open(); tapIcon("More"); tap("Settings"); page("Icons"); shoot("see-through")
-        topText("Fill opacity").performScrollTo(); shoot("see-through-blur")
+        config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", apps.take(4).map { it.key() })))
+        open(); tapIcon("More"); tap("Settings"); page("Styles"); shoot("styles")
+        for (s in listOf("Glass", "Dots", "Paper")) { page(s); for (what in listOf("Icons", "Folders", "Widgets")) { tap(what); shoot("style-${s.lowercase()}-${what.lowercase()}") }; tapIcon("Back") }
+        page("Terminal"); page("Copy and change"); shoot("style-edit")
+    }
+
+    @Test fun widgetPicker() {
+        ui.setContent { WidgetPicker(com.quickdrawer.app.data.BuiltInStyles.first { it.id == "dots" }, {}, {}, {}) }
+        settle(900); shoot("picker"); topText("Search apps or widgets"); ui.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0].performTouchInput { down(center); for (i in 1..20) moveBy(Offset(0f, -60f), 16); up() }; settle(900); shoot("picker-2")
+    }
+
+    @Test fun ownWidgetsOnTheHomeScreen() {
+        val ctx = Phone.ctx; val store = com.quickdrawer.app.data.StyleStore; val all = labels.mapIndexed { i, n -> app(i, n) }
+        store.set(ctx, com.quickdrawer.app.data.StyleBook(uses = com.quickdrawer.app.data.StyleUse.entries.associateWith { "dark-glass" }))
+        fun w(kind: com.quickdrawer.app.data.OwnKind, x: Int, y: Int, w: Int = kind.w, h: Int = kind.h, style: String? = null) = store.add(ctx, kind).let { id -> store.change(ctx, store.widget(id)!!.copy(style = style, text = "Water the plants", day = 20700, zone = "Asia/Tokyo")); HomeItem("w$id", 0, x, y, w, h, widgetId = id) }
+        val k = com.quickdrawer.app.data.OwnKind.CLOCK::class.java.enumConstants!!.associateBy { it.name }
+        val layout = HomeLayout(rows = 7, items = listOf(
+            w(k["CLOCK"]!!, 0, 0, 4, 1, "dots"), w(k["MONTH"]!!, 0, 1, 2, 2, "paper"), w(k["ANALOGUE"]!!, 2, 1), w(k["WORLD"]!!, 0, 3), w(k["BATTERY"]!!, 2, 3), w(k["CONTROLS"]!!, 0, 4), w(k["COUNTDOWN"]!!, 0, 5, 1, 1), w(k["MOON"]!!, 1, 5), w(k["NOTE"]!!, 2, 5, 2, 1, "terminal"), w(k["YEAR"]!!, 0, 6, 3, 1), w(k["BUTTON"]!!, 3, 6)
+        ))
+        ui.setContent { Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF35506B), androidx.compose.ui.graphics.Color(0xFF7A4B63))))) { HomeScreen(all, layout.styled(config), layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) } }
+        settle(1500); byHand(); shoot("own-widgets")
     }
 
     @Test fun settings() {
@@ -82,7 +102,7 @@ class ScreenshotsTest : DrawerTest() {
         apps = labels.mapIndexed { i, n -> app(i, n) }
         config = config.copy(marginV = 60, marginH = 12, tabPosition = TabPosition.BOTTOM, folders = listOf(FolderDef("f", "Trip", "all", apps.take(4).map { it.key() })))
         open(); shoot("drawer"); tap("Trip"); shoot("folder-open"); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(); tapIcon("More"); tap("Settings"); shoot("settings")
-        page("Icons"); shoot("icons"); page("Customise"); topText("Symbol").performScrollTo(); shoot("icons-custom"); tapIcon("Back")
+        page("Icons"); shoot("icons"); tapIcon("Back")
         page("Colours"); tap("Accent"); shoot("colours-fixed"); tap("Wallpaper"); shoot("colours-wallpaper"); tap("Custom"); shoot("colours-custom"); tapIcon("Back")
         page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Page swipes"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); config = config.copy(marginsLandscape = com.quickdrawer.app.data.Margins(60, 16, 8), dash = listOf(com.quickdrawer.app.data.DashItem("w", "all", widgetId = 9, w = 4), com.quickdrawer.app.data.DashItem("a", "all", appKey = apps[0].key(), y = 1)), widgetsPinned = true); settle(900); topText("Side margin in landscape").performScrollTo(); shoot("panel")
     }
