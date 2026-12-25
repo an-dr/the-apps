@@ -125,7 +125,7 @@ import kotlin.math.roundToInt
  * Pixel geometry of the grid and the dock. Both are laid out for portrait, and in landscape keep the place they have
  * on the phone: [held] knows where that is on the screen.
  */
-private class HomeGeometry(private val upGrid: Rect, private val upDock: Rect, val layout: HomeLayout, val held: Held) {
+private class HomeGeometry(private val upGrid: Rect, private val upDock: Rect, val layout: HomeLayout, val held: Held, /** Size of an icon. */ icon: Float, /** Room around a widget. */ private val gap: Float) {
     private val col = upGrid.width / layout.cols
     private val row = upGrid.height / layout.rows
     private val slot = upDock.width / layout.dockSlots
@@ -136,6 +136,13 @@ private class HomeGeometry(private val upGrid: Rect, private val upDock: Rect, v
         if (i.page == DOCK) Rect(Offset(upDock.left + i.x * slot, upDock.top), Size(slot, upDock.height))
         else Rect(Offset(upGrid.left + i.x * col, upGrid.top + i.y * row), Size(i.w * col, i.h * row))
     )
+
+    // The outermost icons don't fill their cells. Widgets end where those do, whatever is left of the cell.
+    private val inset = ((col - icon) / 2 - gap).coerceIn(0f, col * 0.45f)
+    /** What a widget takes of its [rect], with the room around it. */
+    fun box(i: HomeItem): Rect = if (i.page == DOCK) rect(i) else held.now(held.portrait(rect(i)).let {
+        Rect(maxOf(it.left, upGrid.left + inset), it.top, minOf(it.right, upGrid.right - inset), it.bottom)
+    })
 
     fun hit(p: Offset, page: Int): HomeItem? =
         layout.items.firstOrNull { (it.page == page || it.page == DOCK) && rect(it).contains(p) }
@@ -151,6 +158,16 @@ private class HomeGeometry(private val upGrid: Rect, private val upDock: Rect, v
         val (x, y) = cellAt(r)
         listOf(x, y, ((it.right - upGrid.left) / col).roundToInt() - x, ((it.bottom - upGrid.top) / row).roundToInt() - y)
     }
+}
+
+/**
+ * Margin of a grid as wide as the screen ([width]) whose outermost icons are right above those of the dock. It can be
+ * below zero, as icons don't fill their cells. The cells stay at least [least] wide.
+ */
+internal fun marginLikeDock(width: Float, cols: Int, dockMargin: Float, slots: Int, least: Float): Float {
+    val first = dockMargin + (width - 2 * dockMargin) / slots / 2
+    val same = (first - width / cols / 2) / (1 - 1f / cols)
+    return minOf(same, maxOf(dockMargin, (width - cols * least) / 2))
 }
 
 /** What the bars at the top and bottom take in portrait. In landscape they are elsewhere, but nothing may move. */
@@ -301,7 +318,8 @@ fun HomeScreen(
             val dockBottom = held.upright.height - navBottom - 8.dp.toPx()
             val dock = Rect(side, dockBottom - dockH, held.upright.width - side, dockBottom)
             // the strip above the grid holds "Remove" while dragging
-            HomeGeometry(Rect(side, statusTop + removeH, held.upright.width - side, dock.top - 28.dp.toPx()), dock, shown, held)
+            val margin = marginLikeDock(held.upright.width, shown.cols, side, shown.dockSlots, (config.iconSize + 6).dp.toPx())
+            HomeGeometry(Rect(margin, statusTop + removeH, held.upright.width - margin, dock.top - 28.dp.toPx()), dock, shown, held, config.iconSize.dp.toPx(), 4.dp.toPx())
         }
     }
     /** Between the grid and the dock: the page dots. */
@@ -508,7 +526,7 @@ fun HomeScreen(
                 ?.let { v -> runCatching { v.drawToBitmap() }.getOrNull() }
             if (own != null && picture != null) {
                 closingInto = own.id; settled = true
-                Landing(geoNow.rect(own).deflate(with(density) { 4.dp.toPx() }), picture)
+                Landing(geoNow.box(own).deflate(with(density) { 4.dp.toPx() }), picture)
             } else here.firstNotNullOfOrNull { item ->
                 val inside = item.appKeys.mapNotNull(appOfNow)
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
@@ -599,7 +617,7 @@ fun HomeScreen(
             resizing?.let { id ->
                 val item = layoutNow[id]
                 if (item != null && item.page == pager.currentPage) {
-                    val r = geoNow.rect(item)
+                    val r = geoNow.box(item)
                     val beside = start.y > r.top - handle && start.y < r.bottom + handle
                     val over = start.x > r.left - handle && start.x < r.right + handle
                     // near a corner both edges move; on a narrow item the closer one of two opposite edges does
@@ -680,7 +698,7 @@ fun HomeScreen(
                 // sideways on a stack of widgets: the next or previous one
                 m != null && hit != null && hit.stack.size > 1 -> {
                     val speed = VelocityTracker()
-                    val width = geoNow.rect(hit).width
+                    val width = geoNow.box(hit).width
                     var dx = m.x
                     turning = hit.id
                     val finished = follow { p, d, t ->
@@ -734,7 +752,7 @@ fun HomeScreen(
                         if (d != null) drag = d.copy(at = p)
                         else if (!locked && (p - start).getDistance() > 12.dp.toPx()) {
                             appMenu = null; widgetMenu = null
-                            val r = geoNow.rect(hit)
+                            val r = if (hit.isWidget) geoNow.box(hit) else geoNow.rect(hit)
                             // widgets are carried as a picture; some can't be drawn that way and travel as a plain block
                             val picture = if (!hit.isWidget) null else widgetViews[hit.widgetId]?.let { v -> runCatching { v.drawToBitmap().asImageBitmap() }.getOrNull() }
                             // between dock and grid the cell size differs, so carry apps at the grid's
@@ -832,7 +850,7 @@ fun HomeScreen(
     }
 
     val placed: @Composable (HomeItem) -> Unit = { item ->
-        val r = geo.rect(item)
+        val r = if (item.isWidget) geo.box(item) else geo.rect(item)
         val landed = landing?.takeIf { it.first == item.id }
         // turning the phone is not a move: there it is at once
         val at = remember(geo.held) { Animatable(landed?.second ?: r.topLeft, Offset.VectorConverter) }
@@ -896,7 +914,7 @@ fun HomeScreen(
                     // where the item will land
                     val t = target
                     val d = drag
-                    if (d != null && t is DropTarget.Cell && t.page == page) LandingSpot(geo.rect(d.item.copy(page = page, x = t.x, y = t.y)))
+                    if (d != null && t is DropTarget.Cell && t.page == page) LandingSpot(geo.box(d.item.copy(page = page, x = t.x, y = t.y)))
                     shown.items.filter { it.page == page }.forEach { key(it.id) { placed(it) } }
                     if (page == 0 && layout.items.none { it.page >= 0 } && drag == null) Text(
                         "Swipe up for your apps, then hold and drag one here\nHold an empty spot to add widgets",
@@ -924,7 +942,7 @@ fun HomeScreen(
 
             MorphLayer(morphs, iconFor) { done -> morphs = morphs - done }
             // resize frame around an item
-            shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { key(it.id) { ResizeFrame(geo.rect(it), pulled) } }
+            shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { key(it.id) { ResizeFrame(geo.box(it), pulled) } }
 
           }
             if (drag != null) Row(
@@ -978,7 +996,7 @@ fun HomeScreen(
         }
         widgetMenu?.let { item ->
             WidgetMenu(
-                item.widgetId, geo.rect(item), drawerBorderFor(config),
+                item.widgetId, geo.box(item), drawerBorderFor(config),
                 // letting go after the long press already showed the frame; closing the menu uncovers it
                 onResize = if (layout.locked) null else { { resizing = item.id } },
                 onRemove = if (layout.locked) null else { {

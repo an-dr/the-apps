@@ -159,9 +159,13 @@ class ScreenshotsTest : DrawerTest() {
         fun a(i: Int, x: Int, y: Int, w: Int = 1, h: Int = 1, s: TileShape? = null) = HomeItem("$i", x = x, y = y, w = w, h = h, appKey = keys[i], shape = s)
         val layout = HomeLayout(showLabels = false, items = listOf(a(0, 0, 0), a(1, 1, 0, w = 2), a(2, 3, 0), a(3, 0, 1, h = 2, s = TileShape.CIRCLE), a(4, 1, 1, 2, 2), a(5, 3, 1), a(6, 3, 2),
             HomeItem("f", y = 3, w = 2, folderName = "Trip", folderApps = keys.take(2)), HomeItem("g", x = 2, y = 3, w = 2, folderName = "All", folderApps = keys, shape = TileShape.CIRCLE), a(7, 0, 4), a(0, 1, 4).copy(id = "n"), HomeItem("h", x = 2, y = 4, w = 2, h = 2, folderName = "Large", folderApps = keys)))
+        var shown by androidx.compose.runtime.mutableStateOf(layout)
         val look = config.copy(iconSize = 64, plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.5f, iconShape = com.quickdrawer.app.data.IconShape.CIRCLE, iconContent = com.quickdrawer.app.data.IconContent.GLYPH)
-        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { HomeScreen(all, look, layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) } }
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { HomeScreen(all, look, shown, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) } }
         settle(1500); byHand(); shoot("resized")
+        val w = com.quickdrawer.app.data.StyleStore.add(Phone.ctx, com.quickdrawer.app.data.OwnKind.DATE); val v = com.quickdrawer.app.data.StyleStore.add(Phone.ctx, com.quickdrawer.app.data.OwnKind.BATTERY)
+        shown = HomeLayout(items = listOf(HomeItem("w", w = 2, widgetId = w), HomeItem("v", x = 2, w = 2, widgetId = v), a(0, 0, 1), a(1, 1, 1), a(2, 2, 1), a(3, 3, 1), a(4, 0, 2, w = 2), a(5, 2, 2, w = 2)) + (0..4).map { a(it, it, 0).copy(id = "d$it", page = HomeLayout.DOCK) }, dockSlots = 5, cols = 4)
+        settle(1200); shoot("aligned")
     }
 
     /** What flies along with a closing app takes the place of the real icon, so where it lands nothing may change. */

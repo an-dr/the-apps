@@ -67,7 +67,7 @@ class HomeScreenTest : ScreenTest() {
     private val size get() = screen().fetchSemanticsNode().boundsInRoot
     private fun go(ms: Long = 700) = settle(ms)
     private fun touch(f: TouchInjectionScope.() -> Unit) { screen().performTouchInput(f); go() }
-    private fun cellW(columns: Int) = (size.width - 48f) / layout.cols * columns
+    private fun cellW(columns: Int) = (size.width - 2 * marginLikeDock(size.width, layout.cols, 24f, layout.dockSlots, 0f)) / layout.cols * columns
     private fun cellW() = cellW(1)
     private fun carry(from: Offset, to: Offset, rest: Long = 500) {
         screen().performTouchInput { down(from); advanceEventTime(700); move() }
@@ -279,6 +279,20 @@ class HomeScreenTest : ScreenTest() {
         val icon = at("Maps"); val wide = at("Clock"); val high = at("Notes")
         same(icon.top, wide.top); same(icon.bottom, wide.bottom); same(at("Radio").right, wide.right); same(at("Bank").left, wide.left)
         same(icon.left, high.left); same(icon.right, high.right); same(at("Radio").top, high.top); same(at("Bank").bottom, high.bottom)
+    }
+
+    @Test fun iconsAndWidgetsEndWhereTheDockDoes() {
+        Phone.install("com.maps", "Maps"); Phone.placeWidget(5, Phone.widget("com.maps", "W"))
+        fun one(n: String, x: Int, page: Int = 0) = HomeItem("$n$page", x = x, page = page, appKey = "com.${n.lowercase()}/com.${n.lowercase()}.Main")
+        fun set(cols: Int, slots: Int) { layout = layout.copy(cols = cols, dockSlots = slots, items = listOf(one("Maps", 0), one("Clock", cols - 1), one("Notes", 0, HomeLayout.DOCK), one("Radio", slots - 1, HomeLayout.DOCK), HomeItem("w", y = 1, w = cols, h = 2, widgetId = 5))) }
+        config = config.copy(iconSize = 48); set(4, 5); open()
+        fun at(n: String, widget: Int? = null) = ui.runOnUiThread<com.quickdrawer.app.Landing?> { icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), android.os.Process.myUserHandle(), widget) }!!.at.also { change { icons.landed() } }
+        for ((cols, slots) in listOf(4 to 5, 4 to 4, 3 to 5, 5 to 4, 3 to 6)) {
+            change { set(cols, slots) }; go(900); val w = at("Maps", 5); val left = at("Notes").left; val right = at("Radio").right
+            for ((a, b) in listOf(at("Maps").left to left, at("Clock").right to right, w.left to left, w.right to right)) assertEquals("$cols over $slots", b, a, 2f)
+            assertTrue(left > 0 && right < size.width)
+        }
+        assertEquals(40f, marginLikeDock(1000f, 6, 30f, 3, 153.33333f), 0.1f) // icons need their room
     }
 
     @Test fun closingAppsFindTheirIcon() {
