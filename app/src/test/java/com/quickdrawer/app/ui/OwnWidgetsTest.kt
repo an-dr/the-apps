@@ -158,6 +158,6 @@ class OwnWidgetsTest : ScreenTest() {
         edit(OwnKind.BUTTON); tap("What it does"); tap("Do not disturb"); assertEquals(listOf(Control.DND), w().controls)
         tap("Style"); 
         edit(OwnKind.COUNTDOWN); topText("Choose a date").performClick(); val d = org.robolectric.shadows.ShadowDatePickerDialog.getLatestDialog() as android.app.DatePickerDialog
-        ui.runOnUiThread { d.updateDate(2027, 0, 1); d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }; settle(); assertEquals(java.time.LocalDate.of(2027, 1, 1).toEpochDay(), w().day)
+        ui.runOnUiThread { d.updateDate(2027, 0, 1); d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }; Phone.pass(100); assertEquals(java.time.LocalDate.of(2027, 1, 1).toEpochDay(), w().day)
     }
 }
