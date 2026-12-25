@@ -1,5 +1,7 @@
 package com.quickdrawer.app.ui
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
@@ -165,7 +167,7 @@ private fun StyleSwatch(s: Style, config: DrawerConfig, apps: List<AppEntry>, us
         modifier.clip(RoundedCornerShape(12.dp)).finePattern().clearAndSetSemantics {},
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
     ) {
-        if (use == StyleUse.HOME_WIDGETS || use == StyleUse.DRAWER_WIDGETS) return@Row OwnWidgetView(OwnWidget(0, OwnKind.DATE), s, Modifier.padding(6.dp), sample = true)
+        if (use == StyleUse.HOME_WIDGETS || use == StyleUse.DRAWER_WIDGETS) return@Row OwnWidgetView(OwnWidget(0, OwnKind.DAY), s, Modifier.padding(vertical = 4.dp).fillMaxHeight().aspectRatio(1.25f), sample = true)
         val folders = use == StyleUse.HOME_FOLDERS || use == StyleUse.DRAWER_FOLDERS
         if (!folders) apps.take(if (use == null) 1 else 2).forEach { Image(iconFor(it), null, Modifier.size(38.dp)) }
         if (apps.isNotEmpty() && (folders || use == null)) FolderIcon(apps.take(if (s.folderContents == FolderStyle.GRID9) 9 else 4), if (folders) 46.dp else 38.dp, iconFor, null, folderLookFor(c))
