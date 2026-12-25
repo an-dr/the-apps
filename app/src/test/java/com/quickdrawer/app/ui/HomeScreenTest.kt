@@ -177,7 +177,7 @@ class HomeScreenTest : ScreenTest() {
         Phone.install("com.maps", "Maps"); Phone.offerWidget(Phone.widget("com.maps", "Traffic")); open()
         val free = Offset(size.width / 2, size.height / 2)
         hold(free); topText("Wallpaper").performTouchInput { click() }; go(); assertNotNull(Phone.nextActivity())
-        hold(free); topText("Home settings").performTouchInput { click() }; go(); assertEquals(1, settingsOpened)
+        hold(free); topText("Settings").performTouchInput { click() }; go(); assertEquals(1, settingsOpened)
         hold(free); topText("Add widget").performTouchInput { click() }; go()
         searchWidgets("Traffic"); topText("Traffic").performTouchInput { click() }; go()
         assertEquals(0, widget!!.second)
@@ -370,7 +370,9 @@ class HomeScreenTest : ScreenTest() {
         open(); drawOnGpu(); assertEquals(6, made.size); assertTrue(made.all { it.isVisible && !it.bounds.isEmpty })
         fun strength(d: android.graphics.drawable.Drawable) = org.robolectric.util.ReflectionHelpers.getField<Float>(d, "mAlpha")
         assertTrue(made.all { strength(it) == 1f }); ui.runOnUiThread { slide.settle(true) }; go(900); assertTrue(made.all { strength(it) == 0f }) // gone under the drawer
-        ui.runOnUiThread { slide.settle(false) }; go(900); change { config = config.copy(plateOpacity = 1f) }; assertTrue(made.none { it.isVisible }) // nothing to see through any more
+        ui.runOnUiThread { slide.settle(false) }; go(900); ui.runOnUiThread { icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle()) }; go(300)
+        assertTrue(made.all { strength(it) == 1f }); change { icons.landed() } // waits for the closing app
+        change { config = config.copy(plateOpacity = 1f) }; assertTrue(made.none { it.isVisible }) // nothing to see through any more
         // where Android has no such thing, everything works without
         Frost.call = { _, _, _ -> throw NoSuchMethodException() }; change { config = config.copy(plateOpacity = 0.4f) }; drawOnGpu(); assertEquals(6, made.size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
     }

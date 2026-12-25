@@ -10,10 +10,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.roundToInt
 
@@ -71,7 +73,13 @@ class ClosingIcon(private val activity: Activity, private val onLanded: () -> Un
         onLanded()
         val old = view ?: return
         view = null
-        // a moment later, so the real icon is there before this one goes
+        // It goes in the very frame that shows the real icon. With both there a see-through fill would be twice as
+        // dark for a moment, with neither there would be a gap.
+        if (Build.VERSION.SDK_INT >= 31) {
+            Snapshot.sendApplyNotifications() // the home screen redraws in the next frame, not in one after it
+            runCatching { old.rootSurfaceControl?.applyTransactionOnDraw(SurfaceControl.Transaction().setVisibility(old.surfaceControl, false)) }
+            activity.window.decorView.invalidate()
+        }
         main.postDelayed({ (old.parent as? ViewGroup)?.removeView(old) }, 80)
     }
 }

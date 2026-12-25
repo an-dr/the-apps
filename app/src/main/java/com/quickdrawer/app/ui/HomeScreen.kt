@@ -780,7 +780,8 @@ fun HomeScreen(
                 }
             ) {
                 val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
-                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else visible() * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
+                // it stays while an app flies out of its icon or into it: coming on only after the landing, it would flicker
+                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough) 0f else morphs.shows(item.id)) * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
             }
             val place = Modifier
                 .onGloballyPositioned {
@@ -981,7 +982,7 @@ fun HomeScreen(
                     screenMenu = null
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }
                 }
-                HomeMenuItem(Icons.Rounded.Settings, "Home settings") { screenMenu = null; onSettings() }
+                HomeMenuItem(Icons.Rounded.Settings, "Settings") { screenMenu = null; onSettings() }
             }
         }
         widgetsOf?.let { app ->

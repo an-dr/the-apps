@@ -157,6 +157,17 @@ class ActivitiesTest {
         assertTrue(a === c.get()); assertFalse(a.isFinishing || a.isDestroyed)
     }
 
+    @Test fun drawerBlursTheWallpaperOnTheHomeScreen() {
+        val made = mutableListOf<android.graphics.drawable.Drawable>(); val real = com.quickdrawer.app.ui.Frost.call
+        com.quickdrawer.app.ui.Frost.call = { on, name, args -> real(on, name, args).also { if (name == "createBackgroundBlurDrawable") made += it as android.graphics.drawable.Drawable } }
+        org.robolectric.shadows.ShadowSystemProperties.override("ro.surface_flinger.supports_background_blur", "1")
+        val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 0, background = BackgroundMode.BLUR, blurRadius = 40)).get()
+        if (!a.windowManager.isCrossWindowBlurEnabled) return // this simulated phone has none
+        ui.runOnUiThread { val v = a.window.decorView; val n = android.graphics.RenderNode("t").apply { setPosition(0, 0, v.width, v.height) }; v.draw(n.beginRecording()); n.endRecording() }
+        fun strength() = org.robolectric.util.ReflectionHelpers.getField<Float>(made.single(), "mAlpha")
+        assertEquals(0f, strength()); a.showDrawer(); go(1500); assertEquals(1f, strength()); a.hideDrawer(); go(1500); assertEquals(0f, strength())
+    }
+
     @Test fun turnsWithThePhoneIfAllowed() {
         val a = home(HomeLayout(seeded = true)).get(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER, a.requestedOrientation)
         HomeStore.set(a, HomeStore.layout.copy(turns = false)); go(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.requestedOrientation)
@@ -190,12 +201,13 @@ class ActivitiesTest {
         assertTrue(Robolectric.buildActivity(MainActivity::class.java).create().get().isFinishing); go(1200); assertTrue(a.drawerOpen)
     }
 
-    @Test fun homeScreenOpensItsOwnSettings() {
+    @Test fun homeScreenOpensAllSettings() {
         home(HomeLayout(seeded = true)); val free = Offset(400f, 700f)
         ui.onAllNodes(isRoot()).onFirst().performTouchInput { down(free); advanceEventTime(700); move(); up() }; go()
-        ui.onAllNodesWithText("Home settings").onLast().performClick(); go()
+        ui.onAllNodesWithText("Settings").onLast().performClick(); go()
+        assertTrue(ui.onAllNodesWithText("Panel & background").fetchSemanticsNodes().isNotEmpty()); ui.onAllNodesWithText("Grid & dock").onLast().performClick(); go()
         ui.onAllNodesWithText("Lock layout").onLast().performClick(); go(300); assertTrue(HomeStore.layout.locked)
-        icon("Back").performClick(); go(); assertTrue(ui.onAllNodesWithText("Lock layout").fetchSemanticsNodes().isEmpty())
+        icon("Back").performClick(); go(); icon("Back").performClick(); go(); assertTrue(ui.onAllNodesWithText("Grid & dock").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun homeButton() {
