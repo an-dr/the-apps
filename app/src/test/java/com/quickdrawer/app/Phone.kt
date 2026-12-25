@@ -47,6 +47,10 @@ object Phone {
     /** The app keeps its state in singletons for the life of the process; each test must start with a new one. */
     fun reset() {
         turn(0)
+        ReflectionHelpers.setStaticField(com.quickdrawer.app.data.StyleStore::class.java, "loaded", false)
+        ReflectionHelpers.callInstanceMethod<Any>(com.quickdrawer.app.data.StyleStore, "setBook", ReflectionHelpers.ClassParameter.from(com.quickdrawer.app.data.StyleBook::class.java, com.quickdrawer.app.data.StyleBook()))
+        Weather.forecast = null; Weather.get = { throw java.io.IOException("no connection in tests") }
+        Now.clock = { java.time.ZonedDateTime.of(2026, 5, 14, 10, 9, 0, 0, java.time.ZoneId.of("Europe/Prague")) }
         com.quickdrawer.app.ui.Frost.call = { on, name, args ->
             on.javaClass.methods.first { it.name == name && it.parameterTypes.size == args.size }.apply { isAccessible = true }.invoke(on, *args)
         }

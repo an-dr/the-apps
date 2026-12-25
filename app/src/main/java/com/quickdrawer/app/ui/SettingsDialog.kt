@@ -125,7 +125,7 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
 private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: Boolean, hidden: Int): String = when (p) {
     SettingsPage.LAYOUT -> "Tabs ${prettyEnum(c.tabPosition).lowercase()}, ${if (c.columnsPortrait == 0) "automatic columns" else "${c.columnsPortrait} columns"}"
     SettingsPage.ICONS -> "${StyleStore.book.of(StyleUse.DRAWER_ICONS)?.name ?: "Own"} style, ${c.iconSize} dp"
-    SettingsPage.FOLDERS -> "${folderStyleName(c.folderStyle)}, opens ${if (c.openFolder.anchored) "in place" else "in the middle"}"
+    SettingsPage.FOLDERS -> "${StyleStore.book.of(StyleUse.DRAWER_FOLDERS)?.name ?: "Own"} style, opens ${if (c.openFolder.anchored) "in place" else "in the middle"}"
     SettingsPage.WIDGETS -> "${if (c.dashAtBottom) "Below" else "Above"} the apps, ${if (c.widgetsPinned) "pinned" else "scrolls along"}"
     SettingsPage.SEARCH -> if (c.inAppKeyboard) "Drawer keyboard" else "System keyboard"
     SettingsPage.APPS -> listOfNotNull(if (c.autoGroup) "Grouped by type" else "Grouped by hand", if (hidden > 0) "$hidden hidden" else null).joinToString(", ")

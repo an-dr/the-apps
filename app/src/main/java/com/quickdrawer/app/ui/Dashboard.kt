@@ -287,8 +287,7 @@ fun Dashboard(
                 val item = items.firstOrNull { it.id == id }
                 val placeHere = LocalWidgetPlace.current
                 if (item != null) WidgetMenu(
-                    onSetup = { placeHere.onSetup(item.widgetId) }, widgetId =
-                    item.widgetId, at, menuBorder,
+                    item.widgetId, at, menuBorder, onSetup = { placeHere.onSetup(item.widgetId) },
                     onResize = {}, // the handles are already showing; closing the menu uncovers them
                     onRemove = { selected = null; onRemove(item) },
                     onDismiss = { widgetMenu = null }

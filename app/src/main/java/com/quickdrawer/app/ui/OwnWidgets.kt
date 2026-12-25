@@ -176,13 +176,14 @@ internal fun OwnWidgetView(
 ) {
     val ink = remember(style, sample, colourOf(style.text), colourOf(style.accent)) { Ink(style, sample) }
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val least = minOf(maxWidth, maxHeight)
         // one button is a round one, like an icon
         val corner = if (w.kind == OwnKind.BUTTON) minOf(maxWidth, maxHeight) * cornerOf(style.shape) else minOf(style.corners.dp, minOf(maxWidth, maxHeight) / 2)
         val shape = RoundedCornerShape(corner)
         val blur = with(LocalDensity.current) { style.blur.dp.roundToPx() }
         val square = if (w.kind == OwnKind.BUTTON) Modifier.align(Alignment.Center).size(minOf(maxWidth, maxHeight)) else Modifier.fillMaxSize()
         Box(square) {
-            val part = corner / minOf(maxWidth, maxHeight)
+            val part = corner / least
             if (frost != null && style.opacity < 1f) Box(Modifier.fillMaxSize().frosted(blur, part, { Rect(Offset.Zero, it) }, frost))
             BoxWithConstraints(
                 Modifier.fillMaxSize().clip(shape).background(colourOf(style.fill).let { it.copy(alpha = it.alpha * style.opacity) })
