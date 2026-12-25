@@ -263,8 +263,8 @@ private fun LayoutPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
 }
 
 @Composable
-private fun IconsPage(c: DrawerConfig, apps: List<AppEntry>, set: (DrawerConfig) -> Unit) {
-    IconControls(c, apps, set)
+private fun IconsPage(c: DrawerConfig, apps: List<AppEntry>, blur: @Composable () -> Unit, set: (DrawerConfig) -> Unit) {
+    IconControls(c, apps, blur, set)
 }
 
 /** Theme first, as pictures; the single settings behind it only when asked for. Used for the drawer and for the home screen. */
