@@ -47,6 +47,8 @@ data class HomeLayout(
     val locked: Boolean = false,
     /** The home screen turns with the phone; everything on it keeps its place. */
     val turns: Boolean = true,
+    /** Blur of the wallpaper behind icons and folders whose fill lets it through, in dp. */
+    val iconBlur: Int = 0,
     /** Icon look of the home screen; null = the same as the drawer. */
     val icons: IconLook? = null,
     /** The dock has been filled with the phone's default apps once. */

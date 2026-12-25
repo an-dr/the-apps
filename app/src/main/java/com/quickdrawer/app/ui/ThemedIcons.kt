@@ -32,12 +32,13 @@ fun pastel(c: Int): Int {
     return android.graphics.Color.HSVToColor(hsv)
 }
 
-private fun shapeRadius(shape: IconShape, s: Float) = when (shape) {
-    IconShape.CIRCLE -> s / 2f
-    IconShape.SQUIRCLE -> s * 0.32f
-    IconShape.SQUARE -> s * 0.09f
-    IconShape.ORIGINAL -> s * 0.26f
-}
+/** Corner radius as a part of the side. */
+internal fun cornerOf(shape: IconShape) = when (shape) { IconShape.CIRCLE -> 0.5f; IconShape.SQUIRCLE -> 0.32f; IconShape.SQUARE -> 0.09f; IconShape.ORIGINAL -> 0.26f }
+
+private fun shapeRadius(shape: IconShape, s: Float) = s * cornerOf(shape)
+
+/** What is behind the symbol, as see-through as it was set. */
+internal fun plateColour(cfg: DrawerConfig) = colourOf(cfg.themedPlateColor).let { it.copy(alpha = it.alpha * cfg.plateOpacity) }
 
 /** Colour for a single-colour treatment, or null when the icon keeps its own colours. */
 private fun solidColour(cfg: DrawerConfig, app: AppEntry, accent: Int): Int? = when (cfg.iconColour) {
@@ -64,7 +65,7 @@ fun renderIcon(app: AppEntry, cfg: DrawerConfig, accent: Int, size: Int = 144): 
     val r = shapeRadius(cfg.iconShape, s)
     val shapePath = Path().apply { addRoundRect(rect, r, r, Path.Direction.CW) }
 
-    if (hasFill) c.drawPath(shapePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WallpaperColours.argb(cfg.themedPlateColor) })
+    if (hasFill) c.drawPath(shapePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = plateColour(cfg).toArgb() })
 
     val g = s * cfg.iconScale
     val dst = RectF((s - g) / 2f, (s - g) / 2f, (s + g) / 2f, (s + g) / 2f)
@@ -122,7 +123,7 @@ private fun tintFilter(col: Int): ColorMatrixColorFilter {
 fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
     val accent = Accent.toArgb()
     val key = listOf(
-        cfg.plateType, cfg.iconShape, WallpaperColours.argb(cfg.themedPlateColor), cfg.themedOutline, WallpaperColours.argb(cfg.themedOutlineColor),
+        cfg.plateType, cfg.iconShape, plateColour(cfg).toArgb(), cfg.themedOutline, WallpaperColours.argb(cfg.themedOutlineColor),
         cfg.iconContent, cfg.iconColour, WallpaperColours.argb(cfg.themedGlyphColor), cfg.iconScale, accent
     )
     val cache = remember(key) { IconCache.forLook(key) }
@@ -195,11 +196,11 @@ val IconPresets = listOf(
 fun folderLookFor(cfg: DrawerConfig): FolderLook {
     val type = if (cfg.folderSameAsIcons) cfg.plateType else cfg.folderPlateType
     val shape = if (cfg.folderSameAsIcons) cfg.iconShape else cfg.folderShape
-    val fillCol = if (cfg.folderSameAsIcons) cfg.themedPlateColor else cfg.folderPlateColor
+    val fillCol = if (cfg.folderSameAsIcons) plateColour(cfg) else colourOf(cfg.folderPlateColor).let { it.copy(alpha = it.alpha * cfg.folderPlateOpacity) }
     val outW = if (cfg.folderSameAsIcons) cfg.themedOutline else cfg.folderOutline
     val outCol = if (cfg.folderSameAsIcons) cfg.themedOutlineColor else cfg.folderOutlineColor
     val fill = when (type) {
-        PlateType.FILL, PlateType.FILL_OUTLINE -> colourOf(fillCol)
+        PlateType.FILL, PlateType.FILL_OUTLINE -> fillCol
         PlateType.OUTLINE -> androidx.compose.ui.graphics.Color.Transparent
         // icons without a plate still need a visible folder tile
         PlateType.NONE -> SearchBg
@@ -211,9 +212,7 @@ fun folderLookFor(cfg: DrawerConfig): FolderLook {
         fill = fill,
         outline = outline,
         shape = iconShape(shape),
-        cornerFraction = when (shape) {
-            IconShape.CIRCLE -> 0.5f; IconShape.SQUIRCLE -> 0.32f; IconShape.SQUARE -> 0.09f; IconShape.ORIGINAL -> 0.26f
-        },
+        cornerFraction = cornerOf(shape),
         showCount = cfg.folderShowCount
     )
 }

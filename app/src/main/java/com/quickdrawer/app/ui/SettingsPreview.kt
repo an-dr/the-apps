@@ -1,5 +1,12 @@
 package com.quickdrawer.app.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -225,9 +232,10 @@ private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<App
 
 /** Stand-in home screen: has enough detail for blur, dim and opacity to be visible. */
 @Composable
-private fun HomeScreen(modifier: Modifier) = Box(
-    modifier
-        .background(Brush.linearGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFF2B4A6B), Color(0xFFD9A08B))))
+private fun HomeScreen(modifier: Modifier) = Box(modifier.wallpaper())
+
+private fun Modifier.wallpaper() =
+    this.background(Brush.linearGradient(listOf(Color(0xFF9C6ADE), Color(0xFF5E7FD6), Color(0xFF2B4A6B), Color(0xFFD9A08B))))
         .drawBehind {
             val cell = 84.dp.toPx()
             val icon = 52.dp.toPx()
@@ -239,11 +247,30 @@ private fun HomeScreen(modifier: Modifier) = Box(
                 Offset(col * stepX + (stepX - icon) / 2, row * cell - icon / 2), Size(icon, icon), CornerRadius(icon * 0.3f)
             )
         }
-)
+
+/** The part of the preview's [area] that is behind an icon of [size], blurred. */
+@Composable
+private fun BlurredWallpaper(blur: Int, size: Dp, corner: Float, area: () -> androidx.compose.ui.layout.LayoutCoordinates?) {
+    if (blur <= 0) return
+    var at by remember { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * corner)).onGloballyPositioned { me ->
+            area()?.takeIf { it.isAttached }?.let { a -> a.localPositionOf(me, Offset.Zero).let { at = androidx.compose.ui.unit.IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+        }
+    ) {
+        Box(
+            Modifier.layout { m, c ->
+                val whole = area()?.takeIf { it.isAttached }?.size ?: androidx.compose.ui.unit.IntSize(c.maxWidth, c.maxHeight)
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(whole.width, whole.height))
+                layout(c.maxWidth, c.maxHeight) { p.place(-at.x, -at.y) }
+            }.blur(blur.dp).wallpaper()
+        )
+    }
+}
 
 /** Icons, folder and labels at the size they have in the drawer. */
 @Composable
-fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>) {
+fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>, /** On a wallpaper instead of the panel, blurred by this many dp behind see-through fills. */ wallpaperBlur: Int? = null) {
     val iconFor = rememberIconProvider(config)
     val look = folderLookFor(config)
     val sample = remember(group, apps) {
@@ -251,16 +278,24 @@ fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>)
     }
     if (sample.isEmpty()) return
     val folder = remember(group, sample) { group.items.filterIsInstance<FolderItem>().firstOrNull() }
+    var area by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val cells: List<Pair<String, @Composable () -> Unit>> =
         listOf<Pair<String, @Composable () -> Unit>>(
-            (folder?.label ?: "Folder") to { FolderIcon(folder?.apps ?: sample.takeLast(9), config.iconSize.dp, iconFor, null, look) }
-        ) + sample.take(7).map { a -> a.label to { Image(iconFor(a), null, Modifier.size(config.iconSize.dp)) } }
+            (folder?.label ?: "Folder") to {
+                if (wallpaperBlur != null && look.fill.alpha < 1f) BlurredWallpaper(wallpaperBlur, config.iconSize.dp, look.cornerFraction, { area })
+                FolderIcon(folder?.apps ?: sample.takeLast(9), config.iconSize.dp, iconFor, null, look)
+            }
+        ) + sample.take(7).map { a -> a.label to {
+            if (wallpaperBlur != null && hasPlate(config) && config.plateOpacity < 1f) BlurredWallpaper(wallpaperBlur, config.iconSize.dp, cornerOf(config.iconShape), { area })
+            Image(iconFor(a), null, Modifier.size(config.iconSize.dp))
+        } }
     Column(
         verticalArrangement = Arrangement.spacedBy(config.rowSpacing.dp.coerceAtMost(16.dp)),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(CardBg)
+            .onPlaced { area = it }
+            .then(if (wallpaperBlur != null) Modifier.wallpaper() else Modifier.background(CardBg))
             .border(1.dp, TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(18.dp))
             .padding(vertical = 14.dp, horizontal = 6.dp)
             .clearAndSetSemantics {}
@@ -269,7 +304,7 @@ fun IconPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>)
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { (label, icon) ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        icon()
+                        Box { icon() }
                         if (config.showAppNames) {
                             Spacer(Modifier.height(5.dp))
                             Text(
