@@ -51,6 +51,7 @@ object Phone {
         ReflectionHelpers.callInstanceMethod<Any>(com.quickdrawer.app.data.StyleStore, "setBook", ReflectionHelpers.ClassParameter.from(com.quickdrawer.app.data.StyleBook::class.java, com.quickdrawer.app.data.StyleBook()))
         Weather.forecast = null; Weather.get = { throw java.io.IOException("no connection in tests") }
         Now.clock = { java.time.ZonedDateTime.of(2026, 5, 14, 10, 9, 0, 0, java.time.ZoneId.of("Europe/Prague")) }
+        ReflectionHelpers.setStaticField(com.quickdrawer.app.ui.Frost::class.java, "missing", false)
         com.quickdrawer.app.ui.Frost.call = { on, name, args ->
             on.javaClass.methods.first { it.name == name && it.parameterTypes.size == args.size }.apply { isAccessible = true }.invoke(on, *args)
         }

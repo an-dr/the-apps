@@ -344,7 +344,7 @@ fun HomeScreen(
             // narrower because of the status bar: then as much shorter, so that everything keeps its proportions
             val less = ((bottom - top) * (1f - across / (width - 2 * margin(width))) / 2).coerceAtLeast(0f)
             // names push the icons up in their cells: then the grid is that much lower on the screen, next to the dock's icons
-            val names = if (turn == Turn.NONE || !shown.showLabels) 0f else (5.dp.toPx() + (config.labelSize + 2).sp.toPx() * config.labelLines) / 2
+            val names = if (statusTurned <= 0 || !shown.showLabels) 0f else (5.dp.toPx() + (config.labelSize + 2).sp.toPx() * config.labelLines) / 2
             val start = left - side + margin(room) + if (turn == Turn.RIGHT) names else -names
             HomeGeometry(Rect(start, top + less, start + across, bottom - less), dock, shown, held, config.iconSize.dp.toPx(), 4.dp.toPx())
         }
