@@ -36,6 +36,14 @@ data class HomeItem(
     val appKeys: List<String> get() = if (isFolder) folderApps else if (isApp) listOf(appKey) else emptyList()
 }
 
+/** What is blurred behind a widget of another app: the see-through background it has, or all of it. */
+@Serializable
+enum class BlurArea { BACKGROUND, ALL }
+
+/** Blur of the wallpaper behind one widget; [radius] in dp, 0 = none. [corners] are for [BlurArea.ALL]. */
+@Serializable
+data class WidgetBlur(val radius: Int = 0, val area: BlurArea = BlurArea.BACKGROUND, val corners: Int = 24)
+
 /** The whole home screen. Every change returns a new layout, or null when it can't be done. */
 @Serializable
 data class HomeLayout(
@@ -53,11 +61,20 @@ data class HomeLayout(
     val icons: IconLook? = null,
     /** The dock has been filled with the phone's default apps once. */
     val seeded: Boolean = false,
+    /** By widget, for those of other apps; the app's own have it in their style. */
+    val widgetBlurs: Map<Int, WidgetBlur> = emptyMap(),
     val items: List<HomeItem> = emptyList()
 ) {
     val pages: Int get() = maxOf(1, (items.maxOfOrNull { it.page } ?: 0) + 1)
 
     operator fun get(id: String): HomeItem? = items.firstOrNull { it.id == id }
+
+    fun blurOf(widgetId: Int) = widgetBlurs[widgetId] ?: WidgetBlur()
+    /** Forgets those of widgets that are gone. */
+    fun withBlur(widgetId: Int, blur: WidgetBlur): HomeLayout {
+        val here = items.flatMapTo(HashSet()) { it.widgetIds }
+        return copy(widgetBlurs = (widgetBlurs + (widgetId to blur)).filterKeys { it in here })
+    }
 
     fun itemAt(page: Int, x: Int, y: Int): HomeItem? =
         items.firstOrNull { it.page == page && x in it.x until it.x + it.w && y in it.y until it.y + it.h }
