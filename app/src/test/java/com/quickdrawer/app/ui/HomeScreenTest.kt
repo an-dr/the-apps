@@ -229,8 +229,8 @@ class HomeScreenTest : ScreenTest() {
     @Test fun enlargedFoldersOpenTheirAppsDirectly() {
         layout = layout.copy(items = listOf(HomeItem("f", w = 2, h = 2, folderName = "Trip", folderApps = names.map { "com.${it.lowercase()}/com.${it.lowercase()}.Main" }))); open()
         val r = icon("Folder Trip").fetchSemanticsNode().boundsInRoot
-        // five apps: a grid whose first place is the first app
-        touch { click(r.center - Offset(98f, 68f)) }; assertEquals(listOf("Maps"), launched)
+        // the first place is the first app
+        touch { click(r.center - Offset(62f, 75f)) }; assertEquals(listOf("Maps"), launched)
         for (s in TileShape.entries) { hold(r.center); pressIcon("Shape ${s.name.lowercase()}"); assertEquals(s, layout["f"]!!.shape) }
         hold(r.center); press("Open folder"); assertTrue(hasField()); back(); assertFalse(hasField())
         hold(r.center); press("Resize"); val right = Offset(r.right, r.center.y)
@@ -238,8 +238,8 @@ class HomeScreenTest : ScreenTest() {
         change { layout = layout.replace(layout["f"]!!.copy(w = 2, h = 1, shape = TileShape.CIRCLE, folderApps = (1..30).map { "com.app$it/M" })); apps = (1..30).map { Phone.entry("App$it", pkg = "com.app$it").copy(activityName = "M") } }
         // more than fit: the tiny ones in the last place open the folder, the ones before them their app
         val t = icon("Folder Trip").fetchSemanticsNode().boundsInRoot.center - Offset(0f, 18f)
-        touch { click(t) }; assertEquals("App2", launched.last()); go(1200)
-        touch { click(t + Offset(104f, 0f)) }; assertTrue(hasField()); back(); assertEquals(2, launched.size)
+        touch { click(t - Offset(64f, 0f)) }; assertEquals("App1", launched.last()); go(1200)
+        touch { click(t + Offset(64f, 0f)) }; assertTrue(hasField()); back(); assertEquals(2, launched.size)
         change { layout = layout.replace(layout["f"]!!.copy(w = 1, h = 1)) }
         carry(centre(icon("Folder Trip")), centre(icon("Folder Trip")) + Offset(cellW(1), 0f)); assertEquals(1, layout["f"]!!.x)
     }

@@ -329,7 +329,7 @@ fun HomeScreen(
             val folder = if (now.isFolder) now else was
             if (!folder.isFolder || iconBounds[now.id] == null) return@forEach
             val box = { iconBounds[now.id] }
-            val shape = tileShape(folder.shape, config, with(density) { plateIn(folder, box()!!).minDimension.toDp() }).let { if (folder.shape == null) folderLook.shape ?: it else it }
+            val shape = tileShape(folder.shape, config, with(density) { plateIn(folder, box()!!).minDimension.toDp() }).let { if (folder.shape == null && !folder.isTile) folderLook.shape ?: it else it }
             val apps = folder.folderApps.mapNotNull(appOf)
             val change = when {
                 was.isApp && now.isFolder -> FolderMorph(true, setOf(now.id), folderLook, shape, { box()?.let { plateIn(now, it) } }, apps.mapIndexedNotNull { i, a ->

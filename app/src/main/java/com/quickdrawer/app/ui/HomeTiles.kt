@@ -65,8 +65,11 @@ fun tileShape(shape: TileShape?, cfg: DrawerConfig, side: Dp): Shape = when (sha
     TileShape.CIRCLE -> CircleShape
     TileShape.ROUNDED -> RoundedCornerShape(side * 0.26f)
     TileShape.SQUARE -> RoundedCornerShape(side * 0.07f)
-    null -> iconShape(if (cfg.folderSameAsIcons) cfg.iconShape else cfg.folderShape)
+    null -> cornered(if (cfg.folderSameAsIcons) cfg.iconShape else cfg.folderShape, side)
 }
+
+/** The shape of all icons, with corners that grow with the tile; blur behind it uses the same [cornerOf]. */
+private fun cornered(shape: IconShape, side: Dp): Shape = if (shape == IconShape.CIRCLE) CircleShape else RoundedCornerShape(side * cornerOf(shape))
 
 /** The corners [tileShape] has, as a part of the shorter side. */
 internal fun tileCorner(shape: TileShape?, cfg: DrawerConfig): Float = when (shape) {
@@ -130,7 +133,8 @@ internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConf
     val artwork = hasArtwork(cfg)
     val fill = if (hasPlate(cfg)) plateColour(cfg) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f)
     // without one of its own it has the shape of all icons
-    val outline = (if (shape == null) iconShape(cfg.iconShape) else tileShape(shape, cfg, size.minDimension.toDp())).createOutline(size, layoutDirection, this)
+    val side = size.minDimension.toDp()
+    val outline = (if (shape == null) cornered(cfg.iconShape, side) else tileShape(shape, cfg, side)).createOutline(size, layoutDirection, this)
     clipPath(Path().apply { addOutline(outline) }) {
         drawRect(fill)
         // slightly larger than the tile is high: the artwork's own rounded corners stay outside
