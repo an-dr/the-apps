@@ -451,8 +451,9 @@ class HomeScreenTest : ScreenTest() {
             if (rotation == 1) { made = regions(); open() } else change {}
             var cut = 0; val from = Offset(size.width * 0.6f, size.height / 2)
             screen().performTouchInput { down(from) }
-            for (i in 1..12) { screen().performTouchInput { moveTo(from - Offset(i * 60f, 0f)) }; settle(20); drawOnGpu(); cut += made.count { it.cutOff } }
-            screen().performTouchInput { up() }; go(900); assertTrue("$rotation", cut > 0); drag(from, Offset(700f, 0f))
+            for (i in 1..12) { screen().performTouchInput { moveTo(from - Offset(i * 60f, 0f)) }; settle(50); drawOnGpu(); cut += made.count { it.cutOff } }
+            val seen = made.map { it.bounds.toShortString() + it.strength + it.inPicture }
+            screen().performTouchInput { up() }; go(900); assertTrue("$rotation $seen", cut > 0); drag(from, Offset(700f, 0f))
         }
     }
     private var made: List<Region> = emptyList()
@@ -474,10 +475,12 @@ class HomeScreenTest : ScreenTest() {
 
     @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun nothingIsUnderTheStatusBarInLandscape() {
         for (rotation in listOf(1, 3)) {
-            Phone.turn(rotation); layout = layout.copy(items = (0..3).map { item("Maps", it).copy(id = "m$it") } + (0 until layout.dockSlots).map { item("Clock", it, page = HomeLayout.DOCK).copy(id = "c$it") })
+            // the ones along the long edge of the phone that is up now
+            Phone.turn(rotation); layout = layout.copy(items = listOf(item("Maps", if (rotation == 1) layout.cols - 1 else 0), item("Notes", if (rotation == 1) 0 else layout.cols - 1), item("Clock", if (rotation == 1) layout.dockSlots - 1 else 0, page = HomeLayout.DOCK)))
             if (rotation == 1) open() else change {}
             ui.runOnUiThread { ui.activity.findViewById<android.view.View>(android.R.id.content).dispatchApplyWindowInsets(android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, 76, 0, 0)).build()) }; go(900)
-            for (n in listOf("Maps", "Clock")) assertTrue("$rotation $n", ui.onAllNodes(androidx.compose.ui.test.hasContentDescription(n)).fetchSemanticsNodes().all { it.boundsInRoot.top >= 74f && it.boundsInRoot.bottom <= size.height + 4f })
+            fun at(n: String) = ui.runOnUiThread<com.quickdrawer.app.Landing?> { icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), android.os.Process.myUserHandle()) }!!.at.also { change { icons.landed() } }
+            assertTrue("$rotation ${at("Maps")} ${at("Clock")}", at("Maps").top >= 74f && at("Clock").top >= 74f); assertEquals(at("Clock").top, at("Maps").top, 2f); assertTrue(at("Notes").bottom < size.height)
         }
     }
 
@@ -514,7 +517,7 @@ class HomeScreenTest : ScreenTest() {
         pull(b().topCenter, Offset(0f, -dy)); assertEquals(listOf(0, 2, 2, 2), now())
         pull(b().centerRight, Offset(dx, 0f)); assertEquals(listOf(0, 2, 3, 2), now())
         pull(b().bottomCenter, Offset(0f, dy)); assertEquals(listOf(0, 2, 3, 3), now())
-        pull(b().centerLeft, Offset(dx * 9, 0f)); assertEquals(listOf(2, 2, 1, 3), now()) // at least one cell
+        pull(b().centerLeft + Offset(30f, 0f), Offset(dx * 9, 0f)); assertEquals(listOf(2, 2, 1, 3), now()) // at least one cell
         pull(b().topRight, Offset(dx, dy)); assertEquals(listOf(2, 3, 2, 2), now()) // a corner moves both
     }
 

@@ -326,7 +326,7 @@ fun HomeScreen(
     val removeH = with(density) { 44.dp.toPx() }
     val held = Held(turn, Size(screen.width.toFloat(), screen.height.toFloat()).let { if (turn == Turn.NONE) it else Size(it.height, it.width) })
     val statusTurned = if (turn == Turn.NONE) 0 else topNow
-    val geo = remember(held, statusTop, navBottom, statusTurned, shown, config.iconSize) {
+    val geo = remember(held, statusTop, navBottom, statusTurned, shown, config.iconSize, config.labelSize, config.labelLines) {
         with(density) {
             val side = 12.dp.toPx()
             val dockH = (config.iconSize + 28).dp.toPx()
@@ -343,7 +343,9 @@ fun HomeScreen(
             val top = statusTop + removeH; val bottom = dock.top - 28.dp.toPx()
             // narrower because of the status bar: then as much shorter, so that everything keeps its proportions
             val less = ((bottom - top) * (1f - across / (width - 2 * margin(width))) / 2).coerceAtLeast(0f)
-            val start = left - side + margin(room)
+            // names push the icons up in their cells: then the grid is that much lower on the screen, next to the dock's icons
+            val names = if (turn == Turn.NONE || !shown.showLabels) 0f else (5.dp.toPx() + (config.labelSize + 2).sp.toPx() * config.labelLines) / 2
+            val start = left - side + margin(room) + if (turn == Turn.RIGHT) names else -names
             HomeGeometry(Rect(start, top + less, start + across, bottom - less), dock, shown, held, config.iconSize.dp.toPx(), 4.dp.toPx())
         }
     }
