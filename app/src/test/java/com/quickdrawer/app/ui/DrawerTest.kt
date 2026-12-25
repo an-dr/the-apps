@@ -26,6 +26,8 @@ abstract class DrawerTest : ScreenTest() {
     protected val widgets = mutableListOf<Pair<String, AppWidgetProviderInfo>>()
     protected val homeWidgets = mutableListOf<AppWidgetProviderInfo>()
     protected var closed = 0
+    /** Tells the drawer that the phone is on its side; the window stays as it is. */
+    protected var wide by mutableStateOf<Boolean?>(null)
     protected var pulled = 0f
 
     protected fun app(label: String): AppEntry = apps.first { it.label == label }
@@ -33,6 +35,9 @@ abstract class DrawerTest : ScreenTest() {
 
     protected fun open(hosted: Boolean = false, blur: Boolean = true) {
         ui.setContent { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) {
+            val screen = androidx.compose.ui.platform.LocalConfiguration.current
+            val turned = wide?.let { w -> android.content.res.Configuration(screen).apply { orientation = if (w) android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT } } ?: screen
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides turned) {
             DrawerScreen(
                 apps = apps, isLoading = loading, config = config, onConfigChange = { config = it },
                 onLaunchApp = { a, _ -> launched += a.label }, onLaunchSplit = { split += it.label },
@@ -40,6 +45,7 @@ abstract class DrawerTest : ScreenTest() {
                 onExport = { "backup" }, onImport = { it == "backup" }, onDismissProgress = { pulled = maxOf(pulled, it) },
                 closeSignal = closeSignal, hosted = hosted
             )
+            }
         } }
         settle(1000)
     }
