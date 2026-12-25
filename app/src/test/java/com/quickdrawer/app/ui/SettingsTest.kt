@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -43,6 +44,11 @@ class SettingsTest : DrawerTest() {
         val n = ui.onAllNodes(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[nth]
         n.performScrollTo(); n.performClick(); settle(300)
         topText(option).performClick(); settle(300)
+    }
+    /** Picks one from the pictures of styles. */
+    private fun style(name: String) {
+        val strip = ui.onNode(androidx.compose.ui.test.hasTestTag("styles")); strip.performScrollTo(); strip.performScrollToNode(hasText(name))
+        ui.onNode(hasText(name) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("styles"))).performClick(); settle(300)
     }
     /** Sliders in the order they appear on the tab. */
     private fun slide(index: Int, to: Float) {
@@ -101,7 +107,7 @@ class SettingsTest : DrawerTest() {
     @Test fun iconAndFolderPages() {
         settings("Icons"); assertEquals("original", styleOf(StyleUse.DRAWER_ICONS).id)
         slide(0, 60f); slide(1, 14f); assertEquals(60 to 14, config.iconSize to config.labelSize); choose("Label lines", "2"); assertEquals(2, config.labelLines); toggle("App names"); assertFalse(config.showAppNames)
-        choose("Drawer icons", "Glass"); assertEquals("glass", book.uses[StyleUse.DRAWER_ICONS]); assertEquals("original", book.uses[StyleUse.DRAWER_FOLDERS])
+        style("Glass"); assertEquals("glass", book.uses[StyleUse.DRAWER_ICONS]); assertEquals("original", book.uses[StyleUse.DRAWER_FOLDERS])
         tap("Look at Glass"); assertShows("Copy and change"); assertGone("Fill opacity"); tapIcon("Back"); assertShows("Icon size")
         goTo("Folders"); toggle("Open over the folder"); choose("Columns", "4"); assertEquals(4, config.openFolder.columns); assertFalse(config.openFolder.anchored)
         toggle("Full width"); toggle("Folder name"); choose("App names in folders", "Hide"); toggle("Same icon size as outside"); slide(0, 60f); slide(1, 20f)
@@ -110,7 +116,7 @@ class SettingsTest : DrawerTest() {
     }
 
     @Test fun stylesAreCopiedChangedAndUsed() {
-        HomeRole.setEnabled(Phone.ctx, true); settings("Styles"); choose("Home widgets", "Dots"); assertEquals("dots", styleOf(StyleUse.HOME_WIDGETS).id)
+        HomeRole.setEnabled(Phone.ctx, true); settings("Styles"); page("Home widgets"); style("Dots"); page("Home folders"); style("Paper"); assertEquals("paper", styleOf(StyleUse.HOME_FOLDERS).id); page("Home folders"); assertEquals("dots", styleOf(StyleUse.HOME_WIDGETS).id)
         row("Paper").performScrollTo(); tap("Paper"); for (what in listOf("Folders", "Widgets", "Icons")) tap(what)
         tap("Copy and change"); val mine = book.styles.single(); assertEquals("My Paper", mine.name); fun now() = book.find(mine.id)!!
         typeInDialog("Mine"); settle(); assertEquals("Mine", now().name)
@@ -147,7 +153,7 @@ class SettingsTest : DrawerTest() {
         icon(swatch).performScrollTo(); icon(swatch).performClick(); settle(200)
         assertTrue(WallpaperColours.isRef(config.accentColor)); assertShows("Wallpaper")
         assertEquals(Phone.ctx.getColor(android.R.color.system_accent1_200), WallpaperColours.argb(WallpaperColours.accent))
-        goTo("Icons"); choose("Drawer icons", "Wallpaper"); assertTrue(WallpaperColours.isRef(styleOf(StyleUse.DRAWER_ICONS).fill))
+        goTo("Icons"); style("Wallpaper"); assertTrue(WallpaperColours.isRef(styleOf(StyleUse.DRAWER_ICONS).fill))
         renderIcon(apps.first(), styleOf(StyleUse.DRAWER_ICONS).icons(config), 0)
     }
 

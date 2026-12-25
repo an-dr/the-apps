@@ -199,15 +199,15 @@ fun SettingsDialog(
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when (shown) {
                         SettingsPage.LAYOUT -> LayoutPage(config, onConfigChange)
-                        SettingsPage.ICONS -> { StyleChoice(StyleUse.DRAWER_ICONS, openStyle); IconSizes(config, onConfigChange) }
-                        SettingsPage.FOLDERS -> { StyleChoice(StyleUse.DRAWER_FOLDERS, openStyle); FoldersPage(config, onConfigChange) }
-                        SettingsPage.WIDGETS -> { WidgetsPage(config, onConfigChange); StyleChoice(StyleUse.DRAWER_WIDGETS, openStyle) }
+                        SettingsPage.ICONS -> { StyleChoice(StyleUse.DRAWER_ICONS, config, allApps, openStyle); IconSizes(config, onConfigChange) }
+                        SettingsPage.FOLDERS -> { StyleChoice(StyleUse.DRAWER_FOLDERS, config, allApps, openStyle); FoldersPage(config, onConfigChange) }
+                        SettingsPage.WIDGETS -> { WidgetsPage(config, onConfigChange); StyleChoice(StyleUse.DRAWER_WIDGETS, config, allApps, openStyle) }
                         SettingsPage.SEARCH -> SearchPage(config, onConfigChange)
                         SettingsPage.APPS -> AppsPage(config, onConfigChange, allApps)
                         SettingsPage.HOME -> HomeCard { homeOn = it }
                         SettingsPage.HOME_LAYOUT -> Card("Grid and dock") { HomeLayoutControls(home) { HomeStore.set(context, it) } }
-                        SettingsPage.HOME_ICONS -> { StyleChoice(StyleUse.HOME_ICONS, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconSizes(c, set) } }
-                        SettingsPage.HOME_FOLDERS -> { StyleChoice(StyleUse.HOME_FOLDERS, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> FoldersPage(c, set) } }
+                        SettingsPage.HOME_ICONS -> { StyleChoice(StyleUse.HOME_ICONS, config, allApps, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconSizes(c, set) } }
+                        SettingsPage.HOME_FOLDERS -> { StyleChoice(StyleUse.HOME_FOLDERS, config, allApps, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> FoldersPage(c, set) } }
                         SettingsPage.STYLES -> StylesPage(config, allApps, homeOn, openStyle)
                         SettingsPage.COLOURS -> ColoursPage(config, onConfigChange)
                         SettingsPage.PANEL -> PanelPage(config, onConfigChange, blurSupported)

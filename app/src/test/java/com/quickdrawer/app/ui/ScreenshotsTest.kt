@@ -75,9 +75,14 @@ class ScreenshotsTest : DrawerTest() {
     @Test fun styles() {
         HomeRole.setEnabled(Phone.ctx, true); apps = labels.mapIndexed { i, n -> app(i, n) }
         config = config.copy(folders = listOf(FolderDef("f", "Trip", "all", apps.take(4).map { it.key() })))
-        open(); tapIcon("More"); tap("Settings"); page("Styles"); shoot("styles")
+        open(); tapIcon("More"); tap("Settings"); page("Home icons"); shoot("strip"); tapIcon("Back"); page("Styles"); page("Home widgets"); shoot("styles"); page("Home widgets")
         for (s in listOf("Glass", "Dots", "Paper")) { page(s); for (what in listOf("Icons", "Folders", "Widgets")) { tap(what); shoot("style-${s.lowercase()}-${what.lowercase()}") }; tapIcon("Back") }
         page("Terminal"); page("Copy and change"); shoot("style-edit")
+    }
+
+    @Test fun widgetSetup() {
+        val id = com.quickdrawer.app.data.StyleStore.add(Phone.ctx, com.quickdrawer.app.data.OwnKind.CONTROLS)
+        ui.setContent { OwnWidgetEditor(id, com.quickdrawer.app.data.StyleUse.HOME_WIDGETS) {} }; settle(900); shoot("setup")
     }
 
     @Test fun widgetPicker() {

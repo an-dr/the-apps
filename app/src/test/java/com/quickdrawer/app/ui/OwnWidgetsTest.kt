@@ -155,8 +155,8 @@ class OwnWidgetsTest : ScreenTest() {
         edit(OwnKind.FORECAST); tap("By the hour"); assertTrue(w().hourly); tap("Fahrenheit"); assertTrue(StyleStore.book.fahrenheit); typeInDialog("Brno"); settle(1000); tap("Brno, South Moravian, Czechia"); assertEquals(49.2, StyleStore.book.place!!.lat, 0.0)
         Weather.get = { throw java.io.IOException() }; typeInDialog("Oslo"); settle(1000); assertShows("Can't search right now", true)
         edit(OwnKind.CONTROLS); tap("Torch"); assertFalse(Control.TORCH in w().controls); tap("Torch"); assertEquals(Control.TORCH, w().controls.last())
-        edit(OwnKind.BUTTON); tap("What it does"); tap("Do not disturb"); assertEquals(listOf(Control.DND), w().controls)
-        tap("Style"); 
+        edit(OwnKind.BUTTON); tap("Do not disturb"); assertEquals(listOf(Control.DND), w().controls)
+        tap("Original"); assertEquals("original", w().style); tap("As the others"); assertNull(w().style)
         edit(OwnKind.COUNTDOWN); topText("Choose a date").performClick(); val d = org.robolectric.shadows.ShadowDatePickerDialog.getLatestDialog() as android.app.DatePickerDialog
         ui.runOnUiThread { d.updateDate(2027, 0, 1); d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }; Phone.pass(100); assertEquals(java.time.LocalDate.of(2027, 1, 1).toEpochDay(), w().day)
     }
