@@ -103,7 +103,6 @@ import androidx.core.view.drawToBitmap
 import com.quickdrawer.app.DrawerSlide
 import com.quickdrawer.app.HomeDrag
 import com.quickdrawer.app.Landing
-import com.quickdrawer.app.LandingBlur
 import com.quickdrawer.app.opening
 import com.quickdrawer.app.Widgets
 import com.quickdrawer.app.data.AppEntry
@@ -253,6 +252,14 @@ fun HomeScreen(
     var openedFrom by remember { mutableStateOf<String?>(null) }
     /** Item an app is shrinking into right now. */
     var closingInto by remember { mutableStateOf<String?>(null) }
+    // The icon that an app has just closed into: it lands without blur, which then fades in
+    var clearing by remember { mutableStateOf<String?>(null) }
+    var cleared by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    LaunchedEffect(clearing) {
+        if (clearing == null) return@LaunchedEffect
+        androidx.compose.animation.core.animate(0f, 1f, animationSpec = tween(280)) { v, _ -> cleared = v }
+        clearing = null
+    }
     /** The home screen must be in its resting place when it comes into view: an app is shrinking into it. */
     var settled by remember { mutableStateOf(false) }
     /** App that was just dropped and where, for a folder taking it in. */
@@ -309,24 +316,6 @@ fun HomeScreen(
     /** The background of a folder within [box], which is wider or taller than it for some enlarged ones. */
     fun plateIn(item: HomeItem, box: Rect): Rect =
         if (item.isTile) folderPlan(item, item.folderApps.size, config, box.width, box.height, density.density).plate.translate(box.topLeft) else box
-
-    /** How far the wallpaper is blurred behind the fill of an icon or folder, in pixels; 0 if nothing shows through. */
-    fun blurOf(item: HomeItem): Int {
-        val through = if (item.isFolder) folderLook.fill != Color.Unspecified && folderLook.fill.alpha < 1f else hasPlate(config) && config.plateOpacity < 1f
-        return if (through) with(density) { ((if (item.isFolder) config.folderBlur else config.iconBlur) ?: layout.iconBlur).dp.roundToPx() } else 0
-    }
-    /** Its corners, as a part of the shorter side. */
-    fun blurCorner(item: HomeItem) =
-        if (item.isApp && item.shape == null) cornerOf(config.iconShape) else if (item.isFolder && item.shape == null) folderLook.cornerFraction else tileCorner(item.shape, config)
-    /** Where in [box]. */
-    fun blurIn(item: HomeItem, box: Rect) = if (item.isTile && item.isFolder) plateIn(item, box) else if (nearlySquare(box.width / box.height)) box.square() else box
-    /** The same for the picture of a closing app, which is [at] on the screen. */
-    fun blurFor(item: HomeItem, box: Rect, at: Rect): LandingBlur? {
-        val radius = blurOf(item)
-        if (radius <= 0) return null
-        val r = blurIn(item, box).translate(-at.left, -at.top)
-        return LandingBlur(r, r.minDimension * blurCorner(item), radius)
-    }
 
     // An item that turned from an app into a folder or back: animate from what was on screen a moment ago
     val before = remember { arrayOf(layout) }
@@ -508,7 +497,7 @@ fun HomeScreen(
 
     // Which icon belongs to the app that is closing: the one it was opened from, else any in view
     androidx.compose.runtime.SideEffect {
-        icons.onLanded = { closingInto = null }
+        icons.onLanded = { closingInto?.let { cleared = 0f; clearing = it }; closingInto = null }
         icons.find = { app, user, widget ->
             fun AppEntry.isIt() = packageName == app.packageName && (work ?: android.os.Process.myUserHandle()) == user
             val here = layoutNow.items.filter { !it.isWidget && (it.page == DOCK || it.page == pager.currentPage) && it.id in iconInCells }
@@ -543,11 +532,11 @@ fun HomeScreen(
                                 if (r != null && (item.isTile || n < previewCount(folderLook.style))) picture(iconFor(inside[n]), r.translate(-plate.left, -plate.top), if (item.isTile) null else folderLook.miniShape)
                             }
                             if (badge) folderBadge(inside.size)
-                        } }, blurFor(item, box, at))
+                        } })
                     } else {
                         val tile = tileIcons[item.id].takeIf { item.isTile || item.shape != null }
                         val at = if (tile != null && !nearlySquare(box.width / box.height)) box else box.square()
-                        Landing(at, if (tile == null) iconFor(inside[i]).asAndroidBitmap() else pictureOf(at.size, density) { appTile(inside[i], item.shape, configNow, tile) }, blurFor(item, box, at))
+                        Landing(at, if (tile == null) iconFor(inside[i]).asAndroidBitmap() else pictureOf(at.size, density) { appTile(inside[i], item.shape, configNow, tile) })
                     }
                 }
             }
@@ -793,10 +782,18 @@ fun HomeScreen(
         ) {
             val visible = { if (item.id == seeThrough || item.id == closingInto || (item.id == launching && item.isApp && config.opening == com.quickdrawer.app.data.AppOpening.GROW)) 0f else morphs.shows(item.id) }
             // the wallpaper blurred behind the fill, if that lets it through
-            val frost = Modifier.frosted(blurOf(item), blurCorner(item), { blurIn(item, Rect(Offset.Zero, it)) }) {
+            val through = if (item.isFolder) folderLook.fill != Color.Unspecified && folderLook.fill.alpha < 1f else hasPlate(config) && config.plateOpacity < 1f
+            val frost = Modifier.frosted(
+                if (through) with(density) { ((if (item.isFolder) config.folderBlur else config.iconBlur) ?: layout.iconBlur).dp.roundToPx() } else 0,
+                if (item.isApp && item.shape == null) cornerOf(config.iconShape) else if (item.isFolder && item.shape == null) folderLook.cornerFraction else tileCorner(item.shape, config),
+                { size ->
+                    val all = Rect(Offset.Zero, size)
+                    if (item.isTile && item.isFolder) plateIn(item, all) else if (nearlySquare(size.width / size.height)) all.square() else all
+                }
+            ) {
                 val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
-                // a closing app brings its own along with the icon
-                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough || item.id == closingInto) 0f else morphs.shows(item.id)) * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
+                // not behind an icon on its way: Android moves that one, and the blur can't follow
+                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough || item.id == closingInto) 0f else if (item.id == clearing) cleared else morphs.shows(item.id)) * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
             }
             val place = Modifier
                 .onGloballyPositioned {
