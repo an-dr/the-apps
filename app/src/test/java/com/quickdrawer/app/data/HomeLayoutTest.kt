@@ -99,7 +99,8 @@ class HomeLayoutTest {
 
     @Test fun widgetsStackTurnAndComeApart() {
         val l = empty.copy(items = listOf(HomeItem("w", w = 2, h = 2, widgetId = 5), HomeItem("v", x = 2, w = 2, widgetId = 6), app("a", 0, 4)))
-        val s = l.merge("v", "w")!!
+        assertNull(l.merge("v", "w")) // only on request
+        val s = l.remove("v").replace(l["w"]!!.copy(stack = l["w"]!!.widgetIds + l["v"]!!.widgetIds))
         assertEquals(listOf(5, 6), s["w"]!!.widgetIds); assertEquals(5, s["w"]!!.widgetId); assertNull(s["v"])
         assertNull(l.merge("a", "w")); assertNull(l.merge("w", "a")); assertNull(l.merge("w", "w"))
         val three = s.stackOn("w", 7); assertEquals(7, three["w"]!!.widgetId)

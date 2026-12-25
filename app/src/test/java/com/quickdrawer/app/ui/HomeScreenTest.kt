@@ -251,10 +251,16 @@ class HomeScreenTest : ScreenTest() {
         Phone.offerWidget(Phone.widget("com.maps", "Traffic"))
         layout = layout.copy(items = layout.items + HomeItem("w", y = 2, w = 2, h = 2, widgetId = 5) + HomeItem("v", x = 2, y = 2, w = 2, h = 2, widgetId = 6)); open(); rowH; origin
         val on = cell(0.5f, 2.5f)
-        carry(cell(2.5f, 2.5f), on); assertEquals(listOf(5, 6), layout["w"]!!.widgetIds); assertNull(layout["v"])
+        // one dropped on another pushes it aside, it doesn't disappear in it
+        carry(cell(2.5f, 2.5f), on); assertTrue(layout["w"]!!.stack.isEmpty() && layout["v"]!!.stack.isEmpty())
+        change { layout = layout.remove("v").let { l -> l.replace(l["w"]!!.copy(x = 0, y = 2, page = 0, stack = listOf(5, 6), widgetId = 5)) } }
         assertTrue(showsIcon("Widget 1 of 2"))
         drag(on, Offset(-260f, 0f)); assertEquals(6, layout["w"]!!.widgetId); assertTrue(showsIcon("Widget 2 of 2"))
         drag(on, Offset(260f, 0f)); assertEquals(5, layout["w"]!!.widgetId)
+        // the second swipe comes before the first one has come to rest
+        change { layout = layout.replace(layout["w"]!!.copy(stack = listOf(5, 6, 7))) }
+        screen().performTouchInput { down(on); glide(on, on - Offset(260f, 0f)); up(); advanceEventTime(40); down(on); glide(on, on - Offset(260f, 0f)); up() }; go(1200); assertEquals(7, layout["w"]!!.widgetId)
+        change { layout = layout.replace(layout["w"]!!.copy(stack = listOf(5, 6), widgetId = 5)) }
         drag(on, Offset(-50f, 0f), 60); assertEquals(5, layout["w"]!!.widgetId) // too short
         hold(on); press("Stack another widget"); searchWidgets("Traffic"); press("Traffic"); assertEquals("w", stackedOn)
         hold(on); press("Take out of the stack"); assertEquals(6, layout["w"]!!.widgetId); assertEquals(3 + 2, layout.items.size)
@@ -343,7 +349,7 @@ class HomeScreenTest : ScreenTest() {
         Phone.turn(1) // the top of the phone is on the left, so its left edge is at the bottom
         layout = layout.copy(items = layout.items + item("Radio", 0, page = 1)); open()
         val maps = centre(icon("Maps")); val notes = centre(icon("Notes")); val clock = centre(icon("Clock"))
-        val step = maps.y - notes.y; assertEquals((size.height - 48f) / layout.cols, step, 1f); assertEquals(maps.x, notes.x, 1f); assertTrue(clock.x > size.width * 0.8f)
+        val step = maps.y - notes.y; assertEquals((size.height - 2 * marginLikeDock(size.height, layout.cols, 24f, layout.dockSlots, 0f)) / layout.cols, step, 1f); assertEquals(maps.x, notes.x, 1f); assertTrue(clock.x > size.width * 0.8f)
         touch { click(maps) }; assertEquals(listOf("Maps"), launched); change { returns++ }; go(1500)
         // three places further along the same edge of the phone, then into the dock, then away over what is the top of the phone
         carry(maps, maps - Offset(0f, step * 3)); assertEquals(3 to 0, layout["Maps"]!!.let { it.x to it.y })
@@ -411,6 +417,8 @@ class HomeScreenTest : ScreenTest() {
         @Deprecated("") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
         fun setCornerRadius(r: Float) = Unit
         fun setBlurRadius(r: Int) = Unit
+        var cutOff = false
+        @Suppress("UNUSED_PARAMETER") fun setCornerRadius(a: Float, b: Float, c: Float, d: Float) { cutOff = a != b }
         val seen get() = strength > 0 && inPicture
     }
 
@@ -428,6 +436,49 @@ class HomeScreenTest : ScreenTest() {
         go(400); drawOnGpu(); assertTrue("after closing", made.all { it.seen && it.strength == 255 })
         ui.runOnUiThread { slide.settle(true) }; go(900); change { config = config.copy(iconSize = config.iconSize - 4) }; go(300); drawOnGpu(); assertTrue(made.none { it.seen })
         ui.runOnUiThread { slide.settle(false) }; go(900); drawOnGpu(); assertTrue("after the drawer", made.all { it.seen })
+    }
+
+    private fun regions(): List<Region> {
+        val made = mutableListOf<Region>(); val real = Frost.call
+        Frost.call = { on, name, args -> if (name == "createBackgroundBlurDrawable") Region().also { made += it } else real(on, name, args) }
+        return made
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun pagesEndAtTheDock() {
+        for (rotation in listOf(1, 3)) {
+            Phone.turn(rotation); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
+            layout = layout.copy(iconBlur = 20, items = (0..5).flatMap { y -> listOf(item("Maps", 1, y).copy(id = "a$y"), item("Bank", 1, y, page = 1).copy(id = "b$y")) })
+            if (rotation == 1) { made = regions(); open() } else change {}
+            var cut = 0; val from = Offset(size.width * 0.6f, size.height / 2)
+            screen().performTouchInput { down(from) }
+            for (i in 1..12) { screen().performTouchInput { moveTo(from - Offset(i * 60f, 0f)) }; settle(20); drawOnGpu(); cut += made.count { it.cutOff } }
+            screen().performTouchInput { up() }; go(900); assertTrue("$rotation", cut > 0); drag(from, Offset(700f, 0f))
+        }
+    }
+    private var made: List<Region> = emptyList()
+
+    @Test fun onlyTheFrontOfAStackIsInSight() {
+        com.quickdrawer.app.data.StyleStore.set(Phone.ctx, com.quickdrawer.app.data.StyleBook(uses = com.quickdrawer.app.data.StyleUse.entries.associateWith { "glass" }))
+        val ids = listOf(com.quickdrawer.app.data.OwnKind.DATE, com.quickdrawer.app.data.OwnKind.BATTERY, com.quickdrawer.app.data.OwnKind.CLOCK).map { com.quickdrawer.app.data.StyleStore.add(Phone.ctx, it) }
+        layout = layout.copy(items = listOf(HomeItem("w", y = 1, w = 4, h = 2, widgetId = ids[0], stack = ids))); val all = regions(); open(); drawOnGpu()
+        assertEquals(1, all.count { it.inPicture })
+        val on = Offset(size.width / 2, size.height * 0.35f); screen().performTouchInput { down(on); glide(on, on - Offset(300f, 0f)) }; settle(50); drawOnGpu()
+        val two = all.filter { it.inPicture }; assertEquals(2, two.size); val w = two.maxOf { it.bounds.width() } + two.minOf { it.bounds.width() }
+        assertTrue("$w", w < size.width); screen().performTouchInput { up() }; go(900); assertEquals(ids[1], layout["w"]!!.widgetId)
+    }
+
+    @Test fun marginsUnderTheStatusBarInLandscape() {
+        assertEquals(12f to 12f, marginsTurned(400f, 12f, 0f, 300f)); assertEquals(38f to 38f, marginsTurned(400f, 12f, 38f, 300f))
+        assertEquals(38f to 12f, marginsTurned(400f, 12f, 38f, 350f)); assertEquals(38f to 4f, marginsTurned(400f, 12f, 38f, 390f)) // the dock comes first
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun nothingIsUnderTheStatusBarInLandscape() {
+        for (rotation in listOf(1, 3)) {
+            Phone.turn(rotation); layout = layout.copy(items = (0..3).map { item("Maps", it).copy(id = "m$it") } + (0 until layout.dockSlots).map { item("Clock", it, page = HomeLayout.DOCK).copy(id = "c$it") })
+            if (rotation == 1) open() else change {}
+            ui.runOnUiThread { ui.activity.findViewById<android.view.View>(android.R.id.content).dispatchApplyWindowInsets(android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, 76, 0, 0)).build()) }; go(900)
+            for (n in listOf("Maps", "Clock")) assertTrue("$rotation $n", ui.onAllNodes(androidx.compose.ui.test.hasContentDescription(n)).fetchSemanticsNodes().all { it.boundsInRoot.top >= 74f && it.boundsInRoot.bottom <= size.height + 4f })
+        }
     }
 
     /** Tests draw into pictures; this draws the way a phone does. */

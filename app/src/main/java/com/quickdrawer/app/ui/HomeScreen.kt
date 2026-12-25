@@ -7,6 +7,9 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateRectAsState
@@ -138,7 +141,7 @@ private class HomeGeometry(private val upGrid: Rect, private val upDock: Rect, v
     )
 
     // The outermost icons don't fill their cells. Widgets end where those do, whatever is left of the cell.
-    private val inset = ((col - icon) / 2 - gap).coerceIn(0f, col * 0.45f)
+    private val inset = minOf((col - icon) / 2 - gap, col * 0.45f).coerceAtLeast(0f)
     /** What a widget takes of its [rect], with the room around it. */
     fun box(i: HomeItem): Rect = if (i.page == DOCK) rect(i) else held.now(held.portrait(rect(i)).let {
         Rect(maxOf(it.left, upGrid.left + inset), it.top, minOf(it.right, upGrid.right - inset), it.bottom)
@@ -168,6 +171,15 @@ internal fun marginLikeDock(width: Float, cols: Int, dockMargin: Float, slots: I
     val first = dockMargin + (width - 2 * dockMargin) / slots / 2
     val same = (first - width / cols / 2) / (1 - 1f / cols)
     return minOf(same, maxOf(dockMargin, (width - cols * least) / 2))
+}
+
+/**
+ * With the phone on its side, the status bar is over one long edge of the layout. Returns the margin there and the one
+ * across from it, which is as large if [need] pixels remain for the dock.
+ */
+internal fun marginsTurned(width: Float, side: Float, status: Float, need: Float): Pair<Float, Float> {
+    if (status <= side) return side to side
+    return status to (width - status - need).coerceIn(side / 3, status)
 }
 
 /** What the bars at the top and bottom take in portrait. In landscape they are elsewhere, but nothing may move. */
@@ -256,6 +268,8 @@ fun HomeScreen(
     /** Stack being swiped, and how far, in widths. */
     var turning by remember { mutableStateOf<String?>(null) }
     val turned = remember { Animatable(0f) }
+    /** It was let go and is on its way to the next (1) or previous (-1) widget. */
+    var turnTo by remember { mutableIntStateOf(0) }
     val iconBounds = remember { mutableMapOf<String, Rect>() }
     /** Where in its cells each icon is. Unlike [iconBounds] this knows nothing of zooming, swiping or gliding. */
     val iconInCells = remember { mutableMapOf<String, Rect>() }
@@ -311,19 +325,40 @@ fun HomeScreen(
     val navBottom = UprightBars.bottom
     val removeH = with(density) { 44.dp.toPx() }
     val held = Held(turn, Size(screen.width.toFloat(), screen.height.toFloat()).let { if (turn == Turn.NONE) it else Size(it.height, it.width) })
-    val geo = remember(held, statusTop, navBottom, shown, config.iconSize) {
+    val statusTurned = if (turn == Turn.NONE) 0 else topNow
+    val geo = remember(held, statusTop, navBottom, statusTurned, shown, config.iconSize) {
         with(density) {
             val side = 12.dp.toPx()
             val dockH = (config.iconSize + 28).dp.toPx()
             val dockBottom = held.upright.height - navBottom - 8.dp.toPx()
-            val dock = Rect(side, dockBottom - dockH, held.upright.width - side, dockBottom)
+            val width = held.upright.width
+            val (high, low) = marginsTurned(width, side, statusTurned.toFloat(), shown.dockSlots * (config.iconSize + 4).dp.toPx())
+            val left = if (turn == Turn.RIGHT) high else low
+            val right = if (turn == Turn.RIGHT) low else high
+            val dock = Rect(left, dockBottom - dockH, width - right, dockBottom)
+            fun margin(room: Float) = marginLikeDock(room, shown.cols, side, shown.dockSlots, (config.iconSize + 6).dp.toPx())
+            val room = width - left - right + 2 * side
+            val across = room - 2 * margin(room)
             // the strip above the grid holds "Remove" while dragging
-            val margin = marginLikeDock(held.upright.width, shown.cols, side, shown.dockSlots, (config.iconSize + 6).dp.toPx())
-            HomeGeometry(Rect(margin, statusTop + removeH, held.upright.width - margin, dock.top - 28.dp.toPx()), dock, shown, held, config.iconSize.dp.toPx(), 4.dp.toPx())
+            val top = statusTop + removeH; val bottom = dock.top - 28.dp.toPx()
+            // narrower because of the status bar: then as much shorter, so that everything keeps its proportions
+            val less = ((bottom - top) * (1f - across / (width - 2 * margin(width))) / 2).coerceAtLeast(0f)
+            val start = left - side + margin(room)
+            HomeGeometry(Rect(start, top + less, start + across, bottom - less), dock, shown, held, config.iconSize.dp.toPx(), 4.dp.toPx())
         }
     }
     /** Between the grid and the dock: the page dots. */
     val dotsAt = held.upright.height - navBottom - with(density) { (8 + config.iconSize + 28 + 17).dp.toPx() }
+    // On its side, the phone has the dock next to the pages. They end there, so none passes over it.
+    val pagesIn = if (turn == Turn.NONE) null else with(density) { dotsAt - 6.dp.toPx() }.let { end ->
+        if (turn == Turn.LEFT) Rect(0f, 0f, end, screen.height.toFloat()) else Rect(screen.width - end, 0f, screen.width.toFloat(), screen.height.toFloat())
+    }
+    val pageWidth = pagesIn?.width ?: screen.width.toFloat()
+    val pageWidthNow by rememberUpdatedState(pageWidth)
+    val pageStyle = if (config.inAppAnimations) config.pageTransition else com.quickdrawer.app.data.PageTransition.SLIDE
+    val pageShift = { page: Int -> pageStyle.position(page - pager.currentPage - pager.currentPageOffsetFraction) * pageWidth }
+    /** What of the screen is left for something at [at] on [page], in its own coordinates; null while no page is moving. */
+    val cutAt = { page: Int, at: Offset -> if (pagesIn == null || page < 0 || pager.currentPageOffsetFraction == 0f) null else pagesIn.translate(-at.x - pageShift(page), -at.y) }
     /** Where the apps of a folder are in its closed icon [box]; null for those that aren't shown. */
     fun spotsIn(item: HomeItem, box: Rect): List<Rect?> {
         val n = item.folderApps.mapNotNull(appOf).size
@@ -442,11 +477,6 @@ fun HomeScreen(
             // over the icon itself = folder; beside it = push it aside
             val near = if (other.isTile) geoNow.rect(other).minDimension * 0.35f else iconPx * 0.5f
             if ((geoNow.rect(other).center - c).getDistance() < near) return DropTarget.Merge(other.id)
-        }
-        // widget on the middle of another widget = stack
-        if (d.item.isWidget) geoNow.hit(c, pager.currentPage)?.takeIf { it.id != d.item.id && it.isWidget }?.let { other ->
-            val r = geoNow.rect(other)
-            if ((r.center - c).getDistance() < r.minDimension * 0.25f) return DropTarget.Merge(other.id)
         }
         return DropTarget.Cell(page, x, y)
     }
@@ -700,11 +730,15 @@ fun HomeScreen(
                     val speed = VelocityTracker()
                     val width = geoNow.box(hit).width
                     var dx = m.x
-                    turning = hit.id
-                    val finished = follow { p, d, t ->
-                        speed.addPosition(t, p); dx += d.x
-                        scope.launch { turned.snapTo((dx / width).coerceIn(-1f, 1f)) }
+                    // touched again while still turning: that turn counts, and this one goes on from where it is
+                    if (turning != null && turnTo != 0) {
+                        onLayoutNow(layoutNow.turnStack(turning!!, turnTo))
+                        if (turning == hit.id) dx += (turned.value + turnTo) * width
                     }
+                    turning = hit.id; turnTo = 0
+                    val pull = { scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { turned.snapTo((dx / width).coerceIn(-1f, 1f)) } }
+                    pull()
+                    val finished = follow { p, d, t -> speed.addPosition(t, p); dx += d.x; pull() }
                     val v = speed.calculateVelocity().x
                     val fast = 350.dp.toPx()
                     val step = when {
@@ -713,9 +747,11 @@ fun HomeScreen(
                         v > fast || (dx > width * 0.35f && v > -fast) -> -1
                         else -> 0
                     }
+                    turnTo = step
                     scope.launch {
-                        turned.animateTo(-step.toFloat(), spring(stiffness = 600f))
+                        turned.animateTo(-step.toFloat(), spring(stiffness = 500f, visibilityThreshold = 0.002f), initialVelocity = v / width)
                         if (step != 0) onLayoutNow(layoutNow.turnStack(hit.id, step))
+                        turnTo = 0
                         turned.snapTo(0f)
                         turning = null
                     }
@@ -724,9 +760,11 @@ fun HomeScreen(
                 m != null -> {
                     val from = pager.currentPage
                     val speed = VelocityTracker()
-                    pager.dispatchRawDelta(-m.x)
+                    // the pager is as wide as the screen, the pages may be narrower: they stay under the finger
+                    val scale = size.width / pageWidthNow
+                    pager.dispatchRawDelta(-m.x * scale)
                     var dx = m.x
-                    follow { p, d, t -> speed.addPosition(t, p); dx += d.x; pager.dispatchRawDelta(-d.x) }
+                    follow { p, d, t -> speed.addPosition(t, p); dx += d.x; pager.dispatchRawDelta(-d.x * scale) }
                     val v = speed.calculateVelocity().x
                     val fast = 350.dp.toPx()
                     val to = when {
@@ -807,7 +845,8 @@ fun HomeScreen(
                 { size ->
                     val all = Rect(Offset.Zero, size)
                     if (item.isTile && item.isFolder) plateIn(item, all) else if (nearlySquare(size.width / size.height)) all.square() else all
-                }
+                },
+                { if (inAir) null else iconInCells[item.id]?.let { c -> cutAt(item.page, geo.rect(item).topLeft + c.topLeft) }?.let { Seen(null, it) } }
             ) {
                 val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
                 // not behind an icon on its way: Android moves that one, and the blur can't follow
@@ -877,16 +916,22 @@ fun HomeScreen(
                 )
         ) {
             // our own widgets have corners of their own
-            if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).then(if (item.widgetIds.all { it < 0 }) Modifier else Modifier.clip(RoundedCornerShape(20.dp)))) {
+            if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).then(if (item.stack.size > 1 || item.widgetIds.all { it < 0 }) Modifier else Modifier.clip(RoundedCornerShape(20.dp)))) {
                 val strength = {
                     val away = abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
                     if (away >= 1f || drag?.item?.id == item.id) 0f else fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
                 }
+                val pull = { if (turning == item.id) turned.value else 0f }
+                fun seenOf(item: HomeItem, id: Int, full: Size): Seen {
+                    val x = if (item.stack.size < 2) 0f else stackPlace(item.stack.indexOf(id), item.stack.indexOf(item.widgetId).coerceAtLeast(0), item.stack.size, pull()) * (full.width + with(density) { STACK_GAP.toPx() })
+                    val room = with(density) { 4.dp.toPx() }
+                    return Seen(if (item.stack.size < 2) null else Rect(Offset(-x, 0f), full), cutAt(item.page, geo.box(item).topLeft + Offset(room + x, room)))
+                }
                 val view: @Composable (Int) -> Unit = { id ->
-                    if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item.id) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, onSearch = slide::search, onSetup = { settingUp = it }) }) { OwnWidgetHost(id) }
+                    if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item, id, geo, cutAt) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, seen = { full -> seenOf(item, id, full) }, onSearch = slide::search, onSetup = { settingUp = it }) }) { OwnWidgetHost(id) }
                     else WidgetView(id, w - 8.dp, h - 8.dp, refresh = apps) { widgetViews[id] = it }
                 }
-                if (item.stack.size > 1) WidgetStack(item.stack, item.widgetId, { if (turning == item.id) turned.value else 0f }, widget = view)
+                if (item.stack.size > 1) WidgetStack(item.stack, item.widgetId, widgetCorners(item.widgetId), pull, widget = view)
                 else view(item.widgetId)
             } else face(item, layout.showLabels && item.page != DOCK, (target as? DropTarget.Merge)?.id == item.id, false)
         }
@@ -905,11 +950,13 @@ fun HomeScreen(
             // The pager only keeps track of the scrolling. The pages are placed here, as some transitions keep one in
             // place while the next one comes.
             HorizontalPager(pager, userScrollEnabled = false, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) }
-            for (page in (pager.currentPage - 2).coerceAtLeast(0)..(pager.currentPage + 2).coerceAtMost(pageCount - 1)) key(page) {
+            Box(Modifier.fillMaxSize().drawWithContent {
+                val cut = pagesIn?.takeIf { pager.currentPageOffsetFraction != 0f }
+                if (cut == null) drawContent() else clipRect(cut.left, cut.top, cut.right, cut.bottom) { this@drawWithContent.drawContent() }
+            }) { for (page in (pager.currentPage - 2).coerceAtLeast(0)..(pager.currentPage + 2).coerceAtMost(pageCount - 1)) key(page) {
                 val offset = { page - pager.currentPage - pager.currentPageOffsetFraction }
-                val style = if (config.inAppAnimations) config.pageTransition else com.quickdrawer.app.data.PageTransition.SLIDE
-                Box(Modifier.offset { IntOffset((style.position(offset()) * screen.width).roundToInt(), 0) }.fillMaxSize().graphicsLayer {
-                    pageTransition(style, offset())
+                Box(Modifier.offset { IntOffset(pageShift(page).roundToInt(), 0) }.fillMaxSize().graphicsLayer {
+                    pageTransition(pageStyle, offset())
                 }) {
                     // where the item will land
                     val t = target
@@ -921,7 +968,7 @@ fun HomeScreen(
                         style = label.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.align(Alignment.Center)
                     )
                 }
-            }
+            } }
             val dots: @Composable () -> Unit = {
                 repeat(pageCount) {
                     val here = it == pager.currentPage
