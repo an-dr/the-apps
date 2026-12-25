@@ -1,5 +1,17 @@
 package com.quickdrawer.app.ui
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,12 +83,34 @@ internal fun StyleBook.freeName(name: String): String = generateSequence(1) { it
 
 /** Which style something uses, right where that thing is set up. */
 @Composable
-internal fun StyleChoice(use: StyleUse, onEdit: (String) -> Unit) {
+internal fun StyleChoice(use: StyleUse, config: DrawerConfig, apps: List<AppEntry>, onEdit: (String) -> Unit) {
     val ctx = LocalContext.current; val book = StyleStore.book
     val now = book.of(use) ?: return
     Card("Style") {
-        MenuSelect(use.title, book.offered(), now, { it.name }) { StyleStore.set(ctx, book.copy(uses = book.uses + (use to it.id))) }
+        StyleStrip(use, now, config, apps) { if (it != null) StyleStore.set(ctx, book.copy(uses = book.uses + (use to it.id))) }
         TextButton(onClick = { onEdit(now.id) }) { Text(if (now.builtIn) "Look at ${now.name}" else "Change ${now.name}", color = Accent) }
+    }
+}
+
+/** All styles next to each other, drawn as what [use] is about, so trying one is a tap and hides nothing. */
+@Composable
+private fun StyleStrip(use: StyleUse, chosen: Style?, config: DrawerConfig, apps: List<AppEntry>, /** What it means to choose none, if that is possible. */ none: String? = null, noneLike: Style? = null, onPick: (Style?) -> Unit) {
+    val styles = (if (none != null) listOf<Style?>(null) else emptyList()) + StyleStore.book.offered()
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (styles.indexOfFirst { it?.id == chosen?.id } - 1).coerceAtLeast(0))
+    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("styles")) {
+        items(styles, key = { it?.id ?: "" }) { s ->
+            val on = s?.id == chosen?.id
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(112.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (on) Accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .border(1.5.dp, if (on) Accent else Color.Transparent, RoundedCornerShape(16.dp))
+                    .selectable(on, role = Role.RadioButton) { onPick(s) }.padding(6.dp)
+            ) {
+                StyleSwatch(s ?: noneLike ?: BuiltInStyles.first(), config, apps, use, Modifier.fillMaxWidth().height(64.dp))
+                Text(s?.name ?: none.orEmpty(), color = if (on) TextPrimary else TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
     }
 }
 
@@ -84,9 +118,19 @@ internal fun StyleChoice(use: StyleUse, onEdit: (String) -> Unit) {
 @Composable
 internal fun StylesPage(config: DrawerConfig, apps: List<AppEntry>, homeOn: Boolean, onEdit: (String) -> Unit) {
     val ctx = LocalContext.current; val book = StyleStore.book
+    /** Only one is open, so the list stays short. */
+    var choosing by rememberSaveable { mutableStateOf<StyleUse?>(null) }
     Card("Where they are used") {
         StyleUse.entries.filter { homeOn || !it.home }.forEach { use ->
-            MenuSelect(use.title, book.offered(), book.of(use) ?: BuiltInStyles.first(), { it.name }) { StyleStore.set(ctx, book.copy(uses = book.uses + (use to it.id))) }
+            val now = book.of(use) ?: BuiltInStyles.first()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Choose a style") { choosing = if (choosing == use) null else use }.padding(vertical = 5.dp)
+            ) {
+                Column(Modifier.weight(1f)) { Text(use.title, color = TextPrimary, fontSize = 14.sp); Text(now.name, color = Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                StyleSwatch(now, config, apps, use, Modifier.size(92.dp, 50.dp))
+            }
+            AnimatedVisibility(choosing == use) { StyleStrip(use, now, config, apps) { if (it != null) StyleStore.set(ctx, book.copy(uses = book.uses + (use to it.id))) } }
         }
     }
     val row: @Composable (Style) -> Unit = { s ->
@@ -114,17 +158,19 @@ internal fun StylesPage(config: DrawerConfig, apps: List<AppEntry>, homeOn: Bool
     Card("Built in") { (book.offered() - book.styles.toSet()).forEach { row(it) } }
 }
 
-/** An icon and a folder in the style, on a bit of wallpaper. */
+/** The style on a bit of wallpaper: an icon and a folder, or only what [use] is about. */
 @Composable
-private fun StyleSwatch(s: Style, config: DrawerConfig, apps: List<AppEntry>) {
+private fun StyleSwatch(s: Style, config: DrawerConfig, apps: List<AppEntry>, use: StyleUse? = null, modifier: Modifier = Modifier.size(104.dp, 56.dp)) {
     val c = remember(s, config) { s.folders(s.icons(config)) }
     val iconFor = rememberIconProvider(c)
     Row(
-        Modifier.size(104.dp, 56.dp).clip(RoundedCornerShape(12.dp)).finePattern().clearAndSetSemantics {},
+        modifier.clip(RoundedCornerShape(12.dp)).finePattern().clearAndSetSemantics {},
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
     ) {
-        apps.firstOrNull()?.let { Image(iconFor(it), null, Modifier.size(38.dp)) }
-        if (apps.isNotEmpty()) FolderIcon(apps.take(4), 38.dp, iconFor, null, folderLookFor(c))
+        if (use == StyleUse.HOME_WIDGETS || use == StyleUse.DRAWER_WIDGETS) return@Row OwnWidgetView(OwnWidget(0, OwnKind.DAY), s, Modifier.padding(vertical = 4.dp).fillMaxHeight().aspectRatio(1.25f), sample = true)
+        val folders = use == StyleUse.HOME_FOLDERS || use == StyleUse.DRAWER_FOLDERS
+        if (!folders) apps.take(if (use == null) 1 else 2).forEach { Image(iconFor(it), null, Modifier.size(38.dp)) }
+        if (apps.isNotEmpty() && (folders || use == null)) FolderIcon(apps.take(if (s.folderContents == FolderStyle.GRID9) 9 else 4), if (folders) 46.dp else 38.dp, iconFor, null, folderLookFor(c))
     }
 }
 
@@ -287,22 +333,43 @@ internal fun OwnWidgetEditor(id: Int, use: StyleUse, onDismiss: () -> Unit) {
                         PlaceChoice(book.place) { StyleStore.set(ctx, StyleStore.book.copy(place = it)) }
                     }
                     OwnKind.CONTROLS -> Card("Buttons") {
-                        Control.entries.forEach { c ->
-                            val on = c in w.controls
-                            ToggleRow(c.title, null, on) { if (on) { if (w.controls.size > 1) set(w.copy(controls = w.controls - c)) } else set(w.copy(controls = w.controls + c)) }
-                        }
-                        Hint("They stand in the order you switch them on.")
+                        ControlChoices(w.controls, numbered = true) { c -> if (c !in w.controls) set(w.copy(controls = w.controls + c)) else if (w.controls.size > 1) set(w.copy(controls = w.controls - c)) }
+                        Hint("They stand in the order you tap them.")
                     }
-                    OwnKind.BUTTON -> Card("Button") { MenuSelect("What it does", Control.entries, w.controls.firstOrNull() ?: Control.TORCH, { it.title }) { set(w.copy(controls = listOf(it))) } }
+                    OwnKind.BUTTON -> Card("What it does") { ControlChoices(w.controls, numbered = false) { set(w.copy(controls = listOf(it))) } }
                     else -> Unit
                 }
                 if (w.kind == OwnKind.CONTROLS || w.kind == OwnKind.BUTTON) Card("What Android allows") {
                     Hint("Torch, sound, do not disturb and auto-rotate switch right away, the last two after you allow it once. Lock screen, screenshot, quick settings and power menu need The Apps switched on under Accessibility. The others open Android's own switch, as apps may not flip those themselves.")
                 }
                 Card("Style") {
-                    MenuSelect("Style", listOf<Style?>(null) + book.offered(), book.find(w.style), { it?.name ?: "As other widgets here (${shared.name})" }) { set(w.copy(style = it?.id)) }
+                    StyleStrip(use, book.find(w.style), remember { DrawerConfig() }, emptyList(), none = "As the others", noneLike = shared) { set(w.copy(style = it?.id)) }
                 }
             }
+        }
+    }
+}
+
+/** All controls as they look on the button; those taken have their place in the row. */
+@Composable
+private fun ControlChoices(taken: List<Control>, numbered: Boolean, onTap: (Control) -> Unit) {
+    Control.entries.chunked(4).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.forEach { c ->
+                val on = c in taken
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.weight(1f).height(76.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Accent.copy(alpha = 0.22f) else SearchBg)
+                        .border(1.5.dp, if (on) Accent else Color.Transparent, RoundedCornerShape(14.dp)).selectable(on) { onTap(c) }.padding(4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(controlIcon(c), null, tint = if (on) TextPrimary else TextSecondary, modifier = Modifier.size(24.dp))
+                        if (on && numbered) Text("${taken.indexOf(c) + 1}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp).clearAndSetSemantics {})
+                    }
+                    Text(c.title, color = if (on) TextPrimary else TextSecondary, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
