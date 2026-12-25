@@ -270,6 +270,17 @@ class HomeScreenTest : ScreenTest() {
         assertTrue(plan(120f, 120f, 9).large.all { it.width < 80f }) // never fewer places than cells
     }
 
+    @Test fun resizedIconsAreInLineWithTheOthers() {
+        config = config.copy(iconShape = com.quickdrawer.app.data.IconShape.CIRCLE)
+        fun one(n: String, x: Int, y: Int, w: Int = 1, h: Int = 1) = HomeItem(n, x = x, y = y, w = w, h = h, appKey = "com.${n.lowercase()}/com.${n.lowercase()}.Main")
+        layout = layout.copy(items = listOf(one("Maps", 0, 0), one("Clock", 1, 0, w = 2), one("Notes", 0, 1, h = 2), one("Radio", 2, 1), one("Bank", 1, 2)))
+        open(); fun at(n: String) = ui.runOnUiThread<com.quickdrawer.app.Landing?> { icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), android.os.Process.myUserHandle()) }!!.at.also { change { icons.landed() } }
+        fun same(a: Float, b: Float) = assertEquals(a, b, 1.6f)
+        val icon = at("Maps"); val wide = at("Clock"); val high = at("Notes")
+        same(icon.top, wide.top); same(icon.bottom, wide.bottom); same(at("Radio").right, wide.right); same(at("Bank").left, wide.left)
+        same(icon.left, high.left); same(icon.right, high.right); same(at("Radio").top, high.top); same(at("Bank").bottom, high.bottom)
+    }
+
     @Test fun closingAppsFindTheirIcon() {
         val me = android.os.Process.myUserHandle()
         fun at(n: String, user: android.os.UserHandle = me) = icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), user)?.also { assertTrue(it.picture.width > 0) }?.at?.center

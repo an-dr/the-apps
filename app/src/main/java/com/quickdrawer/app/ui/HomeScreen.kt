@@ -806,11 +806,16 @@ fun HomeScreen(
                 .graphicsLayer { val s = 1f - (1f - FORMING_ICON) * forming; scaleX = s; scaleY = s }.then(frost)
             val app = if (item.isApp) appOf(item.appKey) else null
             val inside = item.folderApps.mapNotNull(appOf)
+            // from the outer edge of the first icon it covers to that of the last: in line with those next to it
+            val across = if (!item.isTile) Modifier else geo.rect(item).let { r ->
+                val one = with(density) { config.iconSize.dp.roundToPx() }
+                with(density) { Modifier.size((r.width - geo.cell.width + one).toDp(), (r.height - geo.cell.height + one).toDp()) }
+            }
             when {
-                item.isTile && item.isFolder -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                item.isTile && item.isFolder -> Box(across) {
                     FolderTile(item, inside, config, folderLook, iconFor, place.then(frost))
                 }
-                item.isTile && app != null -> Box(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)) {
+                item.isTile && app != null -> Box(across) {
                     AppTile(app, item.shape, config, iconFor(app), place.then(frost)) { tileIcons[item.id] = it }
                 }
                 item.isFolder -> FolderIcon(inside, config.iconSize.dp, iconFor, null, if (item.shape == null) folderLook else folderLook.copy(shape = tileShape(item.shape, config, config.iconSize.dp)), icon)

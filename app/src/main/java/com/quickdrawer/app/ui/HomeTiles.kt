@@ -129,11 +129,13 @@ internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConf
     if (shape == null && nearlySquare(size.width / size.height)) return picture(icon, all.square())
     val artwork = hasArtwork(cfg)
     val fill = if (hasPlate(cfg)) plateColour(cfg) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f)
-    val outline = tileShape(shape, cfg, size.minDimension.toDp()).createOutline(size, layoutDirection, this)
+    // without one of its own it has the shape of all icons
+    val outline = (if (shape == null) iconShape(cfg.iconShape) else tileShape(shape, cfg, size.minDimension.toDp())).createOutline(size, layoutDirection, this)
     clipPath(Path().apply { addOutline(outline) }) {
         drawRect(fill)
         // slightly larger than the tile is high: the artwork's own rounded corners stay outside
-        picture(icon, all.square().scaled(if (artwork) 1.06f else 0.62f))
+        // the symbol is as large on its plate as on that of any other icon
+        picture(icon, all.square().scaled(if (artwork) 1.06f else if (hasPlate(cfg)) cfg.iconScale.coerceAtMost(1f) else 0.62f))
     }
 }
 
@@ -171,14 +173,16 @@ internal class FolderPlan(
 internal fun folderPlan(width: Float, height: Float, count: Int, icon: Float, round: Boolean, minCols: Int, minRows: Int): FolderPlan {
     val side = minOf(width, height)
     val plate = if (nearlySquare(width / height)) Rect(Offset((width - side) / 2, (height - side) / 2), Size(side, side)) else Rect(0f, 0f, width, height)
+    // a single row is as high as an icon outside: the icons in it need nearly all of that
+    val slim = minOf(minCols, minRows) == 1
     // content of a circle stays inside its curve
-    val inset = side * if (round) 0.15f else 0.09f
+    val inset = side * if (slim) 0.1f else if (round) 0.15f else 0.09f
     val w = plate.width - inset * 2
     val h = plate.height - inset * 2
     val gap = icon * 0.14f
     val cols = maxOf(((w + gap) / (icon + gap)).toInt(), minCols)
     val rows = maxOf(((h + gap) / (icon + gap)).toInt(), minRows)
-    val size = minOf(icon, w / cols * 0.9f, h / rows * 0.9f)
+    val size = minOf(icon, w / cols * if (cols == 1) 1f else 0.9f, h / rows * if (rows == 1) 1f else 0.9f)
     val places = cols * rows
     val used = minOf(count, places)
     val usedCols = minOf(used, cols).coerceAtLeast(1)
@@ -197,8 +201,11 @@ internal fun folderPlan(width: Float, height: Float, count: Int, icon: Float, ro
 }
 
 /** The plan for [item] when it is [width] × [height] pixels big. */
-internal fun folderPlan(item: HomeItem, count: Int, cfg: DrawerConfig, width: Float, height: Float, density: Float) =
-    folderPlan(width, height, count, cfg.iconSize * 0.8f * density, tileShape(item.shape, cfg, 1.dp) == CircleShape, item.w, item.h)
+internal fun folderPlan(item: HomeItem, count: Int, cfg: DrawerConfig, width: Float, height: Float, density: Float): FolderPlan {
+    // with the phone on its side, what is wide in the layout is high on the screen
+    val turned = (width >= height) != (item.w >= item.h) && item.w != item.h
+    return folderPlan(width, height, count, cfg.iconSize * 0.8f * density, tileShape(item.shape, cfg, 1.dp) == CircleShape, if (turned) item.h else item.w, if (turned) item.w else item.h)
+}
 
 /** Behind the tiny icons in the last place. */
 internal fun DrawScope.folderRest(r: Rect) =
