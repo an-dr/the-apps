@@ -229,8 +229,8 @@ class HomeScreenTest : ScreenTest() {
     @Test fun enlargedFoldersOpenTheirAppsDirectly() {
         layout = layout.copy(items = listOf(HomeItem("f", w = 2, h = 2, folderName = "Trip", folderApps = names.map { "com.${it.lowercase()}/com.${it.lowercase()}.Main" }))); open()
         val r = icon("Folder Trip").fetchSemanticsNode().boundsInRoot
-        // five apps: a grid whose first place is the first app
-        touch { click(r.center - Offset(98f, 68f)) }; assertEquals(listOf("Maps"), launched)
+        // the first place is the first app
+        touch { click(r.center - Offset(62f, 75f)) }; assertEquals(listOf("Maps"), launched)
         for (s in TileShape.entries) { hold(r.center); pressIcon("Shape ${s.name.lowercase()}"); assertEquals(s, layout["f"]!!.shape) }
         hold(r.center); press("Open folder"); assertTrue(hasField()); back(); assertFalse(hasField())
         hold(r.center); press("Resize"); val right = Offset(r.right, r.center.y)
@@ -238,8 +238,8 @@ class HomeScreenTest : ScreenTest() {
         change { layout = layout.replace(layout["f"]!!.copy(w = 2, h = 1, shape = TileShape.CIRCLE, folderApps = (1..30).map { "com.app$it/M" })); apps = (1..30).map { Phone.entry("App$it", pkg = "com.app$it").copy(activityName = "M") } }
         // more than fit: the tiny ones in the last place open the folder, the ones before them their app
         val t = icon("Folder Trip").fetchSemanticsNode().boundsInRoot.center - Offset(0f, 18f)
-        touch { click(t) }; assertEquals("App2", launched.last()); go(1200)
-        touch { click(t + Offset(104f, 0f)) }; assertTrue(hasField()); back(); assertEquals(2, launched.size)
+        touch { click(t - Offset(64f, 0f)) }; assertEquals("App1", launched.last()); go(1200)
+        touch { click(t + Offset(64f, 0f)) }; assertTrue(hasField()); back(); assertEquals(2, launched.size)
         change { layout = layout.replace(layout["f"]!!.copy(w = 1, h = 1)) }
         carry(centre(icon("Folder Trip")), centre(icon("Folder Trip")) + Offset(cellW(1), 0f)); assertEquals(1, layout["f"]!!.x)
     }
@@ -268,6 +268,17 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(1 to 2, plan(260f, 130f, 3, 2, 1).let { it.large.size to it.small.size })
         val p = plan(260f, 260f, 9); assertTrue(p.small.all { p.plate.contains(it.center) && p.large.none { l -> l.overlaps(it) } }); assertNull(p.spot(7))
         assertTrue(plan(120f, 120f, 9).large.all { it.width < 80f }) // never fewer places than cells
+    }
+
+    @Test fun resizedIconsAreInLineWithTheOthers() {
+        config = config.copy(iconShape = com.quickdrawer.app.data.IconShape.CIRCLE)
+        fun one(n: String, x: Int, y: Int, w: Int = 1, h: Int = 1) = HomeItem(n, x = x, y = y, w = w, h = h, appKey = "com.${n.lowercase()}/com.${n.lowercase()}.Main")
+        layout = layout.copy(items = listOf(one("Maps", 0, 0), one("Clock", 1, 0, w = 2), one("Notes", 0, 1, h = 2), one("Radio", 2, 1), one("Bank", 1, 2)))
+        open(); fun at(n: String) = ui.runOnUiThread<com.quickdrawer.app.Landing?> { icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), android.os.Process.myUserHandle()) }!!.at.also { change { icons.landed() } }
+        fun same(a: Float, b: Float) = assertEquals(a, b, 1.6f)
+        val icon = at("Maps"); val wide = at("Clock"); val high = at("Notes")
+        same(icon.top, wide.top); same(icon.bottom, wide.bottom); same(at("Radio").right, wide.right); same(at("Bank").left, wide.left)
+        same(icon.left, high.left); same(icon.right, high.right); same(at("Radio").top, high.top); same(at("Bank").bottom, high.bottom)
     }
 
     @Test fun closingAppsFindTheirIcon() {

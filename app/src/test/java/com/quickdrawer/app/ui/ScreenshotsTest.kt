@@ -153,6 +153,17 @@ class ScreenshotsTest : DrawerTest() {
         tapIcon("More"); tap("Edit mode: Off"); settle(900); shoot("side-edit")
     }
 
+    /** Icons and folders over several cells next to ordinary ones, all on see-through plates. */
+    @Test fun resizedIcons() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }; val keys = all.map { it.key() }
+        fun a(i: Int, x: Int, y: Int, w: Int = 1, h: Int = 1, s: TileShape? = null) = HomeItem("$i", x = x, y = y, w = w, h = h, appKey = keys[i], shape = s)
+        val layout = HomeLayout(showLabels = false, items = listOf(a(0, 0, 0), a(1, 1, 0, w = 2), a(2, 3, 0), a(3, 0, 1, h = 2, s = TileShape.CIRCLE), a(4, 1, 1, 2, 2), a(5, 3, 1), a(6, 3, 2),
+            HomeItem("f", y = 3, w = 2, folderName = "Trip", folderApps = keys.take(2)), HomeItem("g", x = 2, y = 3, w = 2, folderName = "All", folderApps = keys, shape = TileShape.CIRCLE), a(7, 0, 4), a(0, 1, 4).copy(id = "n"), HomeItem("h", x = 2, y = 4, w = 2, h = 2, folderName = "Large", folderApps = keys)))
+        val look = config.copy(iconSize = 64, plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.5f, iconShape = com.quickdrawer.app.data.IconShape.CIRCLE, iconContent = com.quickdrawer.app.data.IconContent.GLYPH)
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { HomeScreen(all, look, layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) } }
+        settle(1500); byHand(); shoot("resized")
+    }
+
     /** What flies along with a closing app takes the place of the real icon, so where it lands nothing may change. */
     @Test fun flyingIconsLookLikeTheRealOnes() {
         val all = labels.mapIndexed { i, n -> app(i, n) }; val keys = all.map { it.key() }; val icons = HomeIcons()
