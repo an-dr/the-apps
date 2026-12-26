@@ -26,6 +26,7 @@ import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.TileShape
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -514,6 +515,25 @@ class HomeScreenTest : ScreenTest() {
         assertNull(plate(widgetPicture(400, 300, 255))); assertNull(plate(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
         assertNull(plate(widgetPicture(20, 20, 120))); assertNull(plateOf(100, 100) { _, _ -> 0 })
         assertNull(plateOf(400, 300) { x, _ -> if (x in 150..250) 0 else 120 }) // two cards
+    }
+
+    /** An animation that ends before it has arrived makes everything jump into place at the very end. */
+    @Test fun movementsComeToRestWithoutAJump() {
+        layout = layout.copy(items = (0..2).map { item("Maps", 0, page = it).copy(id = "p$it") }); open(); val low = Offset(size.width * 0.9f, size.height * 0.75f)
+        val page = { ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange))[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange].value() }
+        fun steps(what: () -> Float): List<Float> {
+            val all = mutableListOf(what()); repeat(120) { ui.mainClock.advanceTimeByFrame(); Phone.pass(16); ui.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; all += what() }
+            return all.zipWithNext { a, b -> b - a }.dropLastWhile { it == 0f }
+        }
+        for ((name, by) in listOf("slow" to 60L, "fast" to 8L, "nearly there" to 20L)) {
+            val way = if (name == "nearly there") size.width * 0.85f else size.width * 0.5f
+            screen().performTouchInput { down(low); for (i in 1..10) moveBy(Offset(-way / 10, 0f), by); up() }
+            val s = steps(page).map { it * size.width }; System.err.println("PERF $name $s"); assertEquals("$name $s", 0f, page() % 1f)
+            assertTrue("$name $s", s.isNotEmpty() && abs(s.last()) < 2f && s.none { it < -0.01f }) // never back again either
+            ui.mainClock.autoAdvance = false; drag(Offset(size.width * 0.1f, low.y), Offset(size.width * 0.8f, 0f)); drag(Offset(size.width * 0.1f, low.y), Offset(size.width * 0.8f, 0f)); assertEquals(0f, page())
+        }
+        ui.runOnUiThread { slide.settle(true) }; val up = steps { slide.shown }.map { it * slide.travel }
+        assertTrue("drawer $up", up.isNotEmpty() && abs(up.last()) < 2f && slide.shown == 1f)
     }
 
     @Test fun marginsUnderTheStatusBarInLandscape() {

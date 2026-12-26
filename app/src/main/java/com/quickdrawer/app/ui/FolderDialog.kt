@@ -188,7 +188,7 @@ fun FolderDialog(
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.systemBars.getBottom(density)
 
     LaunchedEffect(cardBounds != null) {
-        if (cardBounds != null) progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 320f))
+        if (cardBounds != null) progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 320f, visibilityThreshold = 0.002f))
     }
     val saveName = { if (name.trim() != folder.folder.name) onRename(name.trim()) }
     fun close(then: () -> Unit) {
