@@ -514,7 +514,7 @@ class HomeScreenTest : ScreenTest() {
     }
 
     @Test fun backgroundsOfWidgetsAreFound() {
-        fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height) b::getPixel
+        fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height, b::getPixel)
         val p = plate(widgetPicture(400, 300, 120))!!; val size = androidx.compose.ui.geometry.Size(400f, 300f)
         p.within(size).run { assertEquals(10f, left, 1f); assertEquals(10f, top, 1f); assertEquals(390f, right, 1f); assertEquals(290f, bottom, 1f) }
         assertEquals(40f, p.corners * 280f, 5f); assertEquals(590f, p.within(androidx.compose.ui.geometry.Size(600f, 300f)).right, 1f)
