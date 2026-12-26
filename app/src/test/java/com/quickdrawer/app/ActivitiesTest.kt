@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.findViewTreeCompositionContext
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -353,11 +354,10 @@ class ActivitiesTest {
      * composed again. Both should be next to nothing: the phone has 8 ms per frame.
      */
     @Test fun movingCostsNothing() {
-        val keys = listOf("Maps", "Notes", "Radio", "Bank").map { "com.${it.lowercase()}/com.${it.lowercase()}.Main" }
+        val keys = listOf("Maps", "Notes", "Music", "Clock").map { "com.${it.lowercase()}/com.${it.lowercase()}.Main" }
         val items = (0..2).flatMap { p -> (0..15).map { HomeItem("$p-$it", page = p, x = it % 4, y = it / 4, appKey = keys[it % 4]) } }
         val a = home(HomeLayout(seeded = true, items = items)).get(); go(3000)
-        val recomposer = with(androidx.compose.ui.platform.WindowRecomposerPolicy) { a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0).let { (it as androidx.compose.ui.platform.AbstractComposeView).getChildAt(0) } }
-            .let { v -> generateSequence(v as android.view.View?) { it.parent as? android.view.View }.firstNotNullOfOrNull { it.getTag(androidx.compose.ui.R.id.androidx_compose_ui_view_composition_context) } as? androidx.compose.runtime.Recomposer }
+        val recomposer = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0).findViewTreeCompositionContext() as? androidx.compose.runtime.Recomposer
         val root = ui.onAllNodes(isRoot())[0]; ui.mainClock.autoAdvance = false
         fun cost(from: Offset, step: Offset): Pair<Int, Long> {
             var notes = 0; val stop = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { s, _ -> notes += s.size }
