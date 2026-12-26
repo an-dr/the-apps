@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.findViewTreeCompositionContext
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -346,6 +347,36 @@ class ActivitiesTest {
         repeat(3) { HomeRole.guardStart(Phone.ctx) }
         val a = Robolectric.buildActivity(HomeActivity::class.java).create().get()
         assertTrue(a.isFinishing); assertFalse(HomeRole.isEnabled(Phone.ctx))
+    }
+
+    /**
+     * What each frame costs while a finger moves something: positions noted down, and how often anything had to be
+     * composed again. Both should be next to nothing: the phone has 8 ms per frame.
+     */
+    @Test fun movingCostsNothing() {
+        val keys = listOf("Maps", "Notes", "Music", "Clock").map { "com.${it.lowercase()}/com.${it.lowercase()}.Main" }
+        val items = (0..2).flatMap { p -> (0..15).map { HomeItem("$p-$it", page = p, x = it % 4, y = it / 4, appKey = keys[it % 4]) } }
+        val a = home(HomeLayout(seeded = true, items = items)).get(); go(3000)
+        val recomposer = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0).findViewTreeCompositionContext() as? androidx.compose.runtime.Recomposer
+        val root = ui.onAllNodes(isRoot())[0]; ui.mainClock.autoAdvance = false
+        fun cost(from: Offset, step: Offset): Pair<Int, Long> {
+            var notes = 0; val kinds = HashMap<String, Int>(); val stop = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { s, _ -> notes += s.size; s.forEach { kinds.merge(it.toString().substringBefore("@").take(90), 1, Int::plus) } }
+            root.performTouchInput { down(from); moveBy(step); moveBy(step) }; go(50); notes = 0; kinds.clear(); val before = recomposer?.changeCount ?: 0
+            repeat(20) { root.performTouchInput { moveBy(step) }; go(16) }
+            val all = notes / 20 to (recomposer?.changeCount ?: 0) - before; stop.dispose(); System.err.println("PERF kinds $kinds"); root.performTouchInput { up() }; go(1500); return all
+        }
+        val size = root.fetchSemanticsNode().boundsInRoot; val low = Offset(size.width * 0.9f, size.height * 0.8f)
+        val pages = cost(low, Offset(-size.width / 32, 0f)); val drawer = cost(low, Offset(0f, -size.height / 40)); val known = recomposer != null
+        System.err.println("PERF recomposer=$known pages: ${pages.first} states a frame, ${pages.second} compositions in 20; drawer: ${drawer.first} states, ${drawer.second} compositions")
+        assertTrue("$known pages $pages, drawer $drawer", known && pages.first <= 4 && pages.second <= 1 && drawer.first <= 4 && drawer.second <= 1)
+    }
+
+    @Test fun smoothnessIsMeasuredOnRequest() {
+        val w = Smoothness.What.DRAWER; Smoothness.turn(false); Smoothness.note(w, 1f, 1f, 1f, 8f); assertTrue(Smoothness.results.isEmpty())
+        val c = home(HomeLayout(seeded = true)); ui.runOnUiThread { Smoothness.turn(true) }; go()
+        Smoothness.note(w, 2f, 4f, 7f, 8f); Smoothness.note(w, 4f, 8f, 20f, 8f); Smoothness.note(null, 9f, 9f, 9f, 8f)
+        assertEquals("2 frames, 50% late\nApp 3.0 ms, graphics 6.0 ms, slowest 20 ms", Smoothness.results[w].toString()); assertEquals("Nothing measured yet", Smoothness.Result().toString())
+        c.pause(); c.resume(); go(); ui.runOnUiThread { Smoothness.turn(false) }; go()
     }
 
     @Test @Config(sdk = [28]) fun homeScreenOnOlderAndroid() { home(HomeLayout(seeded = true)); assertTrue(HomeActivity.visible) }

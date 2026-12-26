@@ -163,7 +163,7 @@ fun Dashboard(
     strip: DashStrip? = null,
     /** Edit mode takes all touches here, so a swipe over an item has to scroll through this. */
     scroll: androidx.compose.foundation.gestures.ScrollableState? = null,
-    gestureBounds: MutableMap<Int, Rect>,
+    gestureBounds: MutableMap<Int, Spot>,
     onLaunch: (AppEntry, Rect?) -> Unit,
     onUpdate: (DashItem) -> Unit,
     onRowsChange: ((Int) -> Unit)? = null,
@@ -213,7 +213,9 @@ fun Dashboard(
     val onUpdateAllNow by rememberUpdatedState(onUpdateAll)
     val scrollNow by rememberUpdatedState(scroll)
     val slot = remember { nextSlot++ }
-    androidx.compose.runtime.DisposableEffect(slot) { onDispose { gestureBounds.remove(slot); drag.dashTargets.remove(slot) } }
+    val area = remember { Spot() }
+    androidx.compose.runtime.DisposableEffect(slot) { gestureBounds[slot] = area; onDispose { gestureBounds.remove(slot); drag.dashTargets.remove(slot) } }
+    androidx.compose.runtime.SideEffect { if (!editable) drag.dashTargets.remove(slot) }
     // live layout while an item is dragged: other items shift out of the way
     var preview by remember { mutableStateOf<List<DashItem>?>(null) }
     val previewPos = preview?.associate { it.id to (it.x to it.y) }
@@ -256,11 +258,8 @@ fun Dashboard(
             Modifier
                 .fillMaxWidth()
                 .height(cellH * allRows)
-                .onGloballyPositioned {
-                    val b = it.boundsInRoot()
-                    gestureBounds[slot] = b
-                    if (editable) drag.dashTargets[slot] = DashTarget(b, cellWpx, cellHpx, allRows, cols, it.positionInRoot()) else drag.dashTargets.remove(slot)
-                }
+                .spot(area)
+                .then(if (!editable) Modifier else Modifier.onGloballyPositioned { drag.dashTargets[slot] = DashTarget(it.boundsInRoot(), cellWpx, cellHpx, allRows, cols, it.positionInRoot()) })
         ) {
             // Drop hint for an app being dragged from the list
             drag.dashHover?.let { (hx, hy) ->
@@ -299,12 +298,11 @@ fun Dashboard(
                     var move by remember { mutableStateOf(Offset.Zero) }
                     /** Being dragged outside the area: the floating icon shows it instead. */
                     var away by remember { mutableStateOf(false) }
-                    var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+                    val place = remember { Spot() }
+                    val icon = remember { Spot() }
                     var grow by remember { mutableStateOf(Offset.Zero) }
                     // snapped size shown while resizing; committed on release
                     var sizePreview by remember(item.w, item.h) { mutableStateOf(item.w to item.h) }
-                    var iconBounds by remember { mutableStateOf<Rect?>(null) }
-                    var itemBounds by remember { mutableStateOf<Rect?>(null) }
                     val isSel = selected == item.id
                     val lift by animateFloatAsState(if (isSel) 1.04f else 1f, label = "lift")
                     val shownW = sizePreview.first.toFloat()
@@ -321,7 +319,7 @@ fun Dashboard(
                                 alpha = if (away) 0f else 1f
                             }
                             .size(cellW * shownW, cellH * shownH)
-                            .onGloballyPositioned { itemBounds = it.boundsInWindow(); coords = it }
+                            .spot(place)
                             .padding(4.dp)
                             .pointerInput(item, editable, cellWpx, cellHpx, allRows, cols) {
                                 // Runs before the widget: tap on apps launches, long-press selects + drags to move
@@ -329,7 +327,7 @@ fun Dashboard(
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                     // edit mode: widgets and apps here don't get touches, only our move / menu handling
                                     if (editable) down.consume()
-                                    val start = coords?.localToRoot(down.position) ?: down.position
+                                    val start = place.toRoot(down.position)
                                     var moved = false
                                     val long = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                                         while (true) {
@@ -350,18 +348,18 @@ fun Dashboard(
                                             scrollNow?.dispatchRawDelta(ch.previousPosition.y - ch.position.y)
                                             ev.changes.forEach { it.consume() }
                                         }
-                                        if (!moved && item.isApp && !editable) appsNow[item.appKey]?.let { onLaunchNow(it, iconBounds) }
+                                        if (!moved && item.isApp && !editable) appsNow[item.appKey]?.let { onLaunchNow(it, icon.inWindow) }
                                         if (!moved && item.isApp && editable) appsNow[item.appKey]?.let { onPickNow(AppItem(it)) }
                                         // edit mode: a tap on a widget is enough to get its menu
-                                        if (!moved && !item.isApp && editable) { selected = item.id; widgetMenu = item.id to itemBounds }
+                                        if (!moved && !item.isApp && editable) { selected = item.id; widgetMenu = item.id to place.inWindow }
                                         return@awaitEachGesture
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     selected = item.id
                                     // apps get the normal app menu; it closes once the finger starts moving
                                     var menuOpen = false
-                                    if (item.isApp) { appsNow[item.appKey]?.let { onMenuNow(it, iconBounds); menuOpen = true } }
-                                    else if (editable) { widgetMenu = item.id to itemBounds; menuOpen = true }
+                                    if (item.isApp) { appsNow[item.appKey]?.let { onMenuNow(it, icon.inWindow); menuOpen = true } }
+                                    else if (editable) { widgetMenu = item.id to place.inWindow; menuOpen = true }
                                     if (!editable) {
                                         // Outside edit mode nothing moves in the drawer, but like any app icon
                                         // it can be dragged out to the home screen
@@ -459,11 +457,11 @@ fun Dashboard(
                                     role = Role.Button
                                     onClick {
                                         val app = appsNow[item.appKey]
-                                        if (!item.isApp) { selected = item.id; widgetMenu = item.id to itemBounds }
-                                        else if (app != null) if (editable) onPickNow(AppItem(app)) else onLaunchNow(app, iconBounds)
+                                        if (!item.isApp) { selected = item.id; widgetMenu = item.id to place.inWindow }
+                                        else if (app != null) if (editable) onPickNow(AppItem(app)) else onLaunchNow(app, icon.inWindow)
                                         true
                                     }
-                                    if (item.isApp) onLongClick("Menu") { appsNow[item.appKey]?.let { onMenuNow(it, iconBounds) }; true }
+                                    if (item.isApp) onLongClick("Menu") { appsNow[item.appKey]?.let { onMenuNow(it, icon.inWindow) }; true }
                                 } else Modifier
                             )
                             .then(if (isSel) Modifier.border(2.dp, Accent, RoundedCornerShape(18.dp)) else Modifier)
@@ -478,7 +476,7 @@ fun Dashboard(
                                     iconFor(app), null,
                                     Modifier
                                         .size(iconSize)
-                                        .onGloballyPositioned { iconBounds = it.boundsInWindow() }
+                                        .spot(icon)
                                         .graphicsLayer { scaleX = shrink; scaleY = shrink }
                                 )
                                 if (editable) SelectMark(on, Modifier.align(Alignment.TopEnd))

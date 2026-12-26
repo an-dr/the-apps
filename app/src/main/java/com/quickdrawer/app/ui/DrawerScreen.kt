@@ -194,8 +194,8 @@ fun DrawerScreen(
     var showSettings by remember { mutableStateOf(false) }
     var groupMenuFor by remember { mutableStateOf<CategoryDef?>(null) }
     var widgetPickerFor by remember { mutableStateOf<String?>(null) }
-    val widgetBounds = remember { androidx.compose.runtime.mutableStateMapOf<Int, Rect>() }
-    var paneOrigin by remember { mutableStateOf(Offset.Zero) }
+    val widgetBounds = remember { mutableMapOf<Int, Spot>() }
+    val paneSpot = remember { Spot() }
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var folderOrigin by remember { mutableStateOf<Rect?>(null) }
     var selectedCategoryId by remember { mutableStateOf(config.categories.firstOrNull()?.id ?: CategoryIds.ALL) }
@@ -707,7 +707,7 @@ fun DrawerScreen(
                     }
                     Row(
                         modifier = paneModifier
-                            .onGloballyPositioned { paneOrigin = it.positionInRoot() }
+                            .spot(paneSpot)
                             .nestedScroll(pullConn)
                             .pointerInput(config.swipeGroups) {
                                 // Runs in the Initial pass (before the scrolling grid) so a horizontal swipe is
@@ -717,7 +717,7 @@ fun DrawerScreen(
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                     // touches that start on a widget belong to the widget
-                                    if (widgetBounds.values.any { it.contains(down.position + paneOrigin) }) return@awaitEachGesture
+                                    if (widgetBounds.values.any { it.holds(down.position + paneSpot.origin) }) return@awaitEachGesture
                                     var total = Offset.Zero
                                     var mode = 0 // 0 undecided, 1 horizontal swipe, 2 vertical/other
                                     var othersConsumed = false

@@ -58,6 +58,8 @@ class DrawerSlide {
     val level: Float get() = shown * (1f - pulledAway)
     /** Pixels between closed and open: from the panel's top edge touching the bottom of the screen to its place. */
     var travel = 0f
+    /** Set by the home screen, for [Smoothness]. */
+    var pagesMoving: () -> Boolean = { false }
 
     fun drag(to: Float) {
         job?.cancel()
