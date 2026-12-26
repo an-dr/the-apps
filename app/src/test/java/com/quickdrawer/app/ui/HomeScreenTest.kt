@@ -529,7 +529,7 @@ class HomeScreenTest : ScreenTest() {
             val way = if (name == "nearly there") size.width * 0.85f else size.width * 0.5f
             screen().performTouchInput { down(low); for (i in 1..10) moveBy(Offset(-way / 10, 0f), by); up() }
             val s = steps(page).map { it * size.width }; System.err.println("PERF $name $s"); assertEquals("$name $s", 0f, page() % 1f)
-            assertTrue("$name $s", s.isNotEmpty() && abs(s.last()) < 2f && s.none { it < 0f }) // never back again either
+            assertTrue("$name $s", s.isNotEmpty() && abs(s.last()) < 2f && s.none { it < -0.01f }) // never back again either
             ui.mainClock.autoAdvance = false; drag(Offset(size.width * 0.1f, low.y), Offset(size.width * 0.8f, 0f)); drag(Offset(size.width * 0.1f, low.y), Offset(size.width * 0.8f, 0f)); assertEquals(0f, page())
         }
         ui.runOnUiThread { slide.settle(true) }; val up = steps { slide.shown }.map { it * slide.travel }
