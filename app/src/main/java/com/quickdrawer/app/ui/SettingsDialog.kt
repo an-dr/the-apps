@@ -568,6 +568,14 @@ private fun SpeedPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Speed") {
         ToggleRow("Keep loaded in memory", "Opens instantly. Shows a quiet notification you can hide.", c.keepAlive) { set(c.copy(keepAlive = it)) }
     }
+    if (HomeRole.isEnabled(androidx.compose.ui.platform.LocalContext.current)) Card("Smoothness of the home screen") {
+        ToggleRow("Measure", "Until you switch it off or the app restarts", com.quickdrawer.app.Smoothness.on, com.quickdrawer.app.Smoothness::turn)
+        if (com.quickdrawer.app.Smoothness.on) com.quickdrawer.app.Smoothness.What.entries.forEach { w ->
+            Text(w.title, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+            Text((com.quickdrawer.app.Smoothness.results[w] ?: com.quickdrawer.app.Smoothness.Result()).toString(), color = TextSecondary, fontSize = 12.sp)
+        }
+        Hint("Switch it on, swipe between pages and pull the drawer up a few times, then come back here. Nothing leaves the phone.")
+    }
 }
 
 @Composable

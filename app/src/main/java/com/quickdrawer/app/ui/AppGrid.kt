@@ -98,10 +98,10 @@ class DragState {
     val dashTargets = mutableStateMapOf<Int, DashTarget>()
     val dashTarget: DashTarget? get() = dashTargets.maxByOrNull { it.key }?.value
     var dashHover by mutableStateOf<Pair<Int, Int>?>(null)
-    val tabBounds = mutableStateMapOf<String, Rect>()
+    val tabBounds = mutableMapOf<String, Spot>()
 
     /** The app list, for icons dragged out of the widget area: where it is and what lies under a point of it. */
-    var listBounds: Rect? = null
+    var list: Spot? = null
     var itemAt: ((Offset) -> GridItem?)? = null
     /** The area the icon came from scrolls with the list; scrolling it away would end the drag. */
     var holdScroll = false
@@ -114,12 +114,12 @@ class DragState {
             ((p.x - it.origin.x) / it.cellW).toInt().coerceIn(0, it.cols - 1) to
                 ((p.y - it.origin.y) / it.cellH).toInt().coerceIn(0, it.rows - 1)
         }
-        hoverTabId = if (area != null) null else tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
+        hoverTabId = if (area != null) null else tabBounds.entries.firstOrNull { it.value.holds(p) }?.key
         val item = if (area == null && hoverTabId == null && overList) itemAt?.invoke(p) else null
         mergeKey = item?.key
         return item
     }
-    val overList: Boolean get() = listBounds?.contains(pointer) == true
+    val overList: Boolean get() = list?.holds(pointer) == true
     /** Changes whenever the target does; a reason to tick. */
     val over: Any? get() = dashHover ?: hoverTabId ?: mergeKey
 
@@ -307,7 +307,7 @@ fun AppGrid(
     resetSignal: Int = 0
 ) {
     var order by remember(items) { mutableStateOf(items) }
-    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    val itemBounds = remember { mutableMapOf<String, Spot>() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val reorder by rememberUpdatedState(reorderEnabled)
@@ -322,7 +322,7 @@ fun AppGrid(
     val currentItems by rememberUpdatedState(items)
     androidx.compose.runtime.DisposableEffect(drag) {
         val find: (Offset) -> GridItem? = { p ->
-            itemBounds.entries.firstOrNull { mergeArea(it.value).contains(p) }?.let { e -> currentItems.firstOrNull { it.key == e.key } }
+            itemBounds.entries.firstOrNull { e -> e.value.inRoot?.let { mergeArea(it).contains(p) } == true }?.let { e -> currentItems.firstOrNull { it.key == e.key } }
         }
         drag.itemAt = find
         // while groups change there are two lists; the new one has already taken over
@@ -332,14 +332,14 @@ fun AppGrid(
     val currentOnDragHomeEnd by rememberUpdatedState(onDragHomeEnd)
 
     // folders being made or coming apart
-    val iconSpots = remember { mutableMapOf<String, Rect>() }
+    val iconSpots = remember { mutableMapOf<String, Spot>() }
     var morphs by remember { mutableStateOf(emptyList<FolderMorph>()) }
     val before = remember { arrayOf(items) }
     if (before[0] !== items) {
         if (anim) {
             val px = with(androidx.compose.ui.platform.LocalDensity.current) { (iconSize + 10.dp).toPx() }
             val dropped = drag.dropped?.let { (k, p) -> k to Rect(p - Offset(px / 2, px / 2), androidx.compose.ui.geometry.Size(px, px)) }
-            val changes = folderChanges(before[0], items, folderLook, dropped) { iconSpots[it] }
+            val changes = folderChanges(before[0], items, folderLook, dropped) { iconSpots[it]?.inRoot }
             if (changes.isNotEmpty()) morphs = morphs + changes
             drag.dropped = null
         }
@@ -350,12 +350,13 @@ fun AppGrid(
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     androidx.compose.runtime.LaunchedEffect(resetSignal) { if (resetSignal > 0) gridState.scrollToItem(0) }
     KeepPlaceWhenTurned(gridState, header != null)
-    var gridBounds by remember { mutableStateOf<Rect?>(null) }
+    val grid = remember { Spot() }
+    androidx.compose.runtime.DisposableEffect(drag) { drag.list = grid; onDispose { if (drag.list === grid) drag.list = null } }
     val dragging = drag.item != null
     val edgePx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
     androidx.compose.runtime.LaunchedEffect(dragging) {
         while (dragging) {
-            val b = gridBounds
+            val b = grid.inRoot
             if (b != null) {
                 val y = drag.pointer.y
                 // only scroll while the finger is inside the list itself, never over the widget area / drop zones
@@ -380,20 +381,20 @@ fun AppGrid(
         contentPadding = PaddingValues(horizontal = PaneBleed, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(rowSpacing),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxSize().bleed().onGloballyPositioned { gridBounds = it.boundsInRoot(); drag.listBounds = gridBounds }
+        modifier = Modifier.fillMaxSize().bleed().spot(grid)
     ) {
         if (header != null) item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
         items(items = order, key = { it.key }) { item ->
             val k = item.key
-            var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-            var iconBounds by remember { mutableStateOf<Rect?>(null) }
+            val place = remember { Spot() }
+            val icon = remember { Spot() }
             val interaction = remember { MutableInteractionSource() }
             val pressed by interaction.collectIsPressedAsState()
             var launching by remember { mutableStateOf(false) }
             var suppressClick by remember { mutableStateOf(false) }
             val isDragged = drag.item?.key == k
             // icons scrolled out of view must not stay behind as invisible drop targets
-            androidx.compose.runtime.DisposableEffect(k) { onDispose { itemBounds.remove(k); iconSpots.remove(k) } }
+            androidx.compose.runtime.DisposableEffect(k) { itemBounds[k] = place; iconSpots[k] = icon; onDispose { if (itemBounds[k] === place) { itemBounds.remove(k); iconSpots.remove(k) } } }
             // the dragged icon holds the gesture: keep it alive when auto-scroll moves its place off screen
             val pinnable = androidx.compose.ui.layout.LocalPinnableContainer.current
             androidx.compose.runtime.DisposableEffect(isDragged, pinnable) {
@@ -420,7 +421,7 @@ fun AppGrid(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .then(if (anim) Modifier.animateItem() else Modifier)
-                    .onGloballyPositioned { coords = it; itemBounds[k] = it.boundsInRoot() }
+                    .spot(place)
                     .graphicsLayer { alpha = if (k == hiddenKey) 0f else if (isDragged) 0.25f else 1f }
                     .clip(RoundedCornerShape(14.dp))
                     .background(mergeBg)
@@ -441,13 +442,13 @@ fun AppGrid(
                                 toHome = false
                                 lastSwap = null
                                 travelled = Offset.Zero
-                                start = coords?.localToRoot(off) ?: Offset.Zero
+                                start = place.toRoot(off)
                                 if (movable) { drag.pointer = start; drag.item = item }
                                 suppressClick = true // the release after a long-press must not launch
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 // Pixel-style: the app menu appears right away; moving the finger turns it into a drag
                                 // the app menu appears right away (normal and edit mode); moving the finger turns it into a drag
-                                if (item is AppItem) currentOnMenu(item, iconBounds)
+                                if (item is AppItem) currentOnMenu(item, icon.inWindow)
                             },
                             onDrag = { change, amount ->
                                 change.consume()
@@ -492,20 +493,20 @@ fun AppGrid(
                                     drag.mergeKey = null; drag.hoverTabId = null
                                     return@detectDragGesturesAfterLongPress
                                 } else drag.dashHover = null
-                                val tab = drag.tabBounds.entries.firstOrNull { it.value.contains(p) }?.key
+                                val tab = drag.tabBounds.entries.firstOrNull { it.value.holds(p) }?.key
                                 if (tab != drag.hoverTabId) {
                                     drag.hoverTabId = tab
                                     if (tab != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                                 if (tab != null) { drag.mergeKey = null; return@detectDragGesturesAfterLongPress }
 
-                                val target = itemBounds.entries.firstOrNull { it.key != k && it.value.contains(p) }
+                                val target = itemBounds.entries.firstOrNull { it.key != k && it.value.holds(p) }
                                 if (target == null) {
                                     drag.mergeKey = null
                                     lastSwap = null
                                     return@detectDragGesturesAfterLongPress
                                 }
-                                if (item is AppItem && mergeArea(target.value).contains(p)) {
+                                if (item is AppItem && mergeArea(target.value.inRoot!!).contains(p)) {
                                     if (drag.mergeKey != target.key) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     drag.mergeKey = target.key
                                 } else {
@@ -529,7 +530,7 @@ fun AppGrid(
                                     return@detectDragGesturesAfterLongPress
                                 }
                                 if (!movable) {
-                                    if (item is FolderItem) currentOnMenu(item, iconBounds)
+                                    if (item is FolderItem) currentOnMenu(item, icon.inWindow)
                                     scope.launch { delay(80); suppressClick = false }
                                     return@detectDragGesturesAfterLongPress
                                 }
@@ -537,7 +538,7 @@ fun AppGrid(
                                 val mergeTarget = drag.mergeKey?.let { mk -> order.firstOrNull { it.key == mk } }
                                 when {
                                     // edit mode: a long-press released in place opens the (edit) menu
-                                    !moved -> if (item is FolderItem) currentOnMenu(item, iconBounds)
+                                    !moved -> if (item is FolderItem) currentOnMenu(item, icon.inWindow)
                                     drag.overSplit && item is AppItem -> currentOnSplit(item)
                                     drag.dashHover != null && item is AppItem -> drag.dashHover?.let { (x, y) -> currentOnDash(item, x, y) }
                                     tab != null -> currentOnDrop(item, tab)
@@ -569,23 +570,23 @@ fun AppGrid(
                         if (suppressClick) {
                             // a long-press released without the slightest movement arrives here, not in onDragEnd
                             suppressClick = false
-                            if (item is FolderItem) onMenu(item, iconBounds)
+                            if (item is FolderItem) onMenu(item, icon.inWindow)
                             return@clickable
                         }
                         if (selectMode && item is AppItem) { onToggleSelect(item); return@clickable }
                         when (item) {
-                            is FolderItem -> onOpenFolder(item, iconBounds)
+                            is FolderItem -> onOpenFolder(item, icon.inWindow)
                             is AppItem -> if (anim) {
                                 launching = true // pops while the app unfolds from it; no waiting first
-                                onLaunch(item.app, iconBounds)
+                                onLaunch(item.app, icon.inWindow)
                                 scope.launch { delay(600); launching = false }
-                            } else onLaunch(item.app, iconBounds)
+                            } else onLaunch(item.app, icon.inWindow)
                         }
                     }
                     .padding(vertical = 6.dp, horizontal = 2.dp)
             ) {
                 val iconMod = Modifier
-                    .onGloballyPositioned { iconBounds = it.boundsInWindow(); iconSpots[k] = it.boundsInRoot() }
+                    .spot(icon)
                     .graphicsLayer { scaleX = scale; scaleY = scale; alpha = morphs.shows(k) }
                 when (item) {
                     is AppItem -> Box {

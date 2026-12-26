@@ -156,7 +156,7 @@ private fun MiniScreen(
 private fun MiniDrawer(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>, landscape: Boolean) {
     val iconFor = rememberIconProvider(config)
     val drag = remember { DragState() }
-    val bounds = remember { mutableMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    val bounds = remember { mutableMapOf<Int, Spot>() }
     val vertical = config.tabPosition == TabPosition.LEFT || config.tabPosition == TabPosition.RIGHT
     val rail: @Composable () -> Unit = {
         CategoryRail(

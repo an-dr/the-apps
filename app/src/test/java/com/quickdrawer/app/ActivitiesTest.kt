@@ -368,7 +368,15 @@ class ActivitiesTest {
         val size = root.fetchSemanticsNode().boundsInRoot; val low = Offset(size.width * 0.9f, size.height * 0.8f)
         val pages = cost(low, Offset(-size.width / 32, 0f)); val drawer = cost(low, Offset(0f, -size.height / 40)); val known = recomposer != null
         System.err.println("PERF recomposer=$known pages: ${pages.first} states a frame, ${pages.second} compositions in 20; drawer: ${drawer.first} states, ${drawer.second} compositions")
-        assertTrue("$known pages $pages, drawer $drawer", known && pages.first <= 6 && pages.second <= 2 && drawer.first <= 6 && drawer.second <= 2)
+        assertTrue("$known pages $pages, drawer $drawer", known && pages.first <= 4 && pages.second <= 1 && drawer.first <= 4 && drawer.second <= 1)
+    }
+
+    @Test fun smoothnessIsMeasuredOnRequest() {
+        val w = Smoothness.What.DRAWER; Smoothness.turn(false); Smoothness.note(w, 1f, 1f, 1f, 8f); assertTrue(Smoothness.results.isEmpty())
+        val c = home(HomeLayout(seeded = true)); ui.runOnUiThread { Smoothness.turn(true) }; go()
+        Smoothness.note(w, 2f, 4f, 7f, 8f); Smoothness.note(w, 4f, 8f, 20f, 8f); Smoothness.note(null, 9f, 9f, 9f, 8f)
+        assertEquals("2 frames, 50% late\nApp 3.0 ms, graphics 6.0 ms, slowest 20 ms", Smoothness.results[w].toString()); assertEquals("Nothing measured yet", Smoothness.Result().toString())
+        c.pause(); c.resume(); go(); ui.runOnUiThread { Smoothness.turn(false) }; go()
     }
 
     @Test @Config(sdk = [28]) fun homeScreenOnOlderAndroid() { home(HomeLayout(seeded = true)); assertTrue(HomeActivity.visible) }

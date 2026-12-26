@@ -126,6 +126,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                 LaunchedEffect(layout.turns) {
                     requestedOrientation = if (layout.turns) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
+                LaunchedEffect(Smoothness.on) { if (Smoothness.on) watchFrames() else Smoothness.rest(this@HomeActivity) }
                 val blur = config.background == BackgroundMode.BLUR && blurSupported
                 Box(Modifier.fillMaxSize()) {
                     // Android's public blur is for translucent windows only, which a home screen isn't
@@ -210,6 +211,10 @@ class HomeActivity : ComponentActivity(), OpensApps {
     fun showDrawer() = slide.settle(true)
     fun hideDrawer() = slide.settle(false)
 
+    private fun watchFrames() = Smoothness.watch(this) {
+        if (slide.shown > 0f && slide.level < 1f) Smoothness.What.DRAWER else if (slide.pagesMoving()) Smoothness.What.PAGES else null
+    }
+
     private fun reloadConfig() {
         com.quickdrawer.app.ui.WallpaperColours.load(this)
         config = CategoryStore(applicationContext).load()
@@ -252,12 +257,14 @@ class HomeActivity : ComponentActivity(), OpensApps {
     override fun onResume() {
         super.onResume()
         opener.clear()
+        watchFrames()
         reloadConfig() // the drawer on top may have changed the icon theme or colours
     }
 
     override fun onPause() {
         super.onPause()
         opener.onPause()
+        Smoothness.rest(this)
     }
 
     /** A touch while the icon is still landing: the screen has to be the real one. */
@@ -327,8 +334,9 @@ private fun DrawerSlot(slide: DrawerSlide, panelTop: Float, content: @Composable
                 slide.travel = (size.height - panelTop).coerceAtLeast(size.height / 4f)
                 // closed, it waits entirely off screen: its transparent margin would cover the dock and take its touches
                 translationY = if (slide.shown > 0f) (1f - slide.shown) * slide.travel else size.height
+                // As one picture, which is already there below the screen before the finger moves. Fully see-through would
+                // look the same down there, but then Android draws all of it only in the first frame of the swipe.
                 compositingStrategy = if (slide.shown < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                alpha = if (slide.shown > 0f) 1f else 0f
             }
             .then(if (onScreen) Modifier else Modifier.clearAndSetSemantics {})
     ) { content() }

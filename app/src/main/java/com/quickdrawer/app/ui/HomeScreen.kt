@@ -7,6 +7,8 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,8 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
@@ -182,6 +182,9 @@ internal fun marginsTurned(width: Float, side: Float, status: Float, need: Float
     return status to (width - status - need).coerceIn(side / 3, status)
 }
 
+/** Blur behind icons while the drawer comes up. It is gone early: the drawer brings its own, and two of them at once are the most expensive thing there is. */
+private fun behindDrawer(level: Float) = (1f - 3f * level).coerceAtLeast(0f)
+
 /** What the bars at the top and bottom take in portrait. In landscape they are elsewhere, but nothing may move. */
 private object UprightBars { var top = -1; var bottom = -1 }
 
@@ -270,7 +273,7 @@ fun HomeScreen(
     val turned = remember { Animatable(0f) }
     /** It was let go and is on its way to the next (1) or previous (-1) widget. */
     var turnTo by remember { mutableIntStateOf(0) }
-    val iconBounds = remember { mutableMapOf<String, Rect>() }
+    val iconBounds = remember { mutableMapOf<String, Spot>() }
     /** Where in its cells each icon is. Unlike [iconBounds] this knows nothing of zooming, swiping or gliding. */
     val iconInCells = remember { mutableMapOf<String, Rect>() }
     /** The pictures enlarged or reshaped icons are drawn from. */
@@ -315,7 +318,9 @@ fun HomeScreen(
     val shown = preview ?: layout
     val pageCount = maxOf(shown.pages, layout.pages) + if (drag != null) 1 else 0
     val currentPageCount by rememberUpdatedState(pageCount)
-    val pager = rememberPagerState { currentPageCount }
+    val pager = androidx.compose.runtime.saveable.rememberSaveable(saver = HomePages.saver { currentPageCount }) { HomePages(0) { currentPageCount } }
+    LaunchedEffect(pageCount) { pager.fit() }
+    androidx.compose.runtime.SideEffect { slide.pagesMoving = { pager.currentPageOffsetFraction != 0f } }
 
     val topNow = WindowInsets.systemBars.getTop(density)
     val bottomNow = WindowInsets.systemBars.getBottom(density)
@@ -360,7 +365,7 @@ fun HomeScreen(
     val pageWidth = pagesIn?.width ?: screen.width.toFloat()
     val pageWidthNow by rememberUpdatedState(pageWidth)
     val pageStyle = if (config.inAppAnimations) config.pageTransition else com.quickdrawer.app.data.PageTransition.SLIDE
-    val pageShift = { page: Int -> pageStyle.position(page - pager.currentPage - pager.currentPageOffsetFraction) * pageWidth }
+    val pageShift = { page: Int -> pageStyle.position(page - pager.position) * pageWidth }
     /** What of the screen is left for something at [at] on [page], in its own coordinates; null while no page is moving. */
     val cutAt = { page: Int, at: Offset -> if (pagesIn == null || page < 0 || pager.currentPageOffsetFraction == 0f) null else pagesIn.translate(-at.x - pageShift(page), -at.y) }
     /** Where the apps of a folder are in its closed icon [box]; null for those that aren't shown. */
@@ -384,13 +389,13 @@ fun HomeScreen(
         if (config.inAppAnimations) layout.items.forEach { now ->
             val was = old[now.id] ?: return@forEach
             val folder = if (now.isFolder) now else was
-            if (!folder.isFolder || iconBounds[now.id] == null) return@forEach
-            val box = { iconBounds[now.id] }
+            if (!folder.isFolder || iconBounds[now.id]?.inWindow == null) return@forEach
+            val box = { iconBounds[now.id]?.inWindow }
             val shape = tileShape(folder.shape, config, with(density) { plateIn(folder, box()!!).minDimension.toDp() }).let { if (folder.shape == null && !folder.isTile) folderLook.shape ?: it else it }
             val apps = folder.folderApps.mapNotNull(appOf)
             val change = when {
                 was.isApp && now.isFolder -> FolderMorph(true, setOf(now.id), folderLook, shape, { box()?.let { plateIn(now, it) } }, apps.mapIndexedNotNull { i, a ->
-                    val from = drop?.second?.takeIf { appOf(drop.first) == a } ?: iconBounds[now.id]?.square()?.takeIf { appOf(was.appKey) == a }?.let { if (drop != null && !was.isTile) it.scaled(FORMING_ICON) else it }
+                    val from = drop?.second?.takeIf { appOf(drop.first) == a } ?: iconBounds[now.id]?.inWindow?.square()?.takeIf { appOf(was.appKey) == a }?.let { if (drop != null && !was.isTile) it.scaled(FORMING_ICON) else it }
                     from?.let { Flight(a, it) { box()?.let { b -> spotsIn(now, b).getOrNull(i) ?: b.scaled(0.1f) } } }
                 })
                 was.isFolder && now.isApp -> {
@@ -401,7 +406,7 @@ fun HomeScreen(
                     val stays = listOf(now) + out
                     FolderMorph(false, stays.mapTo(HashSet()) { it.id }, folderLook, shape, { plate }, stays.mapNotNull { s ->
                         val app = appOf(s.appKey) ?: return@mapNotNull null
-                        Flight(app, from.getOrNull(apps.indexOf(app)) ?: plate.scaled(0.1f)) { iconBounds[s.id]?.square() }
+                        Flight(app, from.getOrNull(apps.indexOf(app)) ?: plate.scaled(0.1f)) { iconBounds[s.id]?.inWindow?.square() }
                     }, soft = now.isTile)
                 }
                 was.isFolder && now.isFolder && drop != null && drop.first !in was.folderApps && drop.first in now.folderApps ->
@@ -438,7 +443,7 @@ fun HomeScreen(
         item.widgetIds.forEach { Widgets.delete(ctx, it) }
         commit(layoutNow.remove(item.id))
     }
-    fun launchFrom(app: AppEntry, id: String, from: Rect? = iconBounds[id]) {
+    fun launchFrom(app: AppEntry, id: String, from: Rect? = iconBounds[id]?.inWindow) {
         onLaunchNow(app, from)
         if (!animateNow) return
         launching = id; openedFrom = id; popped = null
@@ -454,7 +459,7 @@ fun HomeScreen(
     }
     /** The app under the finger in an enlarged folder. */
     fun appAt(item: HomeItem, at: Offset?): Pair<AppEntry, Rect>? {
-        val box = iconBounds[item.id]
+        val box = iconBounds[item.id]?.inWindow
         if (at == null || box == null || !item.isTile) return null
         val apps = item.folderApps.mapNotNull(appOfNow)
         val large = folderPlan(item, apps.size, configNow, box.width, box.height, density.density).large
@@ -764,11 +769,10 @@ fun HomeScreen(
                 m != null -> {
                     val from = pager.currentPage
                     val speed = VelocityTracker()
-                    // the pager is as wide as the screen, the pages may be narrower: they stay under the finger
-                    val scale = size.width / pageWidthNow
-                    pager.dispatchRawDelta(-m.x * scale)
+                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pager.stop() }
+                    pager.drag(-m.x / pageWidthNow)
                     var dx = m.x
-                    follow { p, d, t -> speed.addPosition(t, p); dx += d.x; pager.dispatchRawDelta(-d.x * scale) }
+                    follow { p, d, t -> speed.addPosition(t, p); dx += d.x; pager.drag(-d.x / pageWidthNow) }
                     val v = speed.calculateVelocity().x
                     val fast = 350.dp.toPx()
                     val to = when {
@@ -776,7 +780,7 @@ fun HomeScreen(
                         v > fast || (dx > size.width * 0.35f && v > -fast) -> from - 1
                         else -> from
                     }.coerceIn(0, currentPageCount - 1)
-                    scope.launch { pager.animateScrollToPage(to, animationSpec = spring(stiffness = 500f)) }
+                    scope.launch { pager.animateScrollToPage(to, -v / pageWidthNow, spring(stiffness = 500f)) }
                 }
 
                 longPress -> {
@@ -852,14 +856,14 @@ fun HomeScreen(
                 },
                 { if (inAir) null else iconInCells[item.id]?.let { c -> cutAt(item.page, geo.rect(item).topLeft + c.topLeft) }?.let { Seen(null, it) } }
             ) {
-                val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
+                val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.position)
                 // not behind an icon on its way: Android moves that one, and the blur can't follow
-                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough || item.id == closingInto) 0f else if (item.id == clearing) cleared else morphs.shows(item.id)) * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
+                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough || item.id == closingInto) 0f else if (item.id == clearing) cleared else morphs.shows(item.id)) * fade.value * behindDrawer(slide.level)
             }
             val place = Modifier
-                .onGloballyPositioned {
-                    iconBounds[item.id] = it.boundsInWindow()
+                .onPlaced {
                     // the one under the finger while dragging isn't in any cells
+                    if (!inAir) iconBounds.getOrPut(item.id) { Spot() }.put(it)
                     if (!inAir) cells[0]?.takeIf { c -> c.isAttached }?.let { c -> iconInCells[item.id] = Rect(c.localPositionOf(it, Offset.Zero), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
                 }
                 .graphicsLayer { scaleX = scale * bounce.value; scaleY = scaleX; alpha = visible() }
@@ -922,8 +926,8 @@ fun HomeScreen(
             // our own widgets have corners of their own
             if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).then(if (item.stack.size > 1 || item.widgetIds.all { it < 0 }) Modifier else Modifier.clip(RoundedCornerShape(20.dp)))) {
                 val strength = {
-                    val away = abs(item.page - pager.currentPage - pager.currentPageOffsetFraction)
-                    if (away >= 1f || drag?.item?.id == item.id || closingInto == item.id) 0f else (if (clearing == item.id) cleared else 1f) * fade.value * (1f - 1.5f * slide.level).coerceAtLeast(0f)
+                    val away = abs(item.page - pager.position)
+                    if (away >= 1f || drag?.item?.id == item.id || closingInto == item.id) 0f else (if (clearing == item.id) cleared else 1f) * fade.value * behindDrawer(slide.level)
                 }
                 val pull = { if (turning == item.id) turned.value else 0f }
                 fun seenOf(item: HomeItem, id: Int, full: Size): Seen {
@@ -956,18 +960,22 @@ fun HomeScreen(
                   scaleX = zoom.value * (1f - 0.07f * l); scaleY = scaleX
                   // out of the way by the time the drawer is two thirds up; fading is free, blurring all this isn't
                   alpha = fade.value * (1f - 1.5f * l).coerceAtLeast(0f)
+                  // while it fades or shrinks it is one picture; else every name and icon would be drawn anew at each size
+                  compositingStrategy = if (scaleX != 1f || alpha < 1f) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
               }
           ) {
-            // The pager only keeps track of the scrolling. The pages are placed here, as some transitions keep one in
-            // place while the next one comes.
-            HorizontalPager(pager, userScrollEnabled = false, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) }
-            Box(Modifier.fillMaxSize().drawWithContent {
+            Box(Modifier.fillMaxSize().semantics {
+                horizontalScrollAxisRange = androidx.compose.ui.semantics.ScrollAxisRange({ pager.position }, { (currentPageCount - 1).toFloat() })
+                scrollBy { x, _ -> scope.launch { pager.animateScrollToPage(pager.currentPage + if (x > 0) 1 else -1) }; true }
+            }.drawWithContent {
                 val cut = pagesIn?.takeIf { pager.currentPageOffsetFraction != 0f }
                 if (cut == null) drawContent() else clipRect(cut.left, cut.top, cut.right, cut.bottom) { this@drawWithContent.drawContent() }
-            }) { for (page in (pager.currentPage - 2).coerceAtLeast(0)..(pager.currentPage + 2).coerceAtMost(pageCount - 1)) key(page) {
-                val offset = { page - pager.currentPage - pager.currentPageOffsetFraction }
-                Box(Modifier.offset { IntOffset(pageShift(page).roundToInt(), 0) }.fillMaxSize().graphicsLayer {
-                    pageTransition(pageStyle, offset())
+            }) { for (page in 0 until pageCount) key(page) { // all of them: asking for the current one here would compose the whole screen anew in mid swipe
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val offset = page - pager.position
+                    pageTransition(pageStyle, offset)
+                    translationX = pageShift(page)
+                    if (pageStyle != com.quickdrawer.app.data.PageTransition.SLIDE && offset != 0f && abs(offset) < 1f) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 }) {
                     // where the item will land
                     val t = target
@@ -1043,7 +1051,7 @@ fun HomeScreen(
             if (app == null) HomePopup(geo.rect(item).center, { appMenu = null }) {
                 HomeMenuItem(Icons.Rounded.Close, "Remove from home screen") { appMenu = null; remove(item) }
             } else AppMenu(
-                app = app, icon = iconFor(app), anchor = iconBounds[item.id], categories = emptyList(), currentGroupId = "",
+                app = app, icon = iconFor(app), anchor = iconBounds[item.id]?.inWindow, categories = emptyList(), currentGroupId = "",
                 border = drawerBorderFor(config), onMoveTo = null, onEdit = {}, onHide = {}, onSelect = {}, onSplit = null,
                 onHomeWidgets = if (layout.locked) null else { { widgetsOf = app } },
                 onRemoveFromHome = if (layout.locked) null else { { remove(item) } },
@@ -1133,11 +1141,11 @@ fun HomeScreen(
                     }
                 ),
                 onRename = { onLayoutNow(layoutNow.replace(f.copy(folderName = it))) },
-                origin = iconBounds[f.id]?.let { plateIn(f, it) }, border = folderBorder(config, folderLook), view = config.openFolder,
+                origin = iconBounds[f.id]?.inWindow?.let { plateIn(f, it) }, border = folderBorder(config, folderLook), view = config.openFolder,
                 tileCornerFraction = when (f.shape) {
                     TileShape.CIRCLE -> 0.5f; TileShape.ROUNDED -> 0.26f; TileShape.SQUARE -> 0.07f; null -> folderLook.cornerFraction
                 },
-                starts = iconBounds[f.id]?.takeIf { f.isTile }?.let { box ->
+                starts = iconBounds[f.id]?.takeIf { f.isTile }?.inWindow?.let { box ->
                     f.folderApps.mapNotNull(appOf).zip(spotsIn(f, box)).mapNotNull { (a, r) -> r?.let { a.key() to it } }.toMap()
                 }.orEmpty(),
                 icons = folderIcons(config),

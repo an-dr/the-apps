@@ -117,6 +117,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    // hands Android the list of code to compile ahead (baseline-prof.txt); installed from a file, an app gets none otherwise
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // the blur behind icons on the home screen (ui/Frost.kt), which Android keeps to itself
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }

@@ -77,7 +77,7 @@ fun CategoryRail(
     onLongPress: (CategoryDef) -> Unit,
     onReorder: (List<String>) -> Unit,
     animate: Boolean = true,
-    tabBounds: MutableMap<String, Rect> = remember { mutableStateMapOf() },
+    tabBounds: MutableMap<String, Spot> = remember { mutableMapOf() },
     hoverId: String? = null,
     edgeInset: Dp = 8.dp,
     onPullUp: ((Float) -> Unit)? = null,
@@ -85,7 +85,7 @@ fun CategoryRail(
 ) {
     var order by remember(categories) { mutableStateOf(categories) }
     var draggingId by remember { mutableStateOf<String?>(null) }
-    var railOrigin by remember { mutableStateOf(Offset.Zero) }
+    val rail = remember { Spot() }
     val haptic = LocalHapticFeedback.current
     val currentSelected by rememberUpdatedState(selectedId)
     val onSelectState by rememberUpdatedState(onSelect)
@@ -95,11 +95,9 @@ fun CategoryRail(
     val onPullUpState by rememberUpdatedState(if (vertical) null else onPullUp)
     val onPullEndState by rememberUpdatedState(onPullEnd)
 
-    tabBounds.keys.retainAll(categories.map { it.id }.toSet())
-
     fun nearest(p: Offset): String? {
-        tabBounds.entries.firstOrNull { it.value.contains(p) }?.let { return it.key }
-        return tabBounds.entries.minByOrNull { (it.value.center - p).getDistanceSquared() }?.key
+        tabBounds.entries.firstOrNull { it.value.holds(p) }?.let { return it.key }
+        return tabBounds.entries.minByOrNull { e -> e.value.inRoot?.let { (it.center - p).getDistanceSquared() } ?: Float.MAX_VALUE }?.key
     }
 
     fun select(id: String?) {
@@ -114,7 +112,7 @@ fun CategoryRail(
         awaitEachGesture {
             val down = awaitFirstDown()
             val selectedBefore = currentSelected
-            val startId = nearest(down.position + railOrigin)
+            val startId = nearest(down.position + rail.origin)
             select(startId) // instant response on touch
             val slop = viewConfiguration.touchSlop * 0.6f
 
@@ -146,7 +144,7 @@ fun CategoryRail(
                                 pulling = true
                                 select(selectedBefore) // the touch was a pull, not a tab choice
                             }
-                            if (pulling) pull?.invoke(maxOf(0f, -y)) else select(nearest(ch.position + railOrigin))
+                            if (pulling) pull?.invoke(maxOf(0f, -y)) else select(nearest(ch.position + rail.origin))
                         }
                     } finally {
                         if (pulling) onPullEndState()
@@ -163,8 +161,8 @@ fun CategoryRail(
                         ch.consume()
                         if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
                         if (!moved || startId == null) continue
-                        val p = ch.position + railOrigin
-                        val over = tabBounds.entries.firstOrNull { it.key != startId && it.value.contains(p) }?.key ?: continue
+                        val p = ch.position + rail.origin
+                        val over = tabBounds.entries.firstOrNull { it.key != startId && it.value.holds(p) }?.key ?: continue
                         val from = order.indexOfFirst { it.id == startId }
                         val to = order.indexOfFirst { it.id == over }
                         if (from >= 0 && to >= 0) {
@@ -210,6 +208,8 @@ fun CategoryRail(
         )
         val showLabel = showNames && cat.name.isNotBlank() && w >= 50.dp && h >= 48.dp
         val iconSize = minOf(22.dp, minOf(w, h) * 0.5f)
+        val place = remember { Spot() }
+        androidx.compose.runtime.DisposableEffect(cat.id) { tabBounds[cat.id] = place; onDispose { if (tabBounds[cat.id] === place) tabBounds.remove(cat.id) } }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -217,7 +217,7 @@ fun CategoryRail(
                 .width(w)
                 .height(h)
                 .padding(2.dp)
-                .onGloballyPositioned { tabBounds[cat.id] = it.boundsInRoot() }
+                .spot(place)
                 .clip(RoundedCornerShape(14.dp))
                 .background(bg)
                 // touches are handled by the whole rail; this is what screen readers see and press
@@ -256,7 +256,7 @@ fun CategoryRail(
                 .fillMaxHeight()
                 .background(RailBg)
                 .padding(vertical = edgeInset, horizontal = 4.dp)
-                .onGloballyPositioned { railOrigin = it.positionInRoot() }
+                .spot(rail)
                 .then(gesture),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -276,7 +276,7 @@ fun CategoryRail(
                 .fillMaxWidth()
                 .background(RailBg)
                 .padding(horizontal = edgeInset, vertical = (edgeInset * 0.5f).coerceAtLeast(4.dp))
-                .onGloballyPositioned { railOrigin = it.positionInRoot() }
+                .spot(rail)
                 .then(gesture)
         ) {
             val r = when (rows) { 1, 2 -> rows; else -> if (maxWidth / n < 48.dp) 2 else 1 }
