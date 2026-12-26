@@ -82,7 +82,7 @@ class ScreenshotsTest : DrawerTest() {
 
     @Test fun widgetSetup() {
         val id = com.quickdrawer.app.data.StyleStore.add(Phone.ctx, com.quickdrawer.app.data.OwnKind.CONTROLS)
-        ui.setContent { OwnWidgetEditor(id, com.quickdrawer.app.data.StyleUse.HOME_WIDGETS) {} }; settle(900); shoot("setup")
+        ui.setContent { OwnWidgetEditor(id, com.quickdrawer.app.data.StyleUse.HOME_WIDGETS, emptyList()) {} }; settle(900); shoot("setup")
     }
 
     @Test fun widgetPicker() {
@@ -177,6 +177,14 @@ class ScreenshotsTest : DrawerTest() {
         ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, config.copy(iconSize = 56), layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) } }
         settle(1500); byHand(); ui.runOnUiThread { ui.activity.findViewById<android.view.View>(android.R.id.content).dispatchApplyWindowInsets(android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, 76, 0, 0)).build()) }; settle(900); shoot("land")
         val from = androidx.compose.ui.geometry.Offset(1200f, 400f); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(from); glide(from, from - androidx.compose.ui.geometry.Offset(600f, 0f)) }; settle(100); shoot("land-swipe")
+    }
+
+    @Test fun widgetTaps() {
+        val all = listOf("Calendar", "Clock", "Mail", "Maps", "Music", "Notes", "Weather").mapIndexed { i, n -> app(i, n) }
+        com.quickdrawer.app.data.StyleStore.set(Phone.ctx, com.quickdrawer.app.data.StyleBook(uses = com.quickdrawer.app.data.StyleUse.entries.associateWith { "original" }, opens = mapOf(com.quickdrawer.app.data.TapGroup.CALENDAR to all[0].key(), com.quickdrawer.app.data.TapGroup.CLOCK to "")))
+        val id = com.quickdrawer.app.data.StyleStore.add(Phone.ctx, com.quickdrawer.app.data.OwnKind.DATE)
+        ui.setContent { OwnWidgetEditor(id, com.quickdrawer.app.data.StyleUse.HOME_WIDGETS, all) {} }; settle(900); shoot("taps-one")
+        tap("All calendar widgets"); settle(600); shoot("taps-pick")
     }
 
     @Test fun widgetBlurPanel() {

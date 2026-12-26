@@ -203,12 +203,11 @@ object PhoneNow {
     fun memory(ctx: Context): Pair<Long, Long> = android.app.ActivityManager.MemoryInfo().also { ctx.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }.let { it.totalMem - it.availMem to it.totalMem }
 
     fun open(ctx: Context, i: Intent): Boolean = runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-    fun openCalendar(ctx: Context, at: Long = Now.clock().toInstant().toEpochMilli()) =
-        open(ctx, Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").also { ContentUris.appendId(it, at) }.build()))
-    fun openEvent(ctx: Context, e: Event) = open(
-        ctx, Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end)
-    )
-    fun openClock(ctx: Context) = open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS))
+    fun dayIntent(at: Long = Now.clock().toInstant().toEpochMilli()) =
+        Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").also { ContentUris.appendId(it, at) }.build())
+    fun eventIntent(e: Event) =
+        Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id)).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end)
+    fun alarmsIntent() = Intent(AlarmClock.ACTION_SHOW_ALARMS)
 
     fun media(ctx: Context, key: Int) = ctx.getSystemService(AudioManager::class.java).run {
         dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)); dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
@@ -298,7 +297,7 @@ object Controls {
                 Control.PANEL -> system(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS, 26)
                 Control.POWER -> system(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, 26)
                 Control.CAMERA -> go(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-                Control.TIMER -> if (!go(AlarmClock.ACTION_SET_TIMER)) PhoneNow.openClock(ctx)
+                Control.TIMER -> if (!go(AlarmClock.ACTION_SET_TIMER)) PhoneNow.open(ctx, PhoneNow.alarmsIntent())
                 Control.SETTINGS -> go(Settings.ACTION_SETTINGS)
             }
         }

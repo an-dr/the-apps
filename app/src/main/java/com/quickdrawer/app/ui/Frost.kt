@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.roundToInt
 
 /**
@@ -48,12 +49,23 @@ internal class Frost private constructor(private val region: Drawable) {
     /** Android leaves a fully faded region out of the picture, so it has to be drawn anew once it is back. */
     private var there by mutableStateOf(false)
 
+    /** Kept here: the region itself always says 255 when asked. */
+    private var alpha = 255
+
     fun strength(s: Float) {
-        region.alpha = (s.coerceIn(0f, 1f) * 255).roundToInt()
-        there = region.alpha > 0
+        alpha = (s.coerceIn(0f, 1f) * 255).roundToInt()
+        region.alpha = alpha
+        there = alpha > 0
     }
     /** Reads [there]: whoever draws this does it again when that changes. */
     fun draw(canvas: android.graphics.Canvas) { if (there) region.draw(canvas) }
+    /**
+     * Sends the region again. Android sends only changes, and with the screen off the window loses its surface: the new
+     * one knew nothing of the blur until something happened to change.
+     */
+    fun renew() {
+        if (alpha > 0) { region.alpha = alpha - 1; region.alpha = alpha }
+    }
     fun gone() { region.setVisible(false, false) }
 
     companion object {
@@ -91,6 +103,13 @@ internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect,
     val strengthNow by rememberUpdatedState(strength)
     LaunchedEffect(view) {
         snapshotFlow { strengthNow() }.collect { frost[0]?.let { f -> f.strength(it); view.invalidate() } }
+    }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(view, owner) {
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            // the new surface is there from the first frames on, or a little later after unlocking
+            for (wait in listOf(0L, 40L, 100L, 250L, 600L)) { kotlinx.coroutines.delay(wait); frost[0]?.renew(); view.invalidate() }
+        }
     }
     DisposableEffect(view) { onDispose { frost[0]?.gone(); frost[0] = null } }
     return drawBehind {

@@ -48,12 +48,13 @@ class OwnWidgetsTest : ScreenTest() {
         if (StyleStore.book.uses.isEmpty()) StyleStore.set(ctx, StyleBook(uses = StyleUse.entries.associateWith { style }))
         size = DpSize(w.dp, h.dp); id = StyleStore.add(ctx, kind)
         ui.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides WidgetPlace(StyleUse.HOME_WIDGETS, frost = { 1f }, onSearch = { searched++ }, onSetup = { asked = it })) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides WidgetPlace(StyleUse.HOME_WIDGETS, frost = { 1f }, onSearch = { searched++ }, onSetup = { asked = it }, onOpen = { key, at -> opened += key to at?.action; key != "com.gone/x" })) {
                 Column { Box(Modifier.size(size)) { OwnWidgetHost(id) } }
             }
         }
         byHand(); settle(300)
     }
+    private val opened = mutableListOf<Pair<String, String?>>()
     private fun next(kind: OwnKind, w: Int = 180, h: Int = 180) { size = DpSize(w.dp, h.dp); id = StyleStore.add(ctx, kind); settle(300) }
     private fun change(f: (com.quickdrawer.app.data.OwnWidget) -> com.quickdrawer.app.data.OwnWidget) { StyleStore.change(ctx, f(StyleStore.widget(id)!!)); settle(300) }
     private fun started() = shadowOf(ui.activity).nextStartedActivity ?: shadowOf(ctx as android.app.Application).nextStartedActivity
@@ -70,6 +71,20 @@ class OwnWidgetsTest : ScreenTest() {
         change { it.copy(day = today + 1, text = "Holiday") }; assertShows("day to go"); assertShows("Holiday"); change { it.copy(day = today - 10) }; assertShows("days since"); change { it.copy(day = today) }; assertShows("Today")
         next(OwnKind.NOTE); tap("Tap to write a note"); change { it.copy(text = "Milk") }; assertShows("Milk")
         next(OwnKind.SEARCH, 360, 70); tap("Search apps"); assertEquals(1, searched); id = -99; settle(); assertShows("Widget unavailable")
+    }
+
+    @Test fun tapsOpenTheChosenApp() {
+        show(OwnKind.DATE, 180, 80); fun all(g: com.quickdrawer.app.data.TapGroup, key: String?) { StyleStore.set(ctx, StyleStore.book.opening(g, key)); settle(300) }
+        all(com.quickdrawer.app.data.TapGroup.CALENDAR, "com.a/x"); tap("May"); assertEquals("com.a/x" to Intent.ACTION_VIEW, opened.last()); assertNull(started())
+        change { it.copy(opens = "com.b/x") }; tap("May"); assertEquals("com.b/x", opened.last().first)
+        change { it.copy(opens = "com.gone/x") }; tap("May"); assertEquals(Intent.ACTION_VIEW, started()!!.action) // no such app any more: the usual one
+        val before = opened.size; change { it.copy(opens = "") }; tap("May"); assertEquals(before, opened.size); assertNull(started())
+        next(OwnKind.MOON); assertGone("Open"); all(com.quickdrawer.app.data.TapGroup.WEATHER, "com.w/x"); tap("Waning crescent"); assertEquals("com.w/x" to null, opened.last())
+        next(OwnKind.SEARCH, 360, 70); all(com.quickdrawer.app.data.TapGroup.SEARCH, "com.s/x"); tap("Search"); assertEquals("com.s/x", opened.last().first); assertEquals(0, searched)
+        // at the right day if the app can, otherwise it just starts
+        val a = Phone.entry("Maps"); val launched = mutableListOf<String>(); val day = com.quickdrawer.app.PhoneNow.dayIntent()
+        openFromWidget(ctx, a, day) { launched += it.label }; assertEquals("com.maps", started()!!.`package`); openFromWidget(ctx, a, null) { launched += it.label }; assertEquals(listOf("Maps"), launched)
+        assertEquals(a, listOf(a).saved("com.maps/com.maps.Old")); assertNull(listOf(a).saved("com.bank/x")); assertNull(listOf(a).saved("com.maps/#x"))
     }
 
     @Test fun dotLettersCoverWhatWidgetsSay() {
@@ -147,7 +162,7 @@ class OwnWidgetsTest : ScreenTest() {
 
     @Test fun settingWidgetsUp() {
         StyleStore.set(ctx, StyleBook(uses = StyleUse.entries.associateWith { "pastel" })); var open by mutableStateOf<Int?>(null)
-        ui.setContent { open?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS) { open = null } } }
+        ui.setContent { open?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS, listOf(Phone.entry("Agenda+", pkg = "com.agenda"), Phone.entry("Calendar"), Phone.entry("Maps"))) { open = null } } }
         fun edit(k: OwnKind) { id = StyleStore.add(ctx, k); open = id; settle() }; fun w() = StyleStore.widget(id)!!
         edit(OwnKind.NOTE); typeInDialog("Milk"); settle(); assertEquals("Milk", w().text)
         edit(OwnKind.WORLD); typeInDialog("toky"); settle(); tap("Tokyo, Asia"); assertEquals("Asia/Tokyo", w().zone); assertShows("✓ Tokyo, Asia")
@@ -157,6 +172,10 @@ class OwnWidgetsTest : ScreenTest() {
         edit(OwnKind.CONTROLS); tap("Torch"); assertFalse(Control.TORCH in w().controls); tap("Torch"); assertEquals(Control.TORCH, w().controls.last())
         edit(OwnKind.BUTTON); tap("Do not disturb"); assertEquals(listOf(Control.DND), w().controls)
         tap("Original"); assertEquals("original", w().style); tap("As the others"); assertNull(w().style)
+        edit(OwnKind.DATE); assertShows("As all: The phone's calendar"); tap("This widget"); assertShows("Suggested"); tap("Calendar"); assertEquals("com.calendar/com.calendar.Main", w().opens)
+        tap("All calendar widgets"); typeInDialog("agen"); settle(); assertGone("Suggested"); tap("Agenda+"); assertEquals("com.agenda/com.agenda.Main", StyleStore.book.opens[com.quickdrawer.app.data.TapGroup.CALENDAR])
+        tap("This widget"); tap("As all: Agenda+"); assertNull(w().opens); tap("All calendar widgets"); tap("Nothing"); assertEquals("", StyleStore.book.opensOf(w()))
+        change { it.copy(opens = "com.gone/x") }; assertShows("(the chosen app is gone)", true)
         edit(OwnKind.COUNTDOWN); topText("Choose a date").performClick(); val d = org.robolectric.shadows.ShadowDatePickerDialog.getLatestDialog() as android.app.DatePickerDialog
         ui.runOnUiThread { d.updateDate(2027, 0, 1); d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }; Phone.pass(100); assertEquals(java.time.LocalDate.of(2027, 1, 1).toEpochDay(), w().day)
     }

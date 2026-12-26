@@ -95,6 +95,16 @@ enum class StyleUse(val title: String, val home: Boolean) {
     DRAWER_ICONS("Drawer icons", false), DRAWER_FOLDERS("Drawer folders", false), DRAWER_WIDGETS("Drawer widgets", false)
 }
 
+/** Widgets about the same thing open the same app. [usual] is what a tap does as long as none was chosen. */
+@Serializable
+enum class TapGroup(val title: String, val word: String, val usual: String) {
+    CLOCK("Clock and alarms", "clock", "The phone's clock"), CALENDAR("Calendar and dates", "calendar", "The phone's calendar"), WEATHER("Weather, sun and moon", "weather", "Nothing"),
+    NOTE("Notes", "note", "Edit the note"), SEARCH("Search", "search", "Search in the drawer"), BATTERY("Battery", "battery", "Battery settings"), STORAGE("Storage and memory", "storage", "Storage settings")
+}
+
+/** Chosen in place of an app. */
+const val OPENS_NOTHING = ""
+
 /** The app's own widgets, and how many cells one takes when it's added. */
 @Serializable
 enum class OwnKind(val title: String, val about: String, val w: Int, val h: Int) {
@@ -120,6 +130,18 @@ enum class OwnKind(val title: String, val about: String, val w: Int, val h: Int)
     YEAR("Year in dots", "How much of it has passed", 4, 2),
     NOTE("Note", "A few words of your own", 2, 2),
     SEARCH("Search", "Opens the drawer's search", 4, 1);
+
+    /** Null for those that are buttons themselves. */
+    val opens: TapGroup? get() = when (this) {
+        CLOCK, ANALOGUE, WORLD, ALARM -> TapGroup.CLOCK
+        DATE, DAY, MONTH, AGENDA, COUNTDOWN, YEAR -> TapGroup.CALENDAR
+        WEATHER, FORECAST, SUN, MOON -> TapGroup.WEATHER
+        NOTE -> TapGroup.NOTE
+        SEARCH -> TapGroup.SEARCH
+        BATTERY -> TapGroup.BATTERY
+        STORAGE -> TapGroup.STORAGE
+        CONTROLS, BUTTON, VOLUME, MUSIC -> null
+    }
 
     /** Shows nothing useful before it was told something. */
     val needsSetup: Boolean get() = this == WORLD || this == WEATHER || this == FORECAST || this == SUN || this == COUNTDOWN || this == NOTE || this == BUTTON
@@ -147,7 +169,9 @@ data class OwnWidget(
     val day: Long = 0,
     val controls: List<Control> = emptyList(),
     /** Forecast by hour instead of by day. */
-    val hourly: Boolean = false
+    val hourly: Boolean = false,
+    /** App a tap opens, or [OPENS_NOTHING]; null = as all of its [TapGroup]. */
+    val opens: String? = null
 )
 
 /** Where the weather is for. */
@@ -161,8 +185,13 @@ data class StyleBook(
     val uses: Map<StyleUse, String> = emptyMap(),
     val widgets: List<OwnWidget> = emptyList(),
     val place: Place? = null,
-    val fahrenheit: Boolean = false
+    val fahrenheit: Boolean = false,
+    /** App a tap on widgets opens, or [OPENS_NOTHING]; the usual thing where there is none. */
+    val opens: Map<TapGroup, String> = emptyMap()
 ) {
+    fun opening(g: TapGroup, app: String?) = copy(opens = if (app == null) opens - g else opens + (g to app))
+    fun opensOf(w: OwnWidget): String? = w.opens ?: opens[w.kind.opens]
+
     val all: List<Style> get() = styles + BuiltInStyles
     fun find(id: String?): Style? = if (id == null) null else all.firstOrNull { it.id == id }
     /** Null only before the looks from earlier versions were turned into styles. */
@@ -245,7 +274,7 @@ object StyleStore {
         // the first start with styles: they begin as what was there
         if (book.uses.isEmpty()) {
             HomeStore.load(ctx)
-            set(ctx, StyleBook.from(CategoryStore(ctx.applicationContext).load(), HomeStore.layout).copy(widgets = book.widgets, place = book.place))
+            set(ctx, StyleBook.from(CategoryStore(ctx.applicationContext).load(), HomeStore.layout).copy(widgets = book.widgets, place = book.place, opens = book.opens))
         }
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Animation
@@ -113,6 +114,7 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     PANEL("Look", "Panel & background", Icons.Rounded.CropSquare),
     MOTION("Look", "Animations", Icons.Rounded.Animation),
     OPENING("Look", "Opening apps", Icons.Rounded.OpenInFull),
+    TAPS("System", "What widgets open", Icons.Rounded.TouchApp),
     SPLIT("System", "Split screen", Icons.Rounded.VerticalSplit),
     SPEED("System", "Speed", Icons.Rounded.Bolt),
     BACKUP("System", "Backup", Icons.Rounded.SaveAlt);
@@ -139,6 +141,7 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.MOTION -> if (c.animation != OpenAnimation.NONE && c.inAppAnimations) "On" else if (c.animation == OpenAnimation.NONE && !c.inAppAnimations) "Off" else "Partly on"
     SettingsPage.OPENING -> if (c.inAppAnimations) openingName(c.appOpening) else "Animations are off"
     SettingsPage.HOME_SWIPE -> if (c.inAppAnimations) swipeName(c.pageTransition) else "Animations are off"
+    SettingsPage.TAPS -> StyleStore.book.opens.size.let { if (it == 0) "The usual apps" else if (it == 1) "1 choice of your own" else "$it choices of your own" }
     SettingsPage.SPLIT -> splitName(c.splitMethod)
     SettingsPage.SPEED -> if (c.keepAlive) "Kept ready in memory" else "Loaded when needed"
     SettingsPage.BACKUP -> "Export or import everything"
@@ -214,6 +217,7 @@ fun SettingsDialog(
                         SettingsPage.MOTION -> MotionPage(config, onConfigChange)
                         SettingsPage.OPENING -> OpeningPage(config, homeOn, onConfigChange)
                         SettingsPage.HOME_SWIPE -> SwipePage(config, onConfigChange)
+                        SettingsPage.TAPS -> WidgetTapsPage(allApps)
                         SettingsPage.SPLIT -> SplitPage(config, onConfigChange)
                         SettingsPage.SPEED -> SpeedPage(config, onConfigChange)
                         SettingsPage.BACKUP -> BackupPage(onExport, onImport)

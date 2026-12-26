@@ -302,7 +302,7 @@ internal fun OwnWidgetChoices(kinds: List<OwnKind>, style: Style, onPick: (OwnKi
 
 /** Sets up one of the app's own widgets. */
 @Composable
-internal fun OwnWidgetEditor(id: Int, use: StyleUse, onDismiss: () -> Unit) {
+internal fun OwnWidgetEditor(id: Int, use: StyleUse, apps: List<AppEntry>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current; val book = StyleStore.book
     val w = book.widgets.firstOrNull { it.id == id } ?: return
     val set: (OwnWidget) -> Unit = { StyleStore.change(ctx, it) }
@@ -342,6 +342,7 @@ internal fun OwnWidgetEditor(id: Int, use: StyleUse, onDismiss: () -> Unit) {
                 if (w.kind == OwnKind.CONTROLS || w.kind == OwnKind.BUTTON) Card("What Android allows") {
                     Hint("Torch, sound, do not disturb and auto-rotate switch right away, the last two after you allow it once. Lock screen, screenshot, quick settings and power menu need The Apps switched on under Accessibility. The others open Android's own switch, as apps may not flip those themselves.")
                 }
+                OwnWidgetTaps(w, apps)
                 Card("Style") {
                     StyleStrip(use, book.find(w.style), remember { DrawerConfig() }, emptyList(), none = "As the others", noneLike = shared) { set(w.copy(style = it?.id)) }
                 }
