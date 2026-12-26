@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 internal class Plate(private val at: Rect, private val corner: Float, private val of: Size, val through: Boolean, val colour: Int?) {
     /** The same distance from the edges in a widget of another size. */
     fun within(size: Size) = Rect(at.left, at.top, size.width - (of.width - at.right), size.height - (of.height - at.bottom))
-    fun with(colour: Int) = Plate(at, corner, of, through, colour)
+    fun like(p: Plate) = Plate(at, corner, of, p.through, p.colour)
     /** As a part of the shorter side. */
     val corners get() = corner / at.minDimension
 }
@@ -129,23 +129,47 @@ internal object WidgetPlates {
         runCatching { PixelCopy.request(window, part, b, { done(if (it == PixelCopy.SUCCESS) b else null) }, Handler(Looper.getMainLooper())) }.onFailure { done(null) }
     }
 
-    /** Looks at widget [id], which has to be on the screen with nothing over it. */
-    suspend fun look(id: Int, view: View) {
-        val window = chain(view.context).filterIsInstance<Activity>().firstOrNull()?.window ?: return
+    /** These are shown as they are for a moment, to be looked at. */
+    val bare = mutableStateMapOf<Int, Boolean>()
+    /** What the background of a widget looks like once it is see-through, if that isn't its own colour (gradients). */
+    private val altered = HashMap<Int, Int?>()
+
+    /**
+     * Looks at widget [id], which has to be on the screen with nothing over it. If its background [isVeiled], the picture
+     * is an altered one: good enough to see that nothing has changed, otherwise it takes another look without that.
+     */
+    suspend fun look(id: Int, view: View, isVeiled: Boolean) {
+        val before = found[id]
+        val now = picture(view)?.let { examine(it) } ?: return
+        if (!isVeiled || before?.colour == null) { found[id] = now.plate; altered.remove(id); return }
+        fun same(a: Int?, b: Int?) = a == b || (a != null && b != null && alike(a, b, 12))
+        val seen = now.plate?.colour
+        if (now.plate != null && (same(seen, before.colour) || (id in altered && same(seen, altered[id])))) { found[id] = now.plate.like(before); return }
+        try {
+            bare[id] = true
+            delay(150)
+            val real = picture(view)?.let { examine(it) } ?: return
+            found[id] = real.plate
+            if (same(real.plate?.colour, before.colour)) altered[id] = seen else altered.remove(id)
+        } finally { bare.remove(id) }
+    }
+
+    private class Looked(val plate: Plate?)
+
+    private suspend fun examine(picture: Bitmap) = withContext(Dispatchers.Default) {
+        val w = picture.width; val h = picture.height
+        val all = IntArray(w * h).also { picture.getPixels(it, 0, w, 0, 0, w, h) }
+        picture.recycle()
+        Looked(plateOf(w, h) { x, y -> all[y * w + x] })
+    }
+
+    private suspend fun picture(view: View): Bitmap? {
+        val window = chain(view.context).filterIsInstance<Activity>().firstOrNull()?.window ?: return null
         val at = IntArray(2).also(view::getLocationInWindow)
         val part = android.graphics.Rect(at[0], at[1], at[0] + view.width, at[1] + view.height)
         val whole = window.decorView
-        if (part.isEmpty || part.left < 0 || part.top < 0 || part.right > whole.width || part.bottom > whole.height) return
-        val picture = suspendCancellableCoroutine<Bitmap?> { c -> copy(window, part) { if (c.isActive) c.resume(it) } } ?: return
-        val before = found[id]?.colour
-        val now = withContext(Dispatchers.Default) {
-            val w = picture.width; val h = picture.height
-            val all = IntArray(w * h).also { picture.getPixels(it, 0, w, 0, 0, w, h) }
-            picture.recycle()
-            plateOf(w, h) { x, y -> all[y * w + x] }
-        }
-        // While it is made see-through its colour stays the same but gets a little less exact: that is no change
-        found[id] = if (now?.colour != null && before != null && alike(now.colour, before, 12)) now.with(before) else now
+        if (part.isEmpty || part.left < 0 || part.top < 0 || part.right > whole.width || part.bottom > whole.height) return null
+        return suspendCancellableCoroutine { c -> copy(window, part) { if (c.isActive) c.resume(it) } }
     }
 
     private fun chain(c: Context) = generateSequence(c) { (it as? ContextWrapper)?.baseContext }
@@ -159,13 +183,13 @@ internal object WidgetPlates {
 internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () -> View?, atRest: () -> Boolean, seen: (Size) -> Seen?, strength: () -> Float, content: @Composable () -> Unit) {
     val rest by rememberUpdatedState(atRest)
     val needed = look || (blur.radius > 0 && blur.area == BlurArea.BACKGROUND) || blur.solid < 100
-    val asItIs by rememberUpdatedState(blur.solid >= 100)
+    val solid by rememberUpdatedState(blur.solid)
     if (needed) LaunchedEffect(id) {
-        snapshotFlow { rest() to WidgetPlates.version(id) * 2 + if (asItIs) 1 else 0 }.collectLatest { (still, _) ->
+        snapshotFlow { rest() to WidgetPlates.version(id) }.collectLatest { (still, _) ->
             if (!still) return@collectLatest
             // widgets draw late, and some change all the time
             delay(if (WidgetPlates.found[id] == null) 300 else 1200)
-            view()?.let { WidgetPlates.look(id, it) }
+            view()?.let { WidgetPlates.look(id, it, solid < 100) }
         }
     }
     val plate = WidgetPlates.found[id]
@@ -184,7 +208,7 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
                 ) { strength() * come }
             }
         )
-    ) { Box(if (veil == null) Modifier else Modifier.fillMaxSize().graphicsLayer { renderEffect = veil }) { content() } }
+    ) { Box(if (veil == null || id in WidgetPlates.bare) Modifier else Modifier.fillMaxSize().graphicsLayer { renderEffect = veil }) { content() } }
 }
 
 /** Background and blur of one widget of another app. It is next to the widget, not over it: that is the preview. */

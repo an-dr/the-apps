@@ -17,7 +17,7 @@ internal object Veil {
      * [back] is the colour of the background, keep how much of it stays. What differs from it stays solid. Grey text gets
      * further away from the background the less there is of that: it would be the first to drown in the wallpaper.
      */
-    private const val SHADER = """
+    @androidx.annotation.VisibleForTesting internal var code = """
 uniform shader content;
 uniform float3 back;
 uniform float keep;
@@ -46,7 +46,7 @@ half4 main(float2 p) {
 
     @androidx.annotation.RequiresApi(33)
     internal fun make(back: Int, keep: Float): RenderEffect {
-        val s = RuntimeShader(SHADER)
+        val s = RuntimeShader(code)
         s.setFloatUniform("back", (back shr 16 and 255) / 255f, (back shr 8 and 255) / 255f, (back and 255) / 255f)
         s.setFloatUniform("keep", keep)
         return android.graphics.RenderEffect.createRuntimeShaderEffect(s, "content").asComposeRenderEffect()

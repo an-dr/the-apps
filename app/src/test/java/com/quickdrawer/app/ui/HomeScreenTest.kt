@@ -479,15 +479,15 @@ class HomeScreenTest : ScreenTest() {
     }
 
     /** A picture of a widget: a see-through panel 10 px in from each side, with corners of 40 px and something on it. */
-    private fun widgetPicture(w: Int, h: Int, alpha: Int) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+    private fun widgetPicture(w: Int, h: Int, alpha: Int, back: Int = 20) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
         val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        p.color = android.graphics.Color.argb(alpha, 20, 20, 20); c.drawRoundRect(10f, 10f, w - 10f, h - 10f, 40f, 40f, p)
+        p.color = android.graphics.Color.argb(alpha, back, back, back); c.drawRoundRect(10f, 10f, w - 10f, h - 10f, 40f, 40f, p)
         p.color = android.graphics.Color.WHITE; c.drawRect(60f, 60f, w / 2f, 80f, p)
     }
 
     @Test fun otherAppsWidgetsGetBlurWhereTheyAreSeeThrough() {
-        var alpha = 150; var photo = false; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear()
-        WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), alpha).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x + y) % 256)) }) }
+        var alpha = 150; var photo = false; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear(); val code = oldEngine(); var back = 20; val bared = mutableListOf<Boolean>()
+        WidgetPlates.copy = { _, at, done -> looks++; bared += WidgetPlates.bare.isNotEmpty(); done(widgetPicture(at.width(), at.height(), alpha, if (WidgetPlates.bare.isEmpty() && back == 60) 90 else back).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x + y) % 256)) }) }
         try {
             Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); val all = regions(); open(); val on = cell(0.5f, 2.5f)
             assertEquals(0, looks); assertTrue(all.isEmpty()) // nothing happens unless asked for
@@ -503,15 +503,25 @@ class HomeScreenTest : ScreenTest() {
             // the app draws it solid now: no blur to be seen, until its background is made see-through
             alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5]?.through == false }; assertNotNull(WidgetPlates.found[5]!!.colour)
             hold(on); press("Background and blur"); assertShows("Its background is solid", true); press("Make it see-through and readable")
-            assertEquals(40, layout.blurOf(5).solid); assertEquals(24, layout.blurOf(5).radius); drawOnGpu(); assertTrue(all.last().inPicture)
+            assertEquals(40, layout.blurOf(5).solid); assertEquals(24, layout.blurOf(5).radius); drawOnGpu()
+            // the picture of an altered widget is only trusted if nothing has changed
+            fun again() { val n = looks; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { looks > n && WidgetPlates.bare.isEmpty() }; go(1500) }
+            fun colour() = WidgetPlates.found[5]!!.colour!! and 255
+            assertTrue(all.any { it.strength == 255 }); press("Done"); go(1500); bared.clear(); again(); assertTrue(true !in bared)
+            back = 60; bared.clear(); again(); until { colour() in 58..62 }; assertTrue(true in bared)
+            again(); again(); bared.clear(); again(); assertTrue(true !in bared) // it knows now what that looks like
+            assertTrue(colour() in 58..62); hold(on); press("Background and blur")
             slide(0, 15f); assertShows("hard to read", true); slide(0, 100f); assertShows("As it is")
             // a photo has no background colour
             photo = true; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); press("Done"); go(1500); until { WidgetPlates.found[5].let { it != null && it.colour == null } }
             hold(on); press("Background and blur"); assertShows("No single background colour", true)
             slide(1, 0f); press("Done"); change { layout = layout.copy(widgetBlurs = layout.widgetBlurs + (99 to com.quickdrawer.app.data.WidgetBlur(3))).withBlur(5, com.quickdrawer.app.data.WidgetBlur(9)) }
             assertEquals(setOf(5), layout.widgetBlurs.keys)
-        } finally { WidgetPlates.copy = real; WidgetPlates.found.clear() }
+        } finally { WidgetPlates.copy = real; WidgetPlates.found.clear(); Veil.code = code }
     }
+
+    /** The drawing engine of the tests is older than Android 13 and has another name for one function. */
+    private fun oldEngine() = Veil.code.also { Veil.code = it.replace("content.eval(p)", "sample(content, p)") }
 
     @Test fun backgroundsOfWidgetsAreFound() {
         fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height, b::getPixel)
@@ -528,7 +538,7 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(40, Veil.readable(dark, emptyList())); assertEquals(40, Veil.readable(dark, listOf(black, Color(0xFF0B4545))))
         val onWhite = Veil.readable(dark, listOf(black, white)); assertTrue("$onWhite", onWhite in 60..75) // the worst colour counts
         assertEquals(40, Veil.readable(light, listOf(white))); val onBlack = Veil.readable(light, listOf(black)); assertTrue("$onBlack", onBlack in 45..75)
-        assertNull(Veil.of(dark, 1f)); Veil.make(dark, 0.5f); assertNotNull(Veil.of(dark, 0.5f)) // throws if the shader has a mistake
+        assertNull(Veil.of(dark, 1f)); val code = oldEngine(); try { Veil.make(dark, 0.5f); assertNotNull(Veil.of(dark, 0.5f)) } finally { Veil.code = code } // throws if the shader has a mistake
     }
 
     /** An animation that ends before it has arrived makes everything jump into place at the very end. */
