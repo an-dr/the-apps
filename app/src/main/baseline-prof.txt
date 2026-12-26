@@ -1,2 +1,2 @@
-HSPLcom/quickdrawer/app/**;->**(**)**
+HSPLcom/quickdrawer/app/**->**(**)**
 Lcom/quickdrawer/app/**;
