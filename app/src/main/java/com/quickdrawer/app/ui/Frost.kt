@@ -49,9 +49,13 @@ internal class Frost private constructor(private val region: Drawable) {
     /** Android leaves a fully faded region out of the picture, so it has to be drawn anew once it is back. */
     private var there by mutableStateOf(false)
 
+    /** Kept here: the region itself always says 255 when asked. */
+    private var alpha = 255
+
     fun strength(s: Float) {
-        region.alpha = (s.coerceIn(0f, 1f) * 255).roundToInt()
-        there = region.alpha > 0
+        alpha = (s.coerceIn(0f, 1f) * 255).roundToInt()
+        region.alpha = alpha
+        there = alpha > 0
     }
     /** Reads [there]: whoever draws this does it again when that changes. */
     fun draw(canvas: android.graphics.Canvas) { if (there) region.draw(canvas) }
@@ -60,8 +64,7 @@ internal class Frost private constructor(private val region: Drawable) {
      * one knew nothing of the blur until something happened to change.
      */
     fun renew() {
-        val now = region.alpha
-        if (now > 0) { region.alpha = now - 1; region.alpha = now }
+        if (alpha > 0) { region.alpha = alpha - 1; region.alpha = alpha }
     }
     fun gone() { region.setVisible(false, false) }
 

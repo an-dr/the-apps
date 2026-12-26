@@ -413,7 +413,7 @@ class HomeScreenTest : ScreenTest() {
         var strength = 255; var inPicture = false; var sent = 0
         override fun draw(canvas: android.graphics.Canvas) { inPicture = strength > 0 && isVisible }
         override fun setAlpha(alpha: Int) { if (alpha != strength) sent++; strength = alpha }
-        override fun getAlpha() = strength
+        // like the real one, it doesn't override getAlpha, which says 255 whatever was set
         override fun setColorFilter(f: android.graphics.ColorFilter?) = Unit
         @Deprecated("") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
         fun setCornerRadius(r: Float) = Unit
