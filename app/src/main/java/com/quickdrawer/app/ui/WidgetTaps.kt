@@ -97,7 +97,7 @@ internal fun OwnWidgetTaps(w: OwnWidget, apps: List<AppEntry>) {
     val shared = nameOf(book.opens[g], g.usual, apps)
     Card("A tap opens") {
         OpensRow("This widget", g, w.opens, "As all: $shared", apps) { StyleStore.widget(w.id)?.let { now -> StyleStore.change(ctx, now.copy(opens = it)) } }
-        OpensRow("All: ${g.title.lowercase()}", g, book.opens[g], g.usual, apps) { StyleStore.set(ctx, StyleStore.book.opening(g, it)) }
+        OpensRow("All ${g.word} widgets", g, book.opens[g], g.usual, apps) { StyleStore.set(ctx, StyleStore.book.opening(g, it)) }
     }
 }
 
@@ -114,7 +114,7 @@ private fun OpensRow(title: String, group: TapGroup, opens: String?, usual: Stri
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose an app") { choosing = true }.padding(vertical = 9.dp)
     ) {
         Text(title, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(nameOf(opens, usual, apps), color = Accent, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.2f, fill = false))
+        Text(nameOf(opens, usual, apps), color = Accent, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.3f))
         if (app != null) { Spacer(Modifier.width(10.dp)); Image(app.icon, null, Modifier.size(26.dp)) }
     }
     if (choosing) FullscreenPanel(title, { choosing = false }) {

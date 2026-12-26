@@ -410,9 +410,9 @@ class HomeScreenTest : ScreenTest() {
 
     /** Like Android's: while it is fully faded, drawing it does nothing, and what was drawn stays until it is drawn anew. */
     class Region : android.graphics.drawable.Drawable() {
-        var strength = 255; var inPicture = false
+        var strength = 255; var inPicture = false; var sent = 0
         override fun draw(canvas: android.graphics.Canvas) { inPicture = strength > 0 && isVisible }
-        override fun setAlpha(alpha: Int) { strength = alpha }
+        override fun setAlpha(alpha: Int) { if (alpha != strength) sent++; strength = alpha }
         override fun getAlpha() = strength
         override fun setColorFilter(f: android.graphics.ColorFilter?) = Unit
         @Deprecated("") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
@@ -467,6 +467,13 @@ class HomeScreenTest : ScreenTest() {
         val on = Offset(size.width / 2, size.height * 0.35f); screen().performTouchInput { down(on); glide(on, on - Offset(300f, 0f)) }; settle(50); drawOnGpu()
         val two = all.filter { it.inPicture }; assertEquals(2, two.size); val w = two.maxOf { it.bounds.width() } + two.minOf { it.bounds.width() }
         assertTrue("$w", w < size.width); screen().performTouchInput { up() }; go(900); assertEquals(ids[1], layout["w"]!!.widgetId)
+    }
+
+    @Test fun blurIsSentAgainAfterTheScreenWasOff() {
+        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
+        val all = regions(); open(); go(1500); drawOnGpu(); val before = all.map { it.sent }; go(3000); assertEquals(before, all.map { it.sent }) // nothing for nothing
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); go(1500)
+        assertTrue(all.isNotEmpty() && all.indices.all { all[it].sent > before[it] && all[it].strength == 255 })
     }
 
     /** A picture of a widget: a see-through panel 10 px in from each side, with corners of 40 px and something on it. */

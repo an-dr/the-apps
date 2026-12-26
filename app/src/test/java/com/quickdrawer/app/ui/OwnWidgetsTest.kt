@@ -173,8 +173,8 @@ class OwnWidgetsTest : ScreenTest() {
         edit(OwnKind.BUTTON); tap("Do not disturb"); assertEquals(listOf(Control.DND), w().controls)
         tap("Original"); assertEquals("original", w().style); tap("As the others"); assertNull(w().style)
         edit(OwnKind.DATE); assertShows("As all: The phone's calendar"); tap("This widget"); assertShows("Suggested"); tap("Calendar"); assertEquals("com.calendar/com.calendar.Main", w().opens)
-        tap("All: calendar and dates"); typeInDialog("agen"); settle(); assertGone("Suggested"); tap("Agenda+"); assertEquals("com.agenda/com.agenda.Main", StyleStore.book.opens[com.quickdrawer.app.data.TapGroup.CALENDAR])
-        tap("This widget"); tap("As all: Agenda+"); assertNull(w().opens); tap("All: calendar and dates"); tap("Nothing"); assertEquals("", StyleStore.book.opensOf(w()))
+        tap("All calendar widgets"); typeInDialog("agen"); settle(); assertGone("Suggested"); tap("Agenda+"); assertEquals("com.agenda/com.agenda.Main", StyleStore.book.opens[com.quickdrawer.app.data.TapGroup.CALENDAR])
+        tap("This widget"); tap("As all: Agenda+"); assertNull(w().opens); tap("All calendar widgets"); tap("Nothing"); assertEquals("", StyleStore.book.opensOf(w()))
         change { it.copy(opens = "com.gone/x") }; assertShows("(the chosen app is gone)", true)
         edit(OwnKind.COUNTDOWN); topText("Choose a date").performClick(); val d = org.robolectric.shadows.ShadowDatePickerDialog.getLatestDialog() as android.app.DatePickerDialog
         ui.runOnUiThread { d.updateDate(2027, 0, 1); d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick() }; Phone.pass(100); assertEquals(java.time.LocalDate.of(2027, 1, 1).toEpochDay(), w().day)

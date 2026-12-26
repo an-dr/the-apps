@@ -184,7 +184,7 @@ class ScreenshotsTest : DrawerTest() {
         com.quickdrawer.app.data.StyleStore.set(Phone.ctx, com.quickdrawer.app.data.StyleBook(uses = com.quickdrawer.app.data.StyleUse.entries.associateWith { "original" }, opens = mapOf(com.quickdrawer.app.data.TapGroup.CALENDAR to all[0].key(), com.quickdrawer.app.data.TapGroup.CLOCK to "")))
         val id = com.quickdrawer.app.data.StyleStore.add(Phone.ctx, com.quickdrawer.app.data.OwnKind.DATE)
         ui.setContent { OwnWidgetEditor(id, com.quickdrawer.app.data.StyleUse.HOME_WIDGETS, all) {} }; settle(900); shoot("taps-one")
-        tap("All: calendar and dates"); settle(600); shoot("taps-pick")
+        tap("All calendar widgets"); settle(600); shoot("taps-pick")
     }
 
     @Test fun widgetBlurPanel() {

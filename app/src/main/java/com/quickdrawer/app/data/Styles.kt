@@ -97,9 +97,9 @@ enum class StyleUse(val title: String, val home: Boolean) {
 
 /** Widgets about the same thing open the same app. [usual] is what a tap does as long as none was chosen. */
 @Serializable
-enum class TapGroup(val title: String, val usual: String) {
-    CLOCK("Clock and alarms", "The phone's clock"), CALENDAR("Calendar and dates", "The phone's calendar"), WEATHER("Weather, sun and moon", "Nothing"),
-    NOTE("Notes", "Edit the note"), SEARCH("Search", "Search in the drawer"), BATTERY("Battery", "Battery settings"), STORAGE("Storage and memory", "Storage settings")
+enum class TapGroup(val title: String, val word: String, val usual: String) {
+    CLOCK("Clock and alarms", "clock", "The phone's clock"), CALENDAR("Calendar and dates", "calendar", "The phone's calendar"), WEATHER("Weather, sun and moon", "weather", "Nothing"),
+    NOTE("Notes", "note", "Edit the note"), SEARCH("Search", "search", "Search in the drawer"), BATTERY("Battery", "battery", "Battery settings"), STORAGE("Storage and memory", "storage", "Storage settings")
 }
 
 /** Chosen in place of an app. */
