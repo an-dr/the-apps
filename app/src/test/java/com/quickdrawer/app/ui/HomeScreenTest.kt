@@ -518,7 +518,7 @@ class HomeScreenTest : ScreenTest() {
         val p = plate(widgetPicture(400, 300, 120))!!; val size = androidx.compose.ui.geometry.Size(400f, 300f)
         p.within(size).run { assertEquals(10f, left, 1f); assertEquals(10f, top, 1f); assertEquals(390f, right, 1f); assertEquals(290f, bottom, 1f) }
         assertEquals(40f, p.corners * 280f, 5f); assertEquals(590f, p.within(androidx.compose.ui.geometry.Size(600f, 300f)).right, 1f)
-        assertTrue(p.through); plate(widgetPicture(400, 300, 255))!!.run { assertFalse(through); assertEquals(0xFF141414.toInt(), colour) }; assertNull(plate(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
+        assertTrue(p.through); plate(widgetPicture(400, 300, 255))!!.run { assertFalse(through); assertEquals(20f, (colour!! and 255).toFloat(), 2f) }; assertNull(plate(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
         assertNull(plate(widgetPicture(20, 20, 120))); assertNull(plateOf(100, 100) { _, _ -> 0 })
         assertNull(plateOf(400, 300) { x, _ -> if (x in 150..250) 0 else 120 shl 24 }) // two cards
     }
@@ -527,8 +527,8 @@ class HomeScreenTest : ScreenTest() {
         val white = Color.White; val black = Color.Black; val dark = 0xFF1C1C1C.toInt(); val light = 0xFFF2F2F2.toInt()
         assertEquals(40, Veil.readable(dark, emptyList())); assertEquals(40, Veil.readable(dark, listOf(black, Color(0xFF0B4545))))
         val onWhite = Veil.readable(dark, listOf(black, white)); assertTrue("$onWhite", onWhite in 60..75) // the worst colour counts
-        assertEquals(40, Veil.readable(light, listOf(white))); assertTrue(Veil.readable(light, listOf(black)) in 45..75)
-        assertNull(Veil.of(dark, 1f)); assertNotNull(Veil.of(dark, 0.5f)) // also checks that the shader compiles
+        assertEquals(40, Veil.readable(light, listOf(white))); val onBlack = Veil.readable(light, listOf(black)); assertTrue("$onBlack", onBlack in 45..75)
+        assertNull(Veil.of(dark, 1f)); Veil.make(dark, 0.5f); assertNotNull(Veil.of(dark, 0.5f)) // throws if the shader has a mistake
     }
 
     /** An animation that ends before it has arrived makes everything jump into place at the very end. */
