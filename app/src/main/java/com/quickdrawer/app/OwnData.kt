@@ -297,7 +297,7 @@ object Controls {
                 Control.PANEL -> system(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS, 26)
                 Control.POWER -> system(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, 26)
                 Control.CAMERA -> go(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-                Control.TIMER -> if (!go(AlarmClock.ACTION_SET_TIMER)) PhoneNow.openClock(ctx)
+                Control.TIMER -> if (!go(AlarmClock.ACTION_SET_TIMER)) PhoneNow.open(ctx, PhoneNow.alarmsIntent())
                 Control.SETTINGS -> go(Settings.ACTION_SETTINGS)
             }
         }
