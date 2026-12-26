@@ -80,7 +80,7 @@ internal fun MorphLayer(morphs: List<FolderMorph>, iconFor: (AppEntry) -> ImageB
         val icons = remember(m) { m.flights.map { iconFor(it.app) } }
         val origin = remember { floatArrayOf(0f, 0f) }
         LaunchedEffect(m) {
-            m.progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 240f))
+            m.progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 240f, visibilityThreshold = 0.002f))
             onDone(m)
         }
         Canvas(Modifier.fillMaxSize().onGloballyPositioned { it.positionInRoot().let { p -> origin[0] = p.x; origin[1] = p.y } }) {

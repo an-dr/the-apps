@@ -74,7 +74,7 @@ class DrawerSlide {
         job?.cancel()
         val s = scope ?: return if (open) shown = 1f else snapClosed()
         job = s.launch {
-            animate(shown, if (open) 1f else 0f, velocity, spring(dampingRatio = 1f, stiffness = 650f)) { v, _ -> shown = v.coerceIn(0f, 1f) }
+            animate(shown, if (open) 1f else 0f, velocity, com.quickdrawer.app.ui.restingSpring(1f, 650f)) { v, _ -> shown = v.coerceIn(0f, 1f) }
             if (!open) snapClosed()
         }
     }

@@ -455,7 +455,7 @@ fun HomeScreen(
             fade.animateTo(behind.alpha(1f), tween(220))
             delay(900) // still here: the app didn't open
             launching = null
-            launch { zoom.animateTo(1f) }
+            launch { zoom.animateTo(1f, restingSpring(1f, 1500f)) }
             fade.animateTo(1f)
         }
     }
@@ -611,7 +611,7 @@ fun HomeScreen(
         val behind = configNow.launchBackdrop
         if (behind == com.quickdrawer.app.data.LaunchBackdrop.STILL) { zoom.snapTo(1f); fade.snapTo(1f); return@LaunchedEffect }
         zoom.snapTo(0.9f); fade.snapTo(0.2f)
-        launch { zoom.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 320f)) }
+        launch { zoom.animateTo(1f, restingSpring(0.75f, 320f)) }
         fade.animateTo(1f, tween(260))
     }
 
@@ -760,7 +760,7 @@ fun HomeScreen(
                     }
                     turnTo = step
                     scope.launch {
-                        turned.animateTo(-step.toFloat(), spring(stiffness = 500f, visibilityThreshold = 0.002f), initialVelocity = v / width)
+                        turned.animateTo(-step.toFloat(), restingSpring(1f, 500f), initialVelocity = v / width)
                         if (step != 0) onLayoutNow(layoutNow.turnStack(hit.id, step))
                         turnTo = 0
                         turned.snapTo(0f)
@@ -782,7 +782,7 @@ fun HomeScreen(
                         v > fast || (dx > size.width * 0.35f && v > -fast) -> from - 1
                         else -> from
                     }.coerceIn(0, currentPageCount - 1)
-                    scope.launch { pager.animateScrollToPage(to, -v / pageWidthNow, spring(stiffness = 500f)) }
+                    scope.launch { pager.animateScrollToPage(to, -v / pageWidthNow, 500f) }
                 }
 
                 longPress -> {
@@ -976,7 +976,8 @@ fun HomeScreen(
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val offset = page - pager.position
                     pageTransition(pageStyle, offset)
-                    translationX = pageShift(page)
+                    // whole pixels: the blur behind the icons only knows those, and would tremble against them
+                    translationX = pageShift(page).roundToInt().toFloat()
                     if (pageStyle != com.quickdrawer.app.data.PageTransition.SLIDE && offset != 0f && abs(offset) < 1f) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 }) {
                     // where the item will land

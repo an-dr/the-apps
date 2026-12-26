@@ -1,6 +1,5 @@
 package com.quickdrawer.app.ui
 
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
@@ -11,6 +10,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
+
+/**
+ * A spring for something that goes from 0 to 1 while a whole screen moves. An ordinary one counts as arrived when 1% is
+ * left and jumps the rest: that is 10 to 20 pixels of a screen, plain to see.
+ */
+internal fun restingSpring(dampingRatio: Float, stiffness: Float) = spring(dampingRatio, stiffness, visibilityThreshold = 0.0003f)
 
 /**
  * Which page of the home screen is shown and how far the next one has been pulled in. Compose's own pager measures and
@@ -31,12 +36,13 @@ class HomePages(start: Int, private val count: () -> Int) {
     /** Follows the finger by [pages]; stops at the first and the last one. */
     fun drag(pages: Float) { position = (position + pages).coerceIn(0f, last) }
 
-    /** [velocity] in pages per second: the page goes on as fast as the finger let it go. */
-    suspend fun animateScrollToPage(page: Int, velocity: Float = 0f, animationSpec: AnimationSpec<Float> = spring(stiffness = 400f)) = mutex.mutate {
+    /** [velocity] in pages per second: the page goes on as fast as the finger let it go, but never past its place. */
+    suspend fun animateScrollToPage(page: Int, velocity: Float = 0f, stiffness: Float = 400f) = mutex.mutate {
         val to = page.toFloat().coerceIn(0f, last)
         if (position == to) return@mutate
         isScrollInProgress = true
-        try { animate(position, to, velocity, animationSpec) { v, _ -> position = v.coerceIn(0f, last) } } finally { isScrollInProgress = false }
+        val most = kotlin.math.sqrt(stiffness) * kotlin.math.abs(to - position) // faster, this spring would overshoot
+        try { animate(position, to, velocity.coerceIn(-most, most), restingSpring(1f, stiffness)) { v, _ -> position = v.coerceIn(0f, last) } } finally { isScrollInProgress = false }
         position = to
     }
 
