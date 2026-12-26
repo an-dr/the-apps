@@ -117,6 +117,7 @@ import com.quickdrawer.app.Hour
 import com.quickdrawer.app.Now
 import com.quickdrawer.app.PhoneNow
 import com.quickdrawer.app.Weather
+import com.quickdrawer.app.data.OPENS_NOTHING
 import com.quickdrawer.app.data.BuiltInStyles
 import com.quickdrawer.app.data.Control
 import com.quickdrawer.app.data.OwnKind
@@ -146,7 +147,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Which styles widgets here follow, and how strong the blur behind them may be right now. */
-internal class WidgetPlace(val use: StyleUse, val editing: Boolean = false, val frost: (() -> Float)? = null, /** How much of a widget of this size is in sight. */ val seen: ((Size) -> Seen?)? = null, val onSearch: () -> Unit = {}, val onSetup: (Int) -> Unit = {})
+internal class WidgetPlace(val use: StyleUse, val editing: Boolean = false, val frost: (() -> Float)? = null, /** How much of a widget of this size is in sight. */ val seen: ((Size) -> Seen?)? = null, val onSearch: () -> Unit = {}, val onSetup: (Int) -> Unit = {}, /** Opens the app with this key, at a day or event if given; false = it is gone. */ val onOpen: (String, Intent?) -> Boolean = { _, _ -> true })
 internal val LocalWidgetPlace = compositionLocalOf { WidgetPlace(StyleUse.HOME_WIDGETS) }
 
 /** Corners of what is at the front of a stack: the app's own widgets have those of their style. */
@@ -168,7 +169,7 @@ internal fun OwnWidgetHost(id: Int) {
 }
 
 /** What a widget has to draw with. */
-private class Ink(val style: Style, val sample: Boolean) {
+private class Ink(val style: Style, val sample: Boolean, /** App a tap opens, "" for nothing, null for the usual. */ val opens: String?, val onOpen: (String, Intent?) -> Boolean) {
     val text = colourOf(style.text)
     val soft = text.copy(alpha = 0.62f)
     val faint = text.copy(alpha = 0.16f)
@@ -182,7 +183,8 @@ private class Ink(val style: Style, val sample: Boolean) {
 internal fun OwnWidgetView(
     w: OwnWidget, style: Style, modifier: Modifier = Modifier, sample: Boolean = false, frost: (() -> Float)? = null, seen: ((Size) -> Seen?)? = null, onSearch: () -> Unit = {}, onSetup: () -> Unit = {}
 ) {
-    val ink = remember(style, sample, colourOf(style.text), colourOf(style.accent)) { Ink(style, sample) }
+    val opens = StyleStore.book.opensOf(w); val place = LocalWidgetPlace.current
+    val ink = remember(style, sample, colourOf(style.text), colourOf(style.accent), opens, place) { Ink(style, sample, opens, place.onOpen) }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val least = minOf(maxWidth, maxHeight)
         // one button is a round one, like an icon
@@ -214,10 +216,10 @@ private fun BoxWithConstraintsScope.Content(w: OwnWidget, ink: Ink, onSearch: ()
         OwnKind.DAY -> Day(ink)
         OwnKind.MONTH -> Month(ink)
         OwnKind.AGENDA -> Agenda(ink)
-        OwnKind.WEATHER -> WeatherNow(ink, wide, onSetup)
-        OwnKind.FORECAST -> ForecastRow(w, ink, onSetup)
-        OwnKind.SUN -> Sun(ink, onSetup)
-        OwnKind.MOON -> Moon(ink)
+        // the whole widget, whatever it shows; asking for a place first lies on top of it
+        OwnKind.WEATHER, OwnKind.FORECAST, OwnKind.SUN, OwnKind.MOON -> BoxWithConstraints(Modifier.fillMaxSize().opens(ink, "Open the weather", usual = null), contentAlignment = Alignment.Center) {
+            when (w.kind) { OwnKind.WEATHER -> WeatherNow(ink, wide, onSetup); OwnKind.FORECAST -> ForecastRow(w, ink, onSetup); OwnKind.SUN -> Sun(ink, onSetup); else -> Moon(ink) }
+        }
         OwnKind.CONTROLS -> ControlGrid(w.controls.ifEmpty { listOf(Control.TORCH) }, ink)
         OwnKind.BUTTON -> ControlButton(w.controls.firstOrNull() ?: Control.TORCH, ink, Modifier.fillMaxSize(), plain = true)
         OwnKind.VOLUME -> Volume(ink)
@@ -269,6 +271,17 @@ private fun Small(text: String, ink: Ink, modifier: Modifier = Modifier, colour:
 
 private fun Modifier.tap(ink: Ink, what: String, action: () -> Unit) = if (ink.sample) this else clickable(onClickLabel = what, onClick = action)
 
+/**
+ * A tap opens the app chosen for this widget, else does the [usual] thing, if there is one. [at]: the day or event the
+ * app should show.
+ */
+private fun Modifier.opens(ink: Ink, what: String, at: () -> Intent? = { null }, usual: (() -> Unit)?) = when {
+    ink.sample || ink.opens == OPENS_NOTHING || (ink.opens == null && usual == null) -> this
+    else -> clickable(onClickLabel = if (ink.opens == null) what else "Open the app") { if (ink.opens == null || !ink.onOpen(ink.opens, at())) usual?.invoke() }
+}
+private fun Modifier.opensClock(ink: Ink, ctx: Context) = opens(ink, "Open the clock") { PhoneNow.open(ctx, PhoneNow.alarmsIntent()) }
+private fun Modifier.opensCalendar(ink: Ink, ctx: Context) = opens(ink, "Open the calendar", { PhoneNow.dayIntent() }) { PhoneNow.open(ctx, PhoneNow.dayIntent()) }
+
 private fun day(d: DayOfWeek, short: Boolean = false) = d.getDisplayName(if (short) DateStyle.SHORT else DateStyle.FULL, Locale.getDefault())
 private fun month(t: ZonedDateTime) = t.month.getDisplayName(DateStyle.FULL, Locale.getDefault())
 
@@ -296,7 +309,7 @@ private fun Ask(text: String, ink: Ink, action: () -> Unit) = Box(Modifier.fillM
 @Composable
 private fun Clock(ink: Ink, wide: Boolean) {
     val ctx = LocalContext.current; val t = now(ink); val format = clockFormat(ink)
-    Column(Modifier.fillMaxSize().tap(ink, "Open the clock") { PhoneNow.openClock(ctx) }.padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().opensClock(ink, ctx).padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (wide) Big(format.format(t), ink, Modifier.weight(1f).fillMaxWidth())
         else format.format(t).split(":").forEachIndexed { i, part -> Big(part, ink, Modifier.weight(1f).fillMaxWidth(), if (i == 1) ink.accent else ink.text) }
         Small("${day(t.dayOfWeek)}, ${t.dayOfMonth} ${month(t)}", ink, Modifier.padding(top = 4.dp), size = 13)
@@ -306,7 +319,7 @@ private fun Clock(ink: Ink, wide: Boolean) {
 @Composable
 private fun Analogue(ink: Ink) {
     val ctx = LocalContext.current; val t = now(ink)
-    Canvas(Modifier.fillMaxSize().tap(ink, "Open the clock") { PhoneNow.openClock(ctx) }.semantics { contentDescription = "${t.hour}:${"%02d".format(t.minute)}" }.padding(12.dp)) {
+    Canvas(Modifier.fillMaxSize().opensClock(ink, ctx).semantics { contentDescription = "${t.hour}:${"%02d".format(t.minute)}" }.padding(12.dp)) {
         val r = size.minDimension / 2; val c = Offset(size.width / 2, size.height / 2)
         fun at(turn: Double, far: Float) = c + Offset((sin(turn * 2 * Math.PI) * r * far).toFloat(), (-cos(turn * 2 * Math.PI) * r * far).toFloat())
         for (i in 0 until 60) {
@@ -325,7 +338,7 @@ private fun World(w: OwnWidget, ink: Ink, onSetup: () -> Unit) {
     val zone = remember(w.zone) { runCatching { ZoneId.of(w.zone) }.getOrNull() } ?: if (ink.sample) ZoneId.of("Asia/Tokyo") else return Ask("Tap to choose a city", ink, onSetup)
     val here = now(ink); val there = here.withZoneSameInstant(zone)
     val hours = (there.offset.totalSeconds - here.offset.totalSeconds) / 3600f
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().opensClock(ink, LocalContext.current).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Small(zone.id.substringAfterLast('/').replace('_', ' '), ink)
         Big(clockFormat(ink).format(there), ink, Modifier.weight(1f).fillMaxWidth(), align = TextAlign.Start)
         Small((if (hours == 0f) "Same time" else (if (hours > 0) "+" else "−") + (if (hours % 1 == 0f) "${kotlin.math.abs(hours.toInt())}" else "${kotlin.math.abs(hours)}") + " h") + if (there.toLocalDate() != here.toLocalDate()) ", ${day(there.dayOfWeek, true)}" else "", ink, size = 11)
@@ -335,7 +348,7 @@ private fun World(w: OwnWidget, ink: Ink, onSetup: () -> Unit) {
 @Composable
 private fun DateLine(ink: Ink, wide: Boolean) {
     val ctx = LocalContext.current; val t = now(ink)
-    val box = Modifier.fillMaxSize().tap(ink, "Open the calendar") { PhoneNow.openCalendar(ctx) }.padding(horizontal = 14.dp, vertical = 10.dp)
+    val box = Modifier.fillMaxSize().opensCalendar(ink, ctx).padding(horizontal = 14.dp, vertical = 10.dp)
     if (wide) Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Big("${t.dayOfMonth}", ink, Modifier.fillMaxHeight().weight(0.42f), ink.accent)
         Column(Modifier.weight(0.58f)) { Small(day(t.dayOfWeek), ink, colour = ink.text, size = 15); Small(month(t), ink, size = 13) }
@@ -347,7 +360,7 @@ private fun DateLine(ink: Ink, wide: Boolean) {
 @Composable
 private fun Day(ink: Ink) {
     val ctx = LocalContext.current; val t = now(ink)
-    Column(Modifier.fillMaxSize().tap(ink, "Open the calendar") { PhoneNow.openCalendar(ctx) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().opensCalendar(ink, ctx).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Small(day(t.dayOfWeek, true), ink, colour = ink.accent, size = 11); Big("${t.dayOfMonth}", ink, Modifier.weight(1f).fillMaxWidth())
     }
 }
@@ -359,7 +372,7 @@ private fun Month(ink: Ink) {
     val start = if (ink.sample) DayOfWeek.MONDAY else WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val before = (first.dayOfWeek.value - start.value + 7) % 7
     val weeks = (before + first.lengthOfMonth() + 6) / 7
-    Column(Modifier.fillMaxSize().tap(ink, "Open the calendar") { PhoneNow.openCalendar(ctx) }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().opensCalendar(ink, ctx).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Small(month(today), ink, Modifier.padding(start = 6.dp, bottom = 2.dp), ink.text, size = 14)
         Row(Modifier.fillMaxWidth()) { for (i in 0..6) Small(day(start.plus(i.toLong()), true).take(2), ink, Modifier.weight(1f), size = 9, align = TextAlign.Center) }
         for (week in 0 until weeks) Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -387,12 +400,12 @@ private fun BoxWithConstraintsScope.Agenda(ink: Ink) {
     var events by remember { mutableStateOf<List<Event>?>(if (ink.sample) sampleEvents(t) else null) }
     if (!ink.sample) LaunchedEffect(t, room) { events = withContext(Background.dispatcher) { PhoneNow.events(ctx, room) } }
     val list = events ?: return
-    Column(Modifier.fillMaxSize().tap(ink, "Open the calendar") { PhoneNow.openCalendar(ctx) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+    Column(Modifier.fillMaxSize().opensCalendar(ink, ctx).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         if (list.isEmpty()) Small("Nothing in the next two weeks", ink, size = 13)
         list.take(room).forEach { e ->
             val at = java.time.Instant.ofEpochMilli(e.begin).atZone(t.zone)
             val when_ = when (at.toLocalDate()) { t.toLocalDate() -> "Today"; t.toLocalDate().plusDays(1) -> "Tomorrow"; else -> if (at < t) "Now" else "${day(at.dayOfWeek, true)} ${at.dayOfMonth}" }
-            Row(Modifier.fillMaxWidth().tap(ink, "Open") { PhoneNow.openEvent(ctx, e) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().opens(ink, "Open", { PhoneNow.eventIntent(e) }) { PhoneNow.open(ctx, PhoneNow.eventIntent(e)) }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(4.dp, 28.dp).clip(CircleShape).background(if (e.colour == 0) ink.accent else Color(e.colour).copy(alpha = 1f)))
                 Spacer(Modifier.width(10.dp))
                 Column { Small(e.title, ink, colour = ink.text, size = 13); Small(when_ + if (e.allDay) "" else ", ${format.format(at)}", ink, size = 11) }
@@ -407,7 +420,7 @@ private fun sampleEvents(t: ZonedDateTime) = listOf("Coffee with Eva" to 2L, "De
 private fun NextAlarm(ink: Ink) {
     val ctx = LocalContext.current; val t = now(ink)
     val at = if (ink.sample) t.plusHours(21).withMinute(30) else PhoneNow.nextAlarm(ctx)
-    Row(Modifier.fillMaxSize().tap(ink, "Open alarms") { PhoneNow.openClock(ctx) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxSize().opens(ink, "Open alarms", { PhoneNow.alarmsIntent() }) { PhoneNow.open(ctx, PhoneNow.alarmsIntent()) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Alarm, null, tint = ink.accent, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(10.dp))
         if (at == null) Small("No alarm", ink, size = 14)
         else Column(Modifier.fillMaxHeight()) { Big(clockFormat(ink).format(at), ink, Modifier.weight(1f).fillMaxWidth(), align = TextAlign.Start); Small(if (at.toLocalDate() == t.toLocalDate()) "Today" else day(at.dayOfWeek), ink, size = 11) }
@@ -419,7 +432,7 @@ private fun Countdown(w: OwnWidget, ink: Ink, onSetup: () -> Unit) {
     if (w.day == 0L && !ink.sample) return Ask("Tap to choose a date", ink, onSetup)
     now(ink) // a new day changes it
     val days = if (ink.sample) 42 else daysUntil(w.day)
-    Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().opensCalendar(ink, LocalContext.current).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Big("${kotlin.math.abs(days)}", ink, Modifier.weight(1f).fillMaxWidth(), ink.accent)
         Small(if (days == 0L) "Today" else (if (kotlin.math.abs(days) == 1L) "day" else "days") + if (days < 0) " since" else " to go", ink)
         val name = w.text.ifBlank { if (ink.sample) "Holiday" else "" }
@@ -430,7 +443,7 @@ private fun Countdown(w: OwnWidget, ink: Ink, onSetup: () -> Unit) {
 @Composable
 private fun Year(ink: Ink) {
     val t = now(ink); val all = t.toLocalDate().lengthOfYear(); val passed = t.dayOfYear
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().opensCalendar(ink, LocalContext.current).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Canvas(Modifier.weight(1f).fillMaxWidth()) {
             // as many columns as make the dots' spacing equal both ways
             var columns = 1
@@ -639,7 +652,7 @@ private fun BatteryLevel(ink: Ink) {
     var b by remember { mutableStateOf(if (ink.sample) PhoneNow.Battery(76, true, false) else PhoneNow.battery(ctx)) }
     if (!ink.sample) Listen(Intent.ACTION_BATTERY_CHANGED) { b = PhoneNow.batteryOf(it) }
     val now = b ?: return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Small("Battery unknown", ink) }
-    Row(Modifier.fillMaxSize().tap(ink, "Battery settings") { PhoneNow.open(ctx, Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxSize().opens(ink, "Battery settings") { PhoneNow.open(ctx, Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.fillMaxHeight().aspectRatio(1f, true), contentAlignment = Alignment.Center) {
             Ring(now.percent / 100f, ink, Modifier.fillMaxSize(), if (now.percent <= 15 && !now.charging) Color(0xFFF05D5E) else ink.accent)
             if (now.charging) Icon(Icons.Rounded.Bolt, null, tint = ink.text, modifier = Modifier.fillMaxSize(0.42f))
@@ -653,7 +666,7 @@ private fun BatteryLevel(ink: Ink) {
 private fun Storage(ink: Ink) {
     val ctx = LocalContext.current; val t = now(ink)
     val rows = remember(t) { if (ink.sample) listOf(Triple("Storage", 91L, 128L), Triple("Memory", 5L, 8L)) else listOf("Storage" to PhoneNow.storage(ctx), "Memory" to PhoneNow.memory(ctx)).map { (n, v) -> Triple(n, v.first shr 30, (v.second shr 30).coerceAtLeast(1)) } }
-    Column(Modifier.fillMaxSize().tap(ink, "Storage settings") { PhoneNow.open(ctx, Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+    Column(Modifier.fillMaxSize().opens(ink, "Storage settings") { PhoneNow.open(ctx, Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         rows.forEach { (name, used, all) ->
             Column {
                 Row { Small(name, ink, Modifier.weight(1f), ink.text); Small("$used / $all GB", ink, size = 11) }
@@ -666,12 +679,12 @@ private fun Storage(ink: Ink) {
 @Composable
 private fun Note(w: OwnWidget, ink: Ink, onSetup: () -> Unit) {
     val text = w.text.ifBlank { if (ink.sample) "Water the plants" else return Ask("Tap to write a note", ink, onSetup) }
-    Box(Modifier.fillMaxSize().tap(ink, "Change the note", onSetup).padding(14.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().opens(ink, "Change the note", usual = onSetup).padding(14.dp), contentAlignment = Alignment.Center) {
         BasicText(text, style = TextStyle(color = ink.text, fontFamily = ink.family, fontWeight = ink.weight, textAlign = TextAlign.Center), autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 28.sp, stepSize = 1.sp), overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun SearchBar(ink: Ink, onSearch: () -> Unit) = Row(Modifier.fillMaxSize().tap(ink, "Search", onSearch).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-    Icon(Icons.Rounded.Search, null, tint = ink.accent, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)); Small("Search apps", ink, size = 15)
+private fun SearchBar(ink: Ink, onSearch: () -> Unit) = Row(Modifier.fillMaxSize().opens(ink, "Search", usual = onSearch).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(Icons.Rounded.Search, null, tint = ink.accent, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)); Small(if (ink.opens.isNullOrEmpty()) "Search apps" else "Search", ink, size = 15)
 }

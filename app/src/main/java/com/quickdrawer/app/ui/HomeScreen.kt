@@ -932,7 +932,7 @@ fun HomeScreen(
                     return Seen(if (item.stack.size < 2) null else Rect(Offset(-x, 0f), full), cutAt(item.page, geo.box(item).topLeft + Offset(room + x, room)))
                 }
                 val view: @Composable (Int) -> Unit = { id ->
-                    if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item, id, geo, cutAt) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, seen = { full -> seenOf(item, id, full) }, onSearch = slide::search, onSetup = { settingUp = it }) }) { OwnWidgetHost(id) }
+                    if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item, id, geo, cutAt) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, seen = { full -> seenOf(item, id, full) }, onSearch = slide::search, onSetup = { settingUp = it }, onOpen = { key, day -> appOfNow(key)?.let { a -> openFromWidget(ctx, a, day) { launchFrom(it, item.id, null) } } != null }) }) { OwnWidgetHost(id) }
                     else BlurredWidget(
                         id, layout.blurOf(id), look = blurring == id, view = { widgetViews[id] },
                         atRest = {
@@ -1099,7 +1099,7 @@ fun HomeScreen(
                 drawerBorderFor(config), onChange = { onLayoutNow(layoutNow.withBlur(id, it)) }, onDismiss = { blurring = null }
             )
         }
-        settingUp?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS) { settingUp = null } }
+        settingUp?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS, apps) { settingUp = null } }
         if (picking) WidgetPicker(ownStyle = StyleStore.book.of(StyleUse.HOME_WIDGETS), onOwn = { kind ->
             picking = false
             val id = StyleStore.add(ctx, kind)

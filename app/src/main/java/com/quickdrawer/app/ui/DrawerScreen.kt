@@ -632,7 +632,10 @@ fun DrawerScreen(
                 val gridPane: @Composable (Modifier) -> Unit = { paneModifier ->
                     val toggle: (AppItem) -> Unit = { a -> selected = if (a.key in selected) selected - a.key else selected + a.key }
                     val dashBlock: @Composable (String, com.quickdrawer.app.data.DashStrip?, androidx.compose.ui.unit.Dp, androidx.compose.foundation.gestures.ScrollableState?) -> Unit = { catId, strip, cell, scroll ->
-                        val placeHere = remember { WidgetPlace(StyleUse.DRAWER_WIDGETS, onSearch = { searchOpen = true }, onSetup = { settingUp = it }) }
+                        val openNow by androidx.compose.runtime.rememberUpdatedState { key: String, day: android.content.Intent? ->
+                            apps.saved(key)?.let { a -> openFromWidget(context, a, day) { launchIfNormal(it, null) } } != null
+                        }
+                        val placeHere = remember { WidgetPlace(StyleUse.DRAWER_WIDGETS, onSearch = { searchOpen = true }, onSetup = { settingUp = it }, onOpen = { key, day -> openNow(key, day) }) }
                         androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides placeHere) {
                         Dashboard(
                             items = config.dash.filter { it.groupId == catId },
@@ -1172,7 +1175,7 @@ fun DrawerScreen(
         )
     }
 
-    settingUp?.let { OwnWidgetEditor(it, StyleUse.DRAWER_WIDGETS) { settingUp = null } }
+    settingUp?.let { OwnWidgetEditor(it, StyleUse.DRAWER_WIDGETS, apps) { settingUp = null } }
     widgetPickerFor?.let { gid ->
         WidgetPicker(
             ownStyle = StyleStore.book.of(StyleUse.DRAWER_WIDGETS),
