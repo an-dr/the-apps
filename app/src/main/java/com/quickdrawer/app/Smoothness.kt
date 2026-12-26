@@ -22,7 +22,7 @@ object Smoothness {
             this.app + (app - this.app) / (frames + 1), this.gpu + (gpu - this.gpu) / (frames + 1), maxOf(slowest, all)
         )
         override fun toString() = if (frames == 0) "Nothing measured yet" else
-            "$frames frames, ${Math.round(late * 100f / frames)}% late\nApp %.1f ms, graphics %.1f ms, slowest %.0f ms".format(java.util.Locale.ROOT, app, gpu, slowest)
+            "$frames frames, ${Math.round(late * 100f / frames)}%% late\nApp %.1f ms, graphics %.1f ms, slowest %.0f ms".format(java.util.Locale.ROOT, app, gpu, slowest)
     }
 
     var on by mutableStateOf(false)

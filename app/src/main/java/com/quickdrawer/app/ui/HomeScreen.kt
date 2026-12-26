@@ -7,6 +7,8 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -990,10 +992,13 @@ fun HomeScreen(
             } }
             val dots: @Composable () -> Unit = {
                 repeat(pageCount) {
-                    val here = it == pager.currentPage
-                    val dot by animateFloatAsState(if (here) 1f else 0f, spring(stiffness = 500f), label = "dot")
-                    val long = (6 + 12 * dot).dp
-                    Box(Modifier.size(if (turn == Turn.NONE) long else 6.dp, if (turn == Turn.NONE) 6.dp else long).clip(CircleShape).background(Color.White.copy(alpha = 0.4f + 0.55f * dot)))
+                    // they go along with the finger, without composing anything
+                    val dot = { (1f - abs(it - pager.position)).coerceAtLeast(0f) }
+                    Box(Modifier.layout { m, _ ->
+                        val long = (6 + 12 * dot()).dp.roundToPx(); val short = 6.dp.roundToPx()
+                        val p = m.measure(if (turn == Turn.NONE) androidx.compose.ui.unit.Constraints.fixed(long, short) else androidx.compose.ui.unit.Constraints.fixed(short, long))
+                        layout(p.width, p.height) { p.place(0, 0) }
+                    }.drawBehind { drawRoundRect(Color.White, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension / 2), alpha = 0.4f + 0.55f * dot()) })
                 }
             }
             if (pageCount > 1) when (turn) {

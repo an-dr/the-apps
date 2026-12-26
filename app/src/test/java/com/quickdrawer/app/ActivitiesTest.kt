@@ -360,10 +360,10 @@ class ActivitiesTest {
         val recomposer = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0).findViewTreeCompositionContext() as? androidx.compose.runtime.Recomposer
         val root = ui.onAllNodes(isRoot())[0]; ui.mainClock.autoAdvance = false
         fun cost(from: Offset, step: Offset): Pair<Int, Long> {
-            var notes = 0; val stop = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { s, _ -> notes += s.size }
-            root.performTouchInput { down(from); moveBy(step); moveBy(step) }; go(50); notes = 0; val before = recomposer?.changeCount ?: 0
+            var notes = 0; val kinds = HashMap<String, Int>(); val stop = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { s, _ -> notes += s.size; s.forEach { kinds.merge(it.toString().substringBefore("@").take(90), 1, Int::plus) } }
+            root.performTouchInput { down(from); moveBy(step); moveBy(step) }; go(50); notes = 0; kinds.clear(); val before = recomposer?.changeCount ?: 0
             repeat(20) { root.performTouchInput { moveBy(step) }; go(16) }
-            val all = notes / 20 to (recomposer?.changeCount ?: 0) - before; stop.dispose(); root.performTouchInput { up() }; go(1500); return all
+            val all = notes / 20 to (recomposer?.changeCount ?: 0) - before; stop.dispose(); System.err.println("PERF kinds $kinds"); root.performTouchInput { up() }; go(1500); return all
         }
         val size = root.fetchSemanticsNode().boundsInRoot; val low = Offset(size.width * 0.9f, size.height * 0.8f)
         val pages = cost(low, Offset(-size.width / 32, 0f)); val drawer = cost(low, Offset(0f, -size.height / 40)); val known = recomposer != null
