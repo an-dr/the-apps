@@ -27,6 +27,7 @@ import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.TileShape
 import kotlin.math.abs
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -485,36 +486,49 @@ class HomeScreenTest : ScreenTest() {
     }
 
     @Test fun otherAppsWidgetsGetBlurWhereTheyAreSeeThrough() {
-        var alpha = 150; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear()
-        WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), alpha)) }
+        var alpha = 150; var photo = false; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear()
+        WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), alpha).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x + y) % 256)) }) }
         try {
             Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); val all = regions(); open(); val on = cell(0.5f, 2.5f)
             assertEquals(0, looks); assertTrue(all.isEmpty()) // nothing happens unless asked for
             fun slide(i: Int, to: Float) { ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[i].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(to) }; go(900); drawOnGpu() }
             // the picture is examined in the background
             fun until(what: () -> Boolean) { for (i in 1..40) { if (what()) return; Thread.sleep(20); go(400) }; assertTrue(what()) }
-            hold(on); press("Blur behind it"); until { WidgetPlates.found[5] != null }; assertShows("Off")
-            slide(0, 24f); assertEquals(24, layout.blurOf(5).radius)
+            hold(on); press("Background and blur"); until { WidgetPlates.found[5] != null }; assertShows("Off")
+            slide(1, 24f); assertEquals(24, layout.blurOf(5).radius)
             val b = all.last { it.inPicture }.bounds; val w = Phone.ctx.resources.displayMetrics.density.let { (cellW() * 2 - 8 * it) }
             assertEquals(10, b.left); assertEquals(10, b.top); assertTrue("$b $w", b.width() < w); assertEquals(255, all.last().strength)
-            press("Whole widget"); drawOnGpu(); assertEquals(0, all.last { it.inPicture }.bounds.left); slide(1, 40f); assertEquals(40, layout.blurOf(5).corners)
-            press("Its background"); press("Done"); assertGone("Blur behind the widget")
-            // the app draws it solid now
-            alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5] == null }
-            hold(on); press("Blur behind it"); assertTrue(ui.onAllNodes(androidx.compose.ui.test.hasText("No see-through background", substring = true)).fetchSemanticsNodes().isNotEmpty())
-            slide(0, 0f); press("Done"); change { layout = layout.copy(widgetBlurs = layout.widgetBlurs + (99 to com.quickdrawer.app.data.WidgetBlur(3))).withBlur(5, com.quickdrawer.app.data.WidgetBlur(9)) }
+            press("Behind all of it"); drawOnGpu(); assertEquals(0, all.last { it.inPicture }.bounds.left); slide(2, 40f); assertEquals(40, layout.blurOf(5).corners)
+            press("Behind its background"); press("Done"); assertGone("Behind all of it")
+            // the app draws it solid now: no blur to be seen, until its background is made see-through
+            alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5]?.through == false }; assertNotNull(WidgetPlates.found[5]!!.colour)
+            hold(on); press("Background and blur"); assertShows("Its background is solid", true); press("Make it see-through and readable")
+            assertEquals(40, layout.blurOf(5).solid); assertEquals(24, layout.blurOf(5).radius); drawOnGpu(); assertTrue(all.last().inPicture)
+            slide(0, 15f); assertShows("hard to read", true); slide(0, 100f); assertShows("As it is")
+            // a photo has no background colour
+            photo = true; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); press("Done"); go(1500); until { WidgetPlates.found[5].let { it != null && it.colour == null } }
+            hold(on); press("Background and blur"); assertShows("No single background colour", true)
+            slide(1, 0f); press("Done"); change { layout = layout.copy(widgetBlurs = layout.widgetBlurs + (99 to com.quickdrawer.app.data.WidgetBlur(3))).withBlur(5, com.quickdrawer.app.data.WidgetBlur(9)) }
             assertEquals(setOf(5), layout.widgetBlurs.keys)
         } finally { WidgetPlates.copy = real; WidgetPlates.found.clear() }
     }
 
     @Test fun backgroundsOfWidgetsAreFound() {
-        fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height) { x, y -> b.getPixel(x, y) ushr 24 }
+        fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height) b::getPixel
         val p = plate(widgetPicture(400, 300, 120))!!; val size = androidx.compose.ui.geometry.Size(400f, 300f)
         p.within(size).run { assertEquals(10f, left, 1f); assertEquals(10f, top, 1f); assertEquals(390f, right, 1f); assertEquals(290f, bottom, 1f) }
         assertEquals(40f, p.corners * 280f, 5f); assertEquals(590f, p.within(androidx.compose.ui.geometry.Size(600f, 300f)).right, 1f)
-        assertNull(plate(widgetPicture(400, 300, 255))); assertNull(plate(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
+        assertTrue(p.through); plate(widgetPicture(400, 300, 255))!!.run { assertFalse(through); assertEquals(0xFF141414.toInt(), colour) }; assertNull(plate(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
         assertNull(plate(widgetPicture(20, 20, 120))); assertNull(plateOf(100, 100) { _, _ -> 0 })
-        assertNull(plateOf(400, 300) { x, _ -> if (x in 150..250) 0 else 120 }) // two cards
+        assertNull(plateOf(400, 300) { x, _ -> if (x in 150..250) 0 else 120 shl 24 }) // two cards
+    }
+
+    @Test fun howSeeThroughAWidgetCanBe() {
+        val white = Color.White; val black = Color.Black; val dark = 0xFF1C1C1C.toInt(); val light = 0xFFF2F2F2.toInt()
+        assertEquals(40, Veil.readable(dark, emptyList())); assertEquals(40, Veil.readable(dark, listOf(black, Color(0xFF0B4545))))
+        val onWhite = Veil.readable(dark, listOf(black, white)); assertTrue("$onWhite", onWhite in 60..75) // the worst colour counts
+        assertEquals(40, Veil.readable(light, listOf(white))); assertTrue(Veil.readable(light, listOf(black)) in 45..75)
+        assertNull(Veil.of(dark, 1f)); assertNotNull(Veil.of(dark, 0.5f)) // also checks that the shader compiles
     }
 
     /** An animation that ends before it has arrived makes everything jump into place at the very end. */

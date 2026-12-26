@@ -40,9 +40,12 @@ data class HomeItem(
 @Serializable
 enum class BlurArea { BACKGROUND, ALL }
 
-/** Blur of the wallpaper behind one widget; [radius] in dp, 0 = none. [corners] are for [BlurArea.ALL]. */
+/**
+ * What is behind the content of one widget of another app. Blur of the wallpaper: [radius] in dp, 0 = none; [corners]
+ * are for [BlurArea.ALL]. [solid]: percent of the widget's own background that stays, 100 = as its app draws it.
+ */
 @Serializable
-data class WidgetBlur(val radius: Int = 0, val area: BlurArea = BlurArea.BACKGROUND, val corners: Int = 24)
+data class WidgetBlur(val radius: Int = 0, val area: BlurArea = BlurArea.BACKGROUND, val corners: Int = 24, val solid: Int = 100)
 
 /** The whole home screen. Every change returns a new layout, or null when it can't be done. */
 @Serializable
