@@ -26,8 +26,7 @@ Widgets come from different apps, and each brings its own background. On the hom
 
 <img src="docs/images/glass-icons.jpg" width="100%" alt="Frosted glass icons in different sizes and shapes, above a dock of icons in the same style">
 
-> [!NOTE]
-> Making other apps' widgets see-through needs Android 13. The blur needs [access to your wallpaper](#-configuration). A widget whose background is a photo keeps it, but can still get an outline.
+**Good to know:** making other apps' widgets see-through needs Android 13. The blur needs [access to your wallpaper](#-configuration). A widget whose background is a photo keeps it, but can still get an outline.
 
 ## 🗂️ A drawer in groups
 
