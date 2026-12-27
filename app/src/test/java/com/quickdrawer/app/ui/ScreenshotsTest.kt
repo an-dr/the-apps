@@ -189,7 +189,7 @@ class ScreenshotsTest : DrawerTest() {
 
     @Test fun widgetBlurPanel() {
         ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { WidgetBlurPanel(5, "Tasks", com.quickdrawer.app.data.WidgetBlur(24, com.quickdrawer.app.data.BlurArea.ALL), false, null, {}, {}) } }
-        settle(900); shoot("blur-panel")
+        settle(900); shoot("blur-panel"); tap("Behind all of it")
     }
 
     /** What flies along with a closing app takes the place of the real icon, so where it lands nothing may change. */
