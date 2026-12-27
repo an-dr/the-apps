@@ -27,11 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -131,19 +134,57 @@ private fun tileIconLook(shape: TileShape?, square: Boolean, cfg: DrawerConfig) 
 internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, icon: ImageBitmap) {
     val all = Rect(Offset.Zero, size)
     if (shape == null && nearlySquare(size.width / size.height)) return picture(icon, all.square())
-    val artwork = hasArtwork(cfg)
-    val fill = if (hasPlate(cfg)) plateColour(cfg) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else if (cfg.plateType == PlateType.OUTLINE) Color.Transparent else Color.Black.copy(alpha = 0.35f)
     // without one of its own it has the shape of all icons
     val side = size.minDimension.toDp()
     val outline = (if (shape == null) cornered(cfg.iconShape, side) else tileShape(shape, cfg, side)).createOutline(size, layoutDirection, this)
+    val look = tileLook(app, cfg, icon)
     clipPath(Path().apply { addOutline(outline) }) {
-        drawRect(fill)
+        drawRect(look.fill)
+        picture(icon, all.square().scaled(look.scale))
+        // half of the line is cut off
+        if (look.line > 0f) drawOutline(outline, look.lineColour, style = Stroke(look.line * density * 2))
+    }
+}
+
+/** What [appTile] fills its shape with: [scale] is the size of the icon in it, [line] the width of the outline in dp. */
+private class TileLook(val fill: Color, val scale: Float, val artwork: Boolean, val line: Float, val lineColour: Color)
+
+private fun tileLook(app: AppEntry, cfg: DrawerConfig, icon: ImageBitmap): TileLook {
+    val artwork = hasArtwork(cfg); val plate = hasPlate(cfg); val lined = cfg.plateType == PlateType.OUTLINE || cfg.plateType == PlateType.FILL_OUTLINE
+    return TileLook(
+        if (plate) plateColour(cfg) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else if (lined) Color.Transparent else Color.Black.copy(alpha = 0.35f),
         // slightly larger than the tile is high: the artwork's own rounded corners stay outside
         // the symbol is as large on its plate as on that of any other icon
-        picture(icon, all.square().scaled(if (artwork) 1.06f else if (hasPlate(cfg)) cfg.iconScale.coerceAtMost(1f) else 0.62f))
-        // the line of all icons, as wide as on those; half of it is cut off
-        if (cfg.plateType == PlateType.OUTLINE || cfg.plateType == PlateType.FILL_OUTLINE)
-            drawOutline(outline, colourOf(cfg.themedOutlineColor), style = androidx.compose.ui.graphics.drawscope.Stroke(cfg.iconSize.dp.toPx() * 0.022f * cfg.themedOutline.coerceAtLeast(0.3f) * 2))
+        if (artwork) 1.06f else if (plate) cfg.iconScale.coerceAtMost(1f) else 0.62f, artwork,
+        // the line of all icons, as wide as on those
+        if (lined) cfg.iconSize * 0.022f * cfg.themedOutline.coerceAtLeast(0.3f) else 0f, colourOf(cfg.themedOutlineColor)
+    )
+}
+
+/** The tile an app is opened from, for those that aren't simply a big icon. */
+class StartTile internal constructor(internal val app: AppEntry, internal val shape: TileShape?, internal val cfg: DrawerConfig, internal val icon: ImageBitmap) {
+    /** Where it is within its [place]. */
+    internal fun at(place: Rect) = if (nearlySquare(place.width / place.height)) place.square() else place
+
+    internal fun corner(at: Rect) = at.minDimension * if (shape == null) cornerOf(cfg.iconShape) else tileCorner(shape, cfg)
+
+    companion object {
+        internal fun of(app: AppEntry, shape: TileShape?, cfg: DrawerConfig, icon: ImageBitmap?, place: Rect?) =
+            if (icon == null || place == null || shape == null && nearlySquare(place.width / place.height)) null else StartTile(app, shape, cfg, icon)
+    }
+}
+
+/** [tile] on its way ([p] from 0 to 1) from [from] to [end], the sheet of its app in [colour]; at 0 it is [appTile]. */
+internal fun DrawScope.growingTile(tile: StartTile, from: Rect, end: Rect, corner: Float, p: Float, colour: Color, iconEnd: Float) {
+    val look = tileLook(tile.app, tile.cfg, tile.icon)
+    val round = RoundRect(end, androidx.compose.ui.geometry.CornerRadius(corner.coerceAtMost(end.minDimension / 2)))
+    val path = Path().apply { addRoundRect(round) }
+    clipPath(path) {
+        drawRect(lerp(look.fill, colour, (p * 4f).coerceIn(0f, 1f)), end.topLeft, end.size)
+        val start = from.minDimension * look.scale; val side = start + (iconEnd * look.scale.coerceAtMost(1f) - start) * p
+        // artwork ran on into the tile; now that this changes its colour, it becomes an icon again
+        picture(tile.icon, Rect(end.center - Offset(side / 2, side / 2), Size(side, side)), if (look.artwork && p > 0f) RoundedCornerShape((side * 0.25f * (p * 4f).coerceAtMost(1f)).toDp()) else null)
+        if (look.line > 0f && p < 0.5f) drawPath(path, look.lineColour, 1f - p * 2f, Stroke(look.line * density * 2))
     }
 }
 

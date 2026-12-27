@@ -15,10 +15,10 @@ import com.quickdrawer.app.data.DrawerConfig
 private const val HEAD_START = 48L
 
 /** Opens an app or a shortcut; [from] is its icon on the screen. */
-fun Activity.launchEntry(entry: AppEntry, from: Rect?, opening: AppOpening = AppOpening.SYSTEM, look: DrawerConfig = DrawerConfig()) {
+fun Activity.launchEntry(entry: AppEntry, from: Rect?, opening: AppOpening = AppOpening.SYSTEM, look: DrawerConfig = DrawerConfig(), tile: com.quickdrawer.app.ui.StartTile? = null) {
     if (this is OpensApps) {
         if (opening.drawn && from != null) {
-            opener.open(entry, from, look, opening)
+            opener.open(entry, from, look, opening, tile)
             window.decorView.postDelayed({ start(entry, opening) }, HEAD_START)
             return
         }

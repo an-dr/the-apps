@@ -209,6 +209,10 @@ class HomeIcons {
     internal var find: (android.content.ComponentName, android.os.UserHandle, Int?) -> Landing? = { _, _, _ -> null }
     internal var onLanded: () -> Unit = {}
 
+    /** The tile of the app that is being opened, if it has a shape of its own. */
+    var start: StartTile? = null
+        internal set
+
     /**
      * What the closing [app] should shrink into; the home screen hides it until [landed]. Null if nothing is in view.
      * [widget]: the one the app was opened from, if it was.
@@ -446,6 +450,7 @@ fun HomeScreen(
         commit(layoutNow.remove(item.id))
     }
     fun launchFrom(app: AppEntry, id: String, from: Rect? = iconBounds[id]?.inWindow) {
+        icons.start = layoutNow.items.firstOrNull { it.id == id && it.isApp }?.let { StartTile.of(app, it.shape, configNow, tileIcons[id].takeIf { _ -> it.isTile || it.shape != null }, from) }
         onLaunchNow(app, from)
         if (!animateNow) return
         launching = id; openedFrom = id; popped = null

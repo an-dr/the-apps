@@ -9,6 +9,9 @@ import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -266,6 +269,18 @@ class ScreenshotsTest : DrawerTest() {
         for (s in com.quickdrawer.app.data.AppOpening.entries.filter { it.drawn && it != com.quickdrawer.app.data.AppOpening.GROW }) {
             settle(2500); style = s; ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; settle(60); shoot("sheet-${s.name.lowercase()}")
         }
+    }
+
+    /** Out of icons with a shape of their own. */
+    @Test fun openingTiles() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }; val o = com.quickdrawer.app.AppOpener(); val icons = HomeIcons()
+        var c by androidx.compose.runtime.mutableStateOf(com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }.icons(config))
+        val layout = HomeLayout(items = listOf(HomeItem("a", x = 0, y = 4, w = 4, h = 1, appKey = all[0].key()), HomeItem("b", x = 0, y = 1, w = 2, h = 2, shape = com.quickdrawer.app.data.TileShape.CIRCLE, appKey = all[1].key())))
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, layout, {}, 0, 1, DrawerSlide(), { a, r -> o.open(a, r!!, c, com.quickdrawer.app.data.AppOpening.GROW, icons.start) }, {}, {}, { _, _, _ -> }, icons = icons); OpeningLayer(o, all) } }
+        settle(1500); byHand()
+        for ((k, n) in listOf(0, 1).withIndex()) { val at = centre(icon(labels[n])); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; repeat(3) { settle(30); shoot("tile-sheet-$k$it") }; settle(3000) }
+        c = config.copy(plateType = com.quickdrawer.app.data.PlateType.NONE, iconContent = com.quickdrawer.app.data.IconContent.FULL); settle(1500)
+        val at = centre(icon(labels[0])); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; repeat(3) { settle(30); shoot("tile-sheet-2$it") }
     }
 
     /** Halfway between two pages, in each style. */

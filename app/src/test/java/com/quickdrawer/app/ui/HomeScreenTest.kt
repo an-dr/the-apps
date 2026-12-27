@@ -24,6 +24,8 @@ import com.quickdrawer.app.Phone
 import com.quickdrawer.app.ScreenTest
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.HomeItem
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.toArgb
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.TileShape
 import kotlin.math.abs
@@ -576,6 +578,24 @@ class HomeScreenTest : ScreenTest() {
         assertTrue(red(tile(com.quickdrawer.app.data.PlateType.FILL_OUTLINE, TileShape.CIRCLE, 120f))); assertTrue(red(tile(com.quickdrawer.app.data.PlateType.FILL_OUTLINE, null, 300f))) // a wide one has no shape of its own
         assertFalse(red(tile(com.quickdrawer.app.data.PlateType.FILL, TileShape.CIRCLE, 120f)))
         val empty = tile(com.quickdrawer.app.data.PlateType.OUTLINE, TileShape.SQUARE, 120f); assertTrue(red(empty)); assertEquals(0, empty.alphaAt(12, 60)) // nothing but the line
+    }
+
+    @Test fun appsOpenOutOfTheShapeTheirIconHas() {
+        open(); val a = apps.first(); val d = androidx.compose.ui.unit.Density(2f); val red = androidx.compose.ui.graphics.Color.Red
+        fun look(t: com.quickdrawer.app.data.PlateType, i: com.quickdrawer.app.data.IconContent) = config.copy(plateType = t, iconContent = i, themedOutline = 2f, themedPlateColor = 0xFF0000FF, plateOpacity = 1f)
+        for (c in listOf(look(com.quickdrawer.app.data.PlateType.FILL_OUTLINE, com.quickdrawer.app.data.IconContent.GLYPH), look(com.quickdrawer.app.data.PlateType.NONE, com.quickdrawer.app.data.IconContent.FULL)))
+            for ((shape, w) in listOf(null to 400f, TileShape.CIRCLE to 100f, TileShape.SQUARE to 400f)) {
+                val from = androidx.compose.ui.geometry.Rect(50f, 300f, 50f + w, 400f); val tile = StartTile.of(a, shape, c, a.icon, from)!!
+                fun at(p: Float) = pictureOf(androidx.compose.ui.geometry.Size(500f, 800f), d) { openingSheet(com.quickdrawer.app.data.AppOpening.GROW, tile.at(from), tile.corner(from), p, red, a.icon, tile = tile) }
+                val real = pictureOf(androidx.compose.ui.geometry.Size(500f, 800f), d) { inset(50f, 300f, 450f - w, 400f) { appTile(a, shape, c, a.icon) } }
+                // starts as exactly what was there
+                val s = at(0f); var off = 0; for (y in 290..410 step 3) for (x in 40..460 step 3) if (kotlin.math.abs(s.alphaAt(x, y) - real.alphaAt(x, y)) > 60 || real.alphaAt(x, y) > 250 && !alike(s.getPixel(x, y), real.getPixel(x, y), 40)) off++
+                assertTrue("$shape $w $off", off < 12)
+                assertEquals(red.toArgb(), at(1f).getPixel(20, 20)); assertEquals(red.toArgb(), at(0.3f).getPixel(100, 300))
+            }
+        // one that is simply an icon opens like all others
+        assertEquals(null, StartTile.of(a, null, config, a.icon, androidx.compose.ui.geometry.Rect(0f, 0f, 100f, 110f)))
+        assertEquals(null, StartTile.of(a, TileShape.CIRCLE, config, null, null))
     }
 
     @Test fun openFoldersAreBlurredToo() {

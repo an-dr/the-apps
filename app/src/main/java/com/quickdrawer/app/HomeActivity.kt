@@ -139,7 +139,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                         returns = returns,
                         slide = slide,
                         icons = homeIcons,
-                        onLaunch = { app, from -> launchEntry(app, from, config.opening, HomeStore.layout.styled(config)) },
+                        onLaunch = { app, from -> launchEntry(app, from, config.opening, HomeStore.layout.styled(config), homeIcons.start) },
                         onNotifications = { openNotifications(this@HomeActivity) },
                         onSettings = { settings = true },
                         onAddWidget = ::addWidget
