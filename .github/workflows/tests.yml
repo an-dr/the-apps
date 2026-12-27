@@ -28,7 +28,14 @@ jobs:
       - name: Release build
         if: always()
         timeout-minutes: 8
-        run: gradle assembleRelease
+        # signed as on main, but with a key that is thrown away
+        run: |
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.p12" KEYSTORE_PASSWORD=only-for-this-run
+          keytool -genkeypair -keystore "$KEYSTORE_FILE" -storetype PKCS12 -alias the-apps -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Test" -storepass "$KEYSTORE_PASSWORD"
+          gradle assembleRelease
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          "${tools}apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/.*certificate SHA-256 digest: /SIGNED /p'
+          "${tools}aapt2" dump packagename app/build/outputs/apk/release/app-release.apk | sed 's/^/PACKAGE /'
       - name: Failed tests
         if: always()
         run: |

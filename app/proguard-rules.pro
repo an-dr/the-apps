@@ -16,6 +16,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Reads the layout of its own classes; renaming or removing anything in them breaks it (ui/Frost.kt)
+# Reads the layout of its own classes; renaming or removing anything in them breaks it (WallpaperReaders.kt)
 -keep class org.lsposed.hiddenapibypass.** { *; }
 -dontwarn org.lsposed.hiddenapibypass.**
