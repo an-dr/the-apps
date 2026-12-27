@@ -601,7 +601,7 @@ class HomeScreenTest : ScreenTest() {
     @Test fun openFoldersAreBlurredToo() {
         Phone.wallpaper(); val s = com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }; config = s.folders(config)
         layout = layout.copy(items = layout.items + HomeItem("f", y = 3, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
-        open(); val closed = glass().size; touch { click(centre(icon("Trip"))) }; go(1500); val g = glass()
+        open(); val closed = glass().size; touch { click(centre(icon("Folder Trip"))) }; go(1500); val g = glass()
         val card = g.maxByOrNull { it.at.width * it.at.height }!!; assertTrue("$closed ${g.size}", card.at.width > size.width / 2 && card.at.width < size.width && card.alpha == 255)
         change { config = config.copy(folderView = config.folderView!!.copy(blur = 0)) }; assertTrue(glass().none { it.at.width > size.width / 2 })
     }
