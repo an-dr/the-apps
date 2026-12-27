@@ -142,8 +142,7 @@ internal object WidgetPlates {
     suspend fun look(id: Int, view: View, isVeiled: Boolean) {
         val before = found[id]
         if (com.quickdrawer.app.PictureBlur.on) return lookBehind(id, view, before)
-        val now = picture(view)?.let { examine(it) } ?: return com.quickdrawer.app.BlurLog.add("widget $id: no picture of it")
-        com.quickdrawer.app.BlurLog.add("widget $id: background ${now.plate?.colour?.let { "#%06X".format(it and 0xFFFFFF) }}, see-through ${now.plate?.through}")
+        val now = picture(view)?.let { examine(it) } ?: return
         if (!isVeiled || before?.colour == null) { found[id] = now.plate; altered.remove(id); return }
         fun same(a: Int?, b: Int?) = a == b || (a != null && b != null && alike(a, b, 12))
         val seen = now.plate?.colour
@@ -220,7 +219,7 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
                 Modifier.frosted(
                     blur.radius.dp.roundToPx(), plate?.corners ?: 0f, { if (whole) Rect(Offset.Zero, it) else plate?.within(it) ?: Rect.Zero },
                     seen, if (whole) blur.corners.dp.toPx() else null
-                ) { if (com.quickdrawer.app.PictureBlur.on && id in WidgetPlates.bare) 0f else strength() * come }
+                ) { if (id in WidgetPlates.bare) 0f else strength() * come }
             }
         )
     ) { Box(if (veil == null || id in WidgetPlates.bare) Modifier else Modifier.fillMaxSize().graphicsLayer { renderEffect = veil }) { content() } }
@@ -254,7 +253,7 @@ internal fun WidgetBlurPanel(id: Int, title: String, blur: WidgetBlur, atTop: Bo
                 else Hint("Only the background gets see-through. Text and pictures stay solid, and grey text gets stronger.")
             }
             LabeledSlider("Blur", if (blur.radius == 0) "Off" else "${blur.radius} dp", blur.radius.toFloat(), 0f..60f) { onChange(blur.copy(radius = it.roundToInt())) }
-            if (blur.radius > 0) BlurShare.lacking?.let { Hint("Android blurs at most ${BlurShare.ANDROID} things at once, or else none. On your home screen there is no room for $it.") }
+            if (blur.radius > 0 && !com.quickdrawer.app.PictureBlur.on) Hint("Needs access to your wallpaper: System, Wallpaper blur. Without it, it is just see-through.")
             Segments(listOf("Behind its background", "Behind all of it"), blur.area.ordinal) { onChange(blur.copy(area = BlurArea.entries[it])) }
             if (blur.area == BlurArea.ALL) LabeledSlider("Corners", "${blur.corners} dp", blur.corners.toFloat(), 0f..60f) { onChange(blur.copy(corners = it.roundToInt())) }
             else if (looked && plate == null) Hint("No background found in this widget, so nothing is blurred. Behind all of it works for any.")

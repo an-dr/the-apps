@@ -104,7 +104,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.drawToBitmap
 import com.quickdrawer.app.DrawerSlide
 import com.quickdrawer.app.HomeDrag
 import com.quickdrawer.app.Landing
@@ -564,10 +563,10 @@ fun HomeScreen(
             // opened from a widget: back into that one
             val own = if (widget == null) null else layoutNow.items.firstOrNull { it.widgetId == widget && it.page == pager.currentPage }
             val picture = widgetViews[widget]?.takeIf { own != null && Widgets.info(ctx, own.widgetId)?.provider?.packageName == app.packageName }
-                ?.let { v -> runCatching { v.drawToBitmap() }.getOrNull() }
+                ?.let { v -> pictureOfWidget(v, widget!!, with(density) { 20.dp.toPx() }) }
             if (own != null && picture != null) {
                 closingInto = own.id; settled = true
-                Landing(geoNow.box(own).deflate(with(density) { 4.dp.toPx() }), picture)
+                Landing(geoNow.box(own).deflate(with(density) { 4.dp.toPx() }), picture, Veil.paint(picture, WidgetPlates.found[widget]?.colour, layoutNow.blurOf(own.widgetId).solid / 100f))
             } else here.firstNotNullOfOrNull { item ->
                 val inside = item.appKeys.mapNotNull(appOfNow)
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
@@ -802,7 +801,7 @@ fun HomeScreen(
                             appMenu = null; widgetMenu = null
                             val r = if (hit.isWidget) geoNow.box(hit) else geoNow.rect(hit)
                             // widgets are carried as a picture; some can't be drawn that way and travel as a plain block
-                            val picture = if (!hit.isWidget) null else widgetViews[hit.widgetId]?.let { v -> runCatching { v.drawToBitmap().asImageBitmap() }.getOrNull() }
+                            val picture = if (!hit.isWidget) null else widgetViews[hit.widgetId]?.let { v -> pictureOfWidget(v, hit.widgetId, 20.dp.toPx())?.asImageBitmap() }
                             // between dock and grid the cell size differs, so carry apps at the grid's
                             val size = if (hit.isWidget || hit.isTile) r.size else geoNow.cell
                             val grab = if (hit.isWidget || hit.isTile) start - r.topLeft else Offset(size.width / 2, size.height / 2) + (start - r.center)
@@ -832,13 +831,6 @@ fun HomeScreen(
         val through = if (item.isFolder) folderLook.fill != Color.Unspecified && folderLook.fill.alpha < 1f else hasPlate(config) && config.plateOpacity < 1f
         return if (through) (if (item.isFolder) config.folderBlur else config.iconBlur) ?: layout.iconBlur else 0
     }
-    val unlimited = com.quickdrawer.app.PictureBlur.on
-    val share = remember(layout, config, folderLook, StyleStore.book, unlimited) {
-        BlurShare.of(layout.items, { i -> if (!i.isWidget) iconBlurOf(i) > 0 else i.widgetIds.any { id -> if (id < 0) ownWidgetBlurs(id) else layout.blurOf(id).radius > 0 } }, if (unlimited) Int.MAX_VALUE else BlurShare.HOME)
-    }
-    androidx.compose.runtime.SideEffect { BlurShare.lacking = share.without }
-    /** Of something [away] pages from the one in view. If both pages are too much for Android, one goes before the other comes. */
-    val pageBlur = { away: Float -> if (share.twoPages) 1f else (1f - 2f * away).coerceAtLeast(0f) }
     val face: @Composable (HomeItem, Boolean, Boolean, Boolean) -> Unit = { item, named, merging, inAir ->
         val cells = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
         val name = if (item.isFolder) item.folderName else appOf(item.appKey)?.label.orEmpty()
@@ -860,7 +852,7 @@ fun HomeScreen(
         ) {
             val visible = { if (item.id == seeThrough || item.id == closingInto || (item.id == launching && item.isApp && config.opening == com.quickdrawer.app.data.AppOpening.GROW)) 0f else morphs.shows(item.id) }
             val frost = Modifier.frosted(
-                if (item.id in share.ids) with(density) { iconBlurOf(item).dp.roundToPx() } else 0,
+                with(density) { iconBlurOf(item).dp.roundToPx() },
                 if (item.isApp && item.shape == null) cornerOf(config.iconShape) else if (item.isFolder && item.shape == null) folderLook.cornerFraction else tileCorner(item.shape, config),
                 { size ->
                     val all = Rect(Offset.Zero, size)
@@ -869,8 +861,8 @@ fun HomeScreen(
                 { if (inAir) null else iconInCells[item.id]?.let { c -> cutAt(item.page, geo.rect(item).topLeft + c.topLeft) }?.let { Seen(null, it) } }
             ) {
                 val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.position)
-                // not behind an icon on its way: Android moves that one, and the blur can't follow
-                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough || item.id == closingInto) 0f else if (item.id == clearing) cleared else morphs.shows(item.id)) * pageBlur(away) * fade.value * behindDrawer(slide.level)
+                // not behind an icon on its way: Android moves that one, and it would show the wrong part of the wallpaper
+                if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough || item.id == closingInto) 0f else if (item.id == clearing) cleared else morphs.shows(item.id)) * fade.value * behindDrawer(slide.level)
             }
             val place = Modifier
                 .onPlaced {
@@ -939,7 +931,7 @@ fun HomeScreen(
             if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).then(if (item.stack.size > 1 || item.widgetIds.all { it < 0 }) Modifier else Modifier.clip(RoundedCornerShape(20.dp)))) {
                 val strength = {
                     val away = abs(item.page - pager.position)
-                    if (away >= 1f || drag?.item?.id == item.id || closingInto == item.id) 0f else (if (clearing == item.id) cleared else 1f) * pageBlur(away) * fade.value * behindDrawer(slide.level)
+                    if (away >= 1f || drag?.item?.id == item.id || closingInto == item.id) 0f else (if (clearing == item.id) cleared else 1f) * fade.value * behindDrawer(slide.level)
                 }
                 val pull = { if (turning == item.id) turned.value else 0f }
                 fun seenOf(item: HomeItem, id: Int, full: Size): Seen {
@@ -948,9 +940,9 @@ fun HomeScreen(
                     return Seen(if (item.stack.size < 2) null else Rect(Offset(-x, 0f), full), cutAt(item.page, geo.box(item).topLeft + Offset(room + x, room)))
                 }
                 val view: @Composable (Int) -> Unit = { id ->
-                    if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item, id, geo, cutAt, share) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength.takeIf { item.id in share.ids }, seen = { full -> seenOf(item, id, full) }, onSearch = slide::search, onSetup = { settingUp = it }, onOpen = { key, day -> appOfNow(key)?.let { a -> openFromWidget(ctx, a, day) { launchFrom(it, item.id, null) } } != null }) }) { OwnWidgetHost(id) }
+                    if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item, id, geo, cutAt) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, seen = { full -> seenOf(item, id, full) }, onSearch = slide::search, onSetup = { settingUp = it }, onOpen = { key, day -> appOfNow(key)?.let { a -> openFromWidget(ctx, a, day) { launchFrom(it, item.id, null) } } != null }) }) { OwnWidgetHost(id) }
                     else BlurredWidget(
-                        id, layout.blurOf(id).let { if (item.id in share.ids) it else it.copy(radius = 0) }, look = blurring == id, view = { widgetViews[id] },
+                        id, layout.blurOf(id), look = blurring == id, view = { widgetViews[id] },
                         atRest = {
                             pager.currentPage == item.page && pager.currentPageOffsetFraction == 0f && slide.level == 0f && zoom.value == 1f && fade.value == 1f && grow.value == 1f &&
                                 drag == null && landing == null && resizing == null && turning == null && closingInto == null && item.widgetId == id && !at.isRunning
@@ -986,7 +978,7 @@ fun HomeScreen(
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val offset = page - pager.position
                     pageTransition(pageStyle, offset)
-                    // whole pixels: the blur behind the icons only knows those, and would tremble against them
+                    // whole pixels, or small text would tremble
                     translationX = pageShift(page).roundToInt().toFloat()
                     if (pageStyle != com.quickdrawer.app.data.PageTransition.SLIDE && offset != 0f && abs(offset) < 1f) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 }) {
@@ -1055,7 +1047,7 @@ fun HomeScreen(
                 ) {
                     if (!d.item.isWidget) face(d.item, false, false, true)
                     else if (d.item.widgetId < 0) Box(Modifier.fillMaxSize().padding(4.dp)) { OwnWidgetHost(d.item.widgetId) }
-                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)))
+                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { renderEffect = WidgetPlates.found[d.item.widgetId]?.colour?.let { Veil.of(it, layout.blurOf(d.item.widgetId).solid / 100f) } })
                     else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
                 }
             }
@@ -1120,7 +1112,7 @@ fun HomeScreen(
             val item = layout.items.firstOrNull { id in it.widgetIds } ?: return@let
             WidgetBlurPanel(
                 id, remember(id) { Widgets.info(ctx, id)?.loadLabel(ctx.packageManager) ?: "Widget" }, layout.blurOf(id), atTop = geo.box(item).center.y > screen.height / 2,
-                drawerBorderFor(config), onChange = { com.quickdrawer.app.BlurLog.add("widget $id: set to $it", "set $id"); onLayoutNow(layoutNow.withBlur(id, it)) }, onDismiss = { blurring = null }
+                drawerBorderFor(config), onChange = { onLayoutNow(layoutNow.withBlur(id, it)) }, onDismiss = { blurring = null }
             )
         }
         settingUp?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS, apps) { settingUp = null } }

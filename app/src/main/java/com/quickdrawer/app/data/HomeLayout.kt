@@ -64,8 +64,6 @@ data class HomeLayout(
     val turns: Boolean = true,
     /** Blur of the wallpaper behind icons and folders whose fill lets it through, in dp. */
     val iconBlur: Int = 0,
-    /** The app blurs a picture of the wallpaper itself, instead of Android blurring what is on the screen. */
-    val pictureBlur: Boolean = false,
     val pictureFit: PictureFit = PictureFit(),
     /** Icon look of the home screen; null = the same as the drawer. */
     val icons: IconLook? = null,

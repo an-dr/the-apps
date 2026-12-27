@@ -179,16 +179,17 @@ private var lookAt by mutableIntStateOf(0)
 
 /** One thing at a time in style [s], as large as it really is. */
 @Composable
-internal fun StylePreview(s: Style, config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>, blurSupported: Boolean) {
+internal fun StylePreview(s: Style, config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>) {
+    val blurred = com.quickdrawer.app.PictureBlur.on
     val c = remember(s, config) { s.folders(s.icons(config)) }
     Column {
         Segments(listOf("Icons", "Folders", "Widgets"), lookAt) { lookAt = it }
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(236.dp), contentAlignment = Alignment.Center) {
             when (lookAt) {
-                0 -> IconPreview(c, group, apps, wallpaperBlur = if (blurSupported) s.blur else 0)
+                0 -> IconPreview(c, group, apps, wallpaperBlur = if (blurred) s.blur else 0)
                 1 -> FolderPreview(c, group, apps)
-                else -> WidgetPreview(s, if (blurSupported) s.blur else 0)
+                else -> WidgetPreview(s, if (blurred) s.blur else 0)
             }
         }
     }
@@ -213,7 +214,7 @@ private fun WidgetPreview(s: Style, blur: Int) {
 
 /** All about one style. Built-in ones can only be looked at, used and copied. */
 @Composable
-internal fun StyleEditor(s: Style, homeOn: Boolean, blurSupported: Boolean, onEdit: (String?) -> Unit) {
+internal fun StyleEditor(s: Style, homeOn: Boolean, onEdit: (String?) -> Unit) {
     val ctx = LocalContext.current; val book = StyleStore.book
     val set: (Style) -> Unit = { StyleStore.set(ctx, StyleStore.book.put(it)) }
     val copy = {
@@ -241,8 +242,7 @@ internal fun StyleEditor(s: Style, homeOn: Boolean, blurSupported: Boolean, onEd
         LabeledSlider("Fill opacity", "${(s.opacity * 100).roundToInt()}%", s.opacity, 0f..1f) { set(s.copy(opacity = it)) }
         if (s.opacity < 1f) {
             LabeledSlider("Blur behind it", if (s.blur == 0) "Off" else "${s.blur} dp", s.blur.toFloat(), 0f..60f) { set(s.copy(blur = it.roundToInt())) }
-            Hint(if (blurSupported) "On the home screen, where the wallpaper is behind it." else "Needs Android 12+ with blur enabled (off in battery saver).")
-            if (blurSupported && s.blur > 0) BlurShare.lacking?.let { Hint("Android blurs at most ${BlurShare.ANDROID} things at once, or else none. On your home screen there is no room for $it.") }
+            Hint(if (com.quickdrawer.app.PictureBlur.on) "On the home screen, where the wallpaper is behind it." else "Needs access to your wallpaper: System, Wallpaper blur. Without it, things are just see-through.")
         }
         LabeledSlider("Outline", if (s.outline <= 0f) "Off" else "%.1f dp".format(s.outline), s.outline, 0f..3f) { set(s.copy(outline = (it * 10).roundToInt() / 10f)) }
         if (s.outline > 0f) ColourRow("Outline colour", s.outlineColour) { set(s.copy(outlineColour = it)) }

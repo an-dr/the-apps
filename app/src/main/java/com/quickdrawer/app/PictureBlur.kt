@@ -46,14 +46,14 @@ class WallpaperPicture(val image: Bitmap, private val parts: List<List<Float>?>,
 }
 
 /**
- * Blur without Android's help: the wallpaper is read once, blurred, and shown behind things like through a window. There
- * is no limit to how many, and nothing to calculate while they move. It needs access to the wallpaper, and one that is a
- * picture. Without either, Android's own blur is used (ui/Frost.kt).
+ * The wallpaper is read once, blurred, and shown behind things like through a window. That needs access to it, and one that
+ * is a picture; without either, things are just see-through. Android could blur what is behind a window itself, but it
+ * takes all of that away as soon as there are more than ten such things on the screen, and stops in battery saver.
  */
 object PictureBlur {
-    enum class State { OFF, READING, READY, LIVE, NO_ACCESS, FAILED }
+    enum class State { READING, READY, LIVE, NO_ACCESS, FAILED }
 
-    var state by mutableStateOf(State.OFF)
+    var state by mutableStateOf(State.READING)
         private set
     /** More about [state], for settings. */
     var about by mutableStateOf("")
@@ -78,14 +78,16 @@ object PictureBlur {
 
     /** Reads the wallpaper if it is a new one, or in any case if [again]. */
     fun refresh(ctx: Context, again: Boolean = false) {
-        if (!HomeStore.layout.pictureBlur) { job?.cancel(); drop(State.OFF, ""); return }
         val app = ctx.applicationContext; val before = job
         job = scope.launch { before?.join(); load(app, again) }
     }
 
+    /** For tests: as after installing. */
+    internal fun forget() { job?.cancel(); shownId = 0; drop(State.READING, "") }
+
     private fun drop(s: State, text: String) {
         if (picture == null && state == s && about == text) return
-        picture = null; state = s; about = text; made.clear(); BlurLog.add("picture: $s $text")
+        picture = null; state = s; about = text; startOver()
     }
 
     private suspend fun load(ctx: Context, again: Boolean) {
@@ -93,7 +95,7 @@ object PictureBlur {
         val live = runCatching { wm.wallpaperInfo }.getOrNull()
         if (live != null) return drop(State.LIVE, runCatching { live.loadLabel(ctx.packageManager).toString() }.getOrDefault(""))
         val id = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(0)
-        if (!again && picture != null && id == shownId) return
+        if (!again && id == shownId && (picture != null || state == State.FAILED)) return
         val saved = if (again) null else withContext(Background.dispatcher) { runCatching { Json.decodeFromString(Saved.serializer(), notes(ctx).readText()) }.getOrNull()?.takeIf { it.id == id && file(ctx).exists() } }
         if (saved == null) { if (readers.none { it.allowed(ctx) }) return drop(State.NO_ACCESS, ""); drop(State.READING, "") }
         var why = "it isn't a picture"
@@ -101,9 +103,9 @@ object PictureBlur {
             val s = saved ?: readers.filter { it.allowed(ctx) }.firstNotNullOfOrNull { r -> runCatching { take(ctx, r, id) }.onFailure { why = "${r.title}: ${it.cause ?: it}" }.getOrNull() }
             s?.let { runCatching { decode(ctx, it) }.onFailure { e -> why = "$e" }.getOrNull()?.to(it.by) }
         }
+        shownId = id
         if (got == null) return drop(State.FAILED, why)
-        made.clear(); shownId = id; picture = got.first; state = State.READY; about = got.second
-        BlurLog.add("picture: ready, ${got.first.image.width}x${got.first.image.height} by ${got.second}")
+        startOver(); picture = got.first; state = State.READY; about = got.second
     }
 
     private fun long(ctx: Context) = ctx.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) }
@@ -139,6 +141,8 @@ object PictureBlur {
     private val used = HashMap<Key, Long>()
     private val making = HashSet<Key>()
     private var clock = 0L
+    /** Another wallpaper: what is being made of the old one isn't waited for. */
+    private fun startOver() { made.clear(); making.clear() }
 
     /** Read while drawing. If it isn't there yet, it will be drawn again with it. */
     fun blurred(radius: Int, w: Int, h: Int): Blurred? {
@@ -147,8 +151,9 @@ object PictureBlur {
         made[k]?.let { return it }
         if (making.add(k)) scope.launch {
             val b = withContext(Background.dispatcher) { runCatching { make(p, k) }.getOrNull() }
+            if (picture !== p) return@launch
             making -= k
-            if (b == null || picture !== p) return@launch
+            if (b == null) return@launch
             made[k] = b
             if (made.size > 8) made.keys.minByOrNull { used[it] ?: 0 }?.let { made -= it; used -= it }
         }

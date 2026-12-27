@@ -205,15 +205,9 @@ class SettingsTest : DrawerTest() {
     }
 
     @Test fun wallpaperBlurPage() {
-        com.quickdrawer.app.HomeRole.setEnabled(Phone.ctx, true); settings("Wallpaper blur"); assertShows("Android blurs at most 10", true); tap("The Apps"); assertTrue(com.quickdrawer.app.data.HomeStore.layout.pictureBlur)
+        com.quickdrawer.app.HomeRole.setEnabled(Phone.ctx, true); settings("Wallpaper blur"); assertShows("things are just see-through", true); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx); settle(300)
         assertShows("The Apps may not read it yet"); assertShows("Shizuku not installed"); row("Open settings").performScrollTo(); tap("Open settings")
         assertEquals(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Phone.nextActivity()?.action)
-        tap("Android"); assertFalse(com.quickdrawer.app.data.HomeStore.layout.pictureBlur)
-    }
-
-    @Test fun blurLogPage() {
-        com.quickdrawer.app.HomeRole.setEnabled(Phone.ctx, true); settings("Blur log"); assertShows("Nothing yet"); toggle("Record"); assertShows("switched on", true)
-        tap("Copy"); assertTrue(Phone.ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.contains("switched on")); tap("Clear"); assertShows("Nothing yet")
     }
 
     @Test fun systemPages() {

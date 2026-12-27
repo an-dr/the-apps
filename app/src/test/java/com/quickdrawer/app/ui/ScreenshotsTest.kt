@@ -194,7 +194,7 @@ class ScreenshotsTest : DrawerTest() {
             override val title = "Shizuku"; override fun allowed(ctx: android.content.Context) = true
             override fun read(ctx: android.content.Context, to: java.io.File, sizes: List<android.graphics.Point>): List<android.graphics.Rect?> { to.outputStream().use { art.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; return listOf(null, null) }
         })
-        com.quickdrawer.app.data.HomeStore.set(Phone.ctx, com.quickdrawer.app.data.HomeLayout(pictureBlur = true)); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx)
+        com.quickdrawer.app.PictureBlur.refresh(Phone.ctx)
         var align by androidx.compose.runtime.mutableStateOf(false)
         ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF1C1C1E))) { if (align) PictureAlignment(null) else androidx.compose.foundation.layout.Column { PictureBlurPage {}; Box(Modifier.frosted(60, 0.3f, { androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, it) }) { 1f }.fillMaxSize()) } } }
         settle(1500); shoot("picture-page"); settle(500); shoot("picture-page"); align = true; settle(900); shoot("picture-align")

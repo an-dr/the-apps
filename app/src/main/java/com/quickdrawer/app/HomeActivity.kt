@@ -99,7 +99,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
         }
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
-        BlurLog.load(this)
         HomeStore.load(this)
         StyleStore.load(this)
         Shortcuts.refresh(this)
@@ -121,16 +120,15 @@ class HomeActivity : ComponentActivity(), OpensApps {
                 val named = remember(apps, config.customLabels) {
                     apps.map { a -> config.customLabels[a.key()]?.let { a.copy(label = it) } ?: a }
                 }
-                val blurSupported = rememberBlurSupported(this)
+                val blurSupported = PictureBlur.on
                 var settings by remember { mutableStateOf(false) }
                 val layout = HomeStore.layout
                 LaunchedEffect(layout.turns) {
                     requestedOrientation = if (layout.turns) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 LaunchedEffect(Smoothness.on) { if (Smoothness.on) watchFrames() else Smoothness.rest(this@HomeActivity) }
-                val blur = config.background == BackgroundMode.BLUR && (blurSupported || PictureBlur.on)
+                val blur = config.background == BackgroundMode.BLUR
                 Box(Modifier.fillMaxSize()) {
-                    // Android's public blur is for translucent windows only, which a home screen isn't
                     Box(Modifier.fillMaxSize().frosted(if (blur) config.blurRadius else 0, 0f, { androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, it) }) { slide.level })
                     HomeScreen(
                         apps = named + Shortcuts.entries,
@@ -146,10 +144,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
                         onSettings = { settings = true },
                         onAddWidget = ::addWidget
                     )
-                    if (BlurLog.on) {
-                        androidx.compose.runtime.DisposableEffect(Unit) { val stop = BlurLog.watch(this@HomeActivity); onDispose { stop() } }
-                        com.quickdrawer.app.ui.BlurGoneButton { BlurLog.gone(this@HomeActivity) }
-                    }
                     if (PictureBlur.aligning) com.quickdrawer.app.ui.PictureAlignment(com.quickdrawer.app.ui.drawerBorderFor(config))
                     if (settings) SettingsDialog(
                         config = config, blurSupported = blurSupported, appVersion = BuildConfig.VERSION_NAME,
@@ -253,7 +247,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onStart() {
         super.onStart()
-        BlurLog.add("home: start")
         shown = this
         startedAt = SystemClock.uptimeMillis()
         returns++
@@ -263,7 +256,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onResume() {
         super.onResume()
-        BlurLog.add("home: resume")
         opener.clear()
         PictureBlur.refresh(this) // the wallpaper may be another one
         watchFrames()
@@ -272,7 +264,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onPause() {
         super.onPause()
-        BlurLog.add("home: pause")
         opener.onPause()
         Smoothness.rest(this)
     }
@@ -285,9 +276,6 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onStop() {
         super.onStop()
-        BlurLog.add("home: stop")
-        // the surface goes now; what comes back starts with a clean slate
-        if (Build.VERSION.SDK_INT >= 31) com.quickdrawer.app.ui.BlurKeeper.of(window.decorView)?.startOver("left the home screen")
         opener.clear()
         if (shown === this) shown = null
         if (leaving) { leaving = false; slide.snapClosed() }

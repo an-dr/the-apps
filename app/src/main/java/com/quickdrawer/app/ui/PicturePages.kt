@@ -51,22 +51,14 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun PictureBlurPage(onAlign: () -> Unit) {
-    val ctx = LocalContext.current; val home = HomeStore.layout
-    Card("Who blurs the wallpaper") {
-        Segments(listOf("Android", "The Apps"), if (home.pictureBlur) 1 else 0) { HomeStore.set(ctx, home.copy(pictureBlur = it == 1)); PictureBlur.refresh(ctx) }
-        Hint(
-            if (home.pictureBlur) "The Apps reads your wallpaper, blurs it once and shows that behind things. As many as you like, but not with live wallpapers."
-            else "Works with every wallpaper, without any access. But Android blurs at most ${BlurShare.ANDROID} things at once, so some may have to go without."
-        )
-    }
-    if (!home.pictureBlur) return
+    val ctx = LocalContext.current
     var shizuku by remember { mutableStateOf(ShizukuReader.allowed(ctx)) }; var running by remember { mutableStateOf(ShizukuReader.running()) }
     var files by remember { mutableStateOf(FilesReader.allowed(ctx)) }
     LaunchedEffect(Unit) {
         while (true) {
-            val had = shizuku || files
-            shizuku = ShizukuReader.allowed(ctx); running = ShizukuReader.running(); files = FilesReader.allowed(ctx)
-            if (!had && (shizuku || files)) PictureBlur.refresh(ctx)
+            val s = ShizukuReader.allowed(ctx); val f = FilesReader.allowed(ctx); running = ShizukuReader.running()
+            if ((s && !shizuku) || (f && !files)) PictureBlur.refresh(ctx, again = true)
+            shizuku = s; files = f
             delay(1000)
         }
     }
@@ -74,13 +66,13 @@ internal fun PictureBlurPage(onAlign: () -> Unit) {
         Text(
             when (PictureBlur.state) {
                 PictureBlur.State.READY -> "✓ In use, read with ${PictureBlur.about}"
-                PictureBlur.State.READING, PictureBlur.State.OFF -> "Reading it…"
+                PictureBlur.State.READING -> "Reading it…"
                 PictureBlur.State.LIVE -> "A live wallpaper: ${PictureBlur.about}"
                 PictureBlur.State.NO_ACCESS -> "The Apps may not read it yet"
                 PictureBlur.State.FAILED -> "Couldn't read it: ${PictureBlur.about}"
             }, color = if (PictureBlur.on) Accent else TextPrimary, fontSize = 14.sp
         )
-        if (!PictureBlur.on) Hint("Until then, Android blurs it.")
+        Hint("Blur is made from a copy of your wallpaper. " + if (PictureBlur.on) "How strong it is, you choose in the styles and for each widget." else "Without that, things are just see-through.")
         Row {
             TextButton(onClick = { PictureBlur.refresh(ctx, again = true) }) { Text("Read it again", color = Accent) }
             if (PictureBlur.on && HomeActivity.visible) TextButton(onClick = { PictureBlur.aligning = true; onAlign() }) { Text("Line it up", color = Accent) }
@@ -90,7 +82,7 @@ internal fun PictureBlurPage(onAlign: () -> Unit) {
         Access("Shizuku", shizuku, if (running) "Allow" else if (ShizukuReader.installed(ctx)) "Start it" else null, if (running || ShizukuReader.installed(ctx)) "not allowed" else "not installed") {
             if (running) ShizukuReader.ask() else ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
-        Hint("Preferred: it also tells exactly how the wallpaper is placed, and your files stay closed to The Apps. It has to be running whenever you change the wallpaper.")
+        Hint("Preferred: it also tells exactly how the wallpaper is placed, and your files stay closed to The Apps. It has to be running when you have changed the wallpaper, until you are back on the home screen.")
         if (Build.VERSION.SDK_INT >= 30) {
             Access("All files access", files, "Open settings", "not allowed") {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

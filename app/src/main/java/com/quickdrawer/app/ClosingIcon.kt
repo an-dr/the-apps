@@ -19,8 +19,15 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.roundToInt
 
-/** Where a closing app goes: [at] in window pixels, and what is there. */
-class Landing(val at: Rect, val picture: Bitmap)
+/** Where a closing app goes: [at] in window pixels, and what is there. [paint] draws the picture in another way than it is, on a hardware canvas. */
+class Landing(val at: Rect, val picture: Bitmap, val paint: Paint? = null) {
+    fun draw(c: android.graphics.Canvas, w: Int, h: Int) {
+        if (paint == null) return c.drawBitmap(picture, null, android.graphics.Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        c.save(); c.scale(w / picture.width.toFloat(), h / picture.height.toFloat())
+        c.drawRect(0f, 0f, picture.width.toFloat(), picture.height.toFloat(), paint)
+        c.restore()
+    }
+}
 
 /**
  * The icon on its way with a closing app. Android's gesture code fades the app's window out as it shrinks and, at the
@@ -55,7 +62,7 @@ class ClosingIcon(private val activity: Activity, private val onLanded: () -> Un
             override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, height: Int) {
                 val c = runCatching { h.lockHardwareCanvas() }.getOrNull() ?: return
                 c.drawColor(0, PorterDuff.Mode.CLEAR)
-                c.drawBitmap(landing.picture, null, android.graphics.Rect(0, 0, w, height), Paint(Paint.FILTER_BITMAP_FLAG))
+                landing.draw(c, w, height)
                 h.unlockCanvasAndPost(c)
                 if (view === v) question.closeInto(onScreen, v.surfaceControl, done)
             }

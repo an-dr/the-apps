@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.Folder
@@ -120,11 +119,10 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     WALLPAPER("System", "Wallpaper blur", Icons.Rounded.BlurOn),
     SPLIT("System", "Split screen", Icons.Rounded.VerticalSplit),
     SPEED("System", "Speed", Icons.Rounded.Bolt),
-    BACKUP("System", "Backup", Icons.Rounded.SaveAlt),
-    BLUR_LOG("System", "Blur log", Icons.Rounded.BugReport);
+    BACKUP("System", "Backup", Icons.Rounded.SaveAlt);
 
     /** Useless until the home screen is switched on. */
-    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE || this == BLUR_LOG || this == WALLPAPER
+    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE || this == WALLPAPER
 }
 
 /** What the main list says under a page's name: its current state, not a description. */
@@ -147,8 +145,12 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.HOME_SWIPE -> if (c.inAppAnimations) swipeName(c.pageTransition) else "Animations are off"
     SettingsPage.TAPS -> StyleStore.book.opens.size.let { if (it == 0) "The usual apps" else if (it == 1) "1 choice of your own" else "$it choices of your own" }
     SettingsPage.SPLIT -> splitName(c.splitMethod)
-    SettingsPage.BLUR_LOG -> if (com.quickdrawer.app.BlurLog.on) "Recording" else "Off"
-    SettingsPage.WALLPAPER -> if (!home.pictureBlur) "By Android" else if (com.quickdrawer.app.PictureBlur.on) "By The Apps" else "By Android for now"
+    SettingsPage.WALLPAPER -> when (com.quickdrawer.app.PictureBlur.state) {
+        com.quickdrawer.app.PictureBlur.State.READY -> "On"
+        com.quickdrawer.app.PictureBlur.State.LIVE -> "Off: live wallpaper"
+        com.quickdrawer.app.PictureBlur.State.FAILED -> "Off: couldn't read it"
+        else -> "Off: needs access"
+    }
     SettingsPage.SPEED -> if (c.keepAlive) "Kept ready in memory" else "Loaded when needed"
     SettingsPage.BACKUP -> "Export or import everything"
 }
@@ -188,9 +190,9 @@ fun SettingsDialog(
         ) { (shown, styleId) ->
             val looked = StyleStore.book.find(styleId)
             if (looked != null) Column(Modifier.fillMaxSize()) {
-                StylePreview(looked, config, previewGroup, allApps, blurSupported)
+                StylePreview(looked, config, previewGroup, allApps)
                 Spacer(Modifier.height(12.dp))
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { StyleEditor(looked, homeOn, blurSupported, openStyle); Spacer(Modifier.height(24.dp)) }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { StyleEditor(looked, homeOn, openStyle); Spacer(Modifier.height(24.dp)) }
             } else if (shown == null) MainList(config, home, homeOn, allApps.count { it.owner in config.hiddenPackages }, appVersion) { page = it }
             else Column(Modifier.fillMaxSize()) {
                 // stays put while the settings scroll, so the effect of every change is in view
@@ -199,7 +201,7 @@ fun SettingsDialog(
                     SettingsPage.ICONS -> IconPreview(config, previewGroup, allApps)
                     SettingsPage.FOLDERS -> FolderPreview(config, previewGroup, allApps)
                     SettingsPage.HOME_FOLDERS -> FolderPreview(home.styled(config), previewGroup, allApps)
-                    SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps, wallpaperBlur = if (blurSupported) StyleStore.book.of(StyleUse.HOME_ICONS)?.blur ?: home.iconBlur else 0)
+                    SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps, wallpaperBlur = if (com.quickdrawer.app.PictureBlur.on) StyleStore.book.of(StyleUse.HOME_ICONS)?.blur ?: home.iconBlur else 0)
                     SettingsPage.OPENING -> OpeningPreview(config, allApps, homeOn)
                     SettingsPage.HOME_SWIPE -> SwipePreview(home.styled(config), allApps)
                     else -> Unit
@@ -226,7 +228,6 @@ fun SettingsDialog(
                         SettingsPage.TAPS -> WidgetTapsPage(allApps)
                         SettingsPage.SPLIT -> SplitPage(config, onConfigChange)
                         SettingsPage.SPEED -> SpeedPage(config, onConfigChange)
-                        SettingsPage.BLUR_LOG -> BlurLogPage()
                         SettingsPage.WALLPAPER -> PictureBlurPage(onAlign = onDismiss)
                         SettingsPage.BACKUP -> BackupPage(onExport, onImport)
                     }
@@ -481,7 +482,7 @@ private fun PanelPage(c: DrawerConfig, set: (DrawerConfig) -> Unit, blurSupporte
     }
     Card("Behind the drawer") {
         MenuSelect("Effect", BackgroundMode.entries, c.background, { if (it == BackgroundMode.BLUR) "Blur and dim" else prettyEnum(it) }, enabled = { it != BackgroundMode.BLUR || blurSupported }) { set(c.copy(background = it)) }
-        if (!blurSupported) Hint("Blur needs Android 12+ with blur enabled (off in battery saver).")
+        if (!blurSupported) Hint(if (com.quickdrawer.app.HomeActivity.visible) "Blur needs access to your wallpaper: System, Wallpaper blur." else "Blur needs Android 12+ with blur enabled (off in battery saver).")
         if (c.background == BackgroundMode.BLUR) LabeledSlider("Blur", "${c.blurRadius}", c.blurRadius.toFloat(), 5f..150f) { set(c.copy(blurRadius = it.roundToInt())) }
         if (c.background != BackgroundMode.NONE) LabeledSlider("Dim", "${(c.dimAmount * 100).roundToInt()}%", c.dimAmount, 0f..0.9f) { set(c.copy(dimAmount = it)) }
     }
