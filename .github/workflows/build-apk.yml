@@ -49,17 +49,26 @@ jobs:
       - name: Coverage
         run: python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml
 
-      - name: Compute version
+      - name: Version
         if: steps.key.outputs.file
         id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          . ./version.properties
-          echo "name=${MAJOR}.${MINOR}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/release/app-release.apk "TheApps-${MAJOR}.${MINOR}.${GITHUB_RUN_NUMBER}.apk"
+          version=$(sed -n 's/^VERSION=//p' version.properties)
+          echo "name=$version" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/release/app-release.apk "TheApps-$version.apk"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          "${tools}aapt2" dump badging "TheApps-$version.apk" | head -1
           # the fingerprint of the key, for the release notes
-          cert=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          cert=$("${tools}apksigner" verify --print-certs "TheApps-$version.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
           test -n "$cert"
           echo "cert=$cert" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name' > "$RUNNER_TEMP/tags" && ! grep -qxF "v$version" "$RUNNER_TEMP/tags"; then
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$version is already released; raise VERSION in version.properties to publish"
+          fi
 
       - name: Upload APK artifact
         if: steps.key.outputs.file
@@ -69,10 +78,10 @@ jobs:
           path: TheApps-${{ steps.ver.outputs.name }}.apk
 
       - name: Publish release
-        if: steps.key.outputs.file
+        if: steps.ver.outputs.new
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.ver.outputs.name }}" "TheApps-${{ steps.ver.outputs.name }}.apk" \
+          gh release create "v${{ steps.ver.outputs.name }}" "TheApps-${{ steps.ver.outputs.name }}.apk" --target "$GITHUB_SHA" \
             --title "The Apps ${{ steps.ver.outputs.name }}" \
             --notes "$(git log -1 --pretty=%B; echo; echo "Signed with the key \`${{ steps.ver.outputs.cert }}\` (SHA-256)")" --latest

@@ -35,7 +35,7 @@ jobs:
           gradle assembleRelease
           tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
           "${tools}apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/.*certificate SHA-256 digest: /SIGNED /p'
-          "${tools}aapt2" dump packagename app/build/outputs/apk/release/app-release.apk | sed 's/^/PACKAGE /'
+          "${tools}aapt2" dump badging app/build/outputs/apk/release/app-release.apk | head -1 | sed 's/^/PACKAGE /'
       - name: Failed tests
         if: always()
         run: |

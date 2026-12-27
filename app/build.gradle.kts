@@ -7,14 +7,15 @@ plugins {
     id("org.jetbrains.kotlinx.kover")
 }
 
-// Versioning: versionName comes from version.properties (bump MAJOR/MINOR by hand),
-// the patch and versionCode come from the CI run number so every build upgrades the last one.
+// The version is in version.properties. Android compares the code made from it: 1.2.3 is 10203.
 val versionProps = Properties().apply {
     rootProject.file("version.properties").inputStream().use { load(it) }
 }
-val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
-val appVersionName = "${versionProps["MAJOR"]}.${versionProps["MINOR"]}.$buildNumber"
-val appVersionCode = 100 + buildNumber
+val appVersionName = versionProps.getProperty("VERSION").trim()
+val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) ->
+    require(minor < 100 && patch < 100) { "No room in the version code for $appVersionName" }
+    major * 10_000 + minor * 100 + patch
+}
 
 // The Android versions the tests simulate (14, 13 and 9). Robolectric would download them itself while the tests
 // run; through Gradle they are cached and retried like every other dependency.
