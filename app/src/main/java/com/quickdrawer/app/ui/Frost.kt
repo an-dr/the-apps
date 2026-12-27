@@ -57,16 +57,25 @@ internal class Frost private constructor(first: Drawable, private val view: View
 
     fun strength(s: Float) {
         alpha = (s.coerceIn(0f, 1f) * 255).roundToInt()
-        region.alpha = alpha
+        region.alpha = if (skipped) 0 else alpha
         if (there != alpha > 0) BlurLog.add(if (alpha > 0) "blur fades in" else "blur faded out")
         there = alpha > 0
     }
     /** Whether [region] was part of the last picture. */
     private var drawn = false
     /** Reads [there]: whoever draws this does it again when that changes. */
-    fun draw(canvas: android.graphics.Canvas) { drawn = there; if (there) region.draw(canvas) }
-    /** Nothing of it is in sight. */
-    fun skip() { drawn = false }
+    fun draw(canvas: android.graphics.Canvas) {
+        if (skipped) { skipped = false; region.alpha = alpha; view.postInvalidateOnAnimation() }
+        drawn = there; if (there) region.draw(canvas)
+    }
+    private var skipped = false
+    /** Nothing of it is in sight. Android counts it all the same, unless it is faded out. */
+    fun skip() {
+        drawn = false
+        if (!skipped) { skipped = true; region.alpha = 0; view.postInvalidateOnAnimation() }
+    }
+    /** One of those that Android counts. */
+    val counted get() = alpha > 0 && !skipped
     val inUse get() = drawn && alpha > 0
     /** It should be seen, but Android has forgotten where it is. False if that can't be told. */
     val lost get() = inUse && (BlurKeeper.peek(region, "mRect") as? android.graphics.Rect)?.isEmpty == true
@@ -80,7 +89,7 @@ internal class Frost private constructor(first: Drawable, private val view: View
         val new = make(view) ?: return
         region.setVisible(false, false)
         radius = -1; corner = -1f; drawn = false
-        new.alpha = alpha
+        new.alpha = if (skipped) 0 else alpha
         region = new
     }
     /**
@@ -88,7 +97,7 @@ internal class Frost private constructor(first: Drawable, private val view: View
      * one knew nothing of the blur until something happened to change.
      */
     fun renew() {
-        if (alpha > 0) { region.alpha = alpha - 1; region.alpha = alpha }
+        if (counted) { region.alpha = alpha - 1; region.alpha = alpha }
     }
     fun gone() { region.setVisible(false, false); keeper.remove(this) }
     override fun toString() = "at ${region.bounds.toShortString()}, for Android at ${BlurKeeper.peek(region, "mRect")}, radius $radius (${BlurKeeper.peek(region, "mBlurRadius")}), strength $alpha (${BlurKeeper.peek(region, "mAlpha")}), drawn $there, visible ${region.isVisible}"

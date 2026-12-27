@@ -242,6 +242,7 @@ internal fun StyleEditor(s: Style, homeOn: Boolean, blurSupported: Boolean, onEd
         if (s.opacity < 1f) {
             LabeledSlider("Blur behind it", if (s.blur == 0) "Off" else "${s.blur} dp", s.blur.toFloat(), 0f..60f) { set(s.copy(blur = it.roundToInt())) }
             Hint(if (blurSupported) "On the home screen, where the wallpaper is behind it." else "Needs Android 12+ with blur enabled (off in battery saver).")
+            if (blurSupported && s.blur > 0) BlurShare.lacking?.let { Hint("Android blurs at most ${BlurShare.ANDROID} things at once, or else none. On your home screen there is no room for $it.") }
         }
         LabeledSlider("Outline", if (s.outline <= 0f) "Off" else "%.1f dp".format(s.outline), s.outline, 0f..3f) { set(s.copy(outline = (it * 10).roundToInt() / 10f)) }
         if (s.outline > 0f) ColourRow("Outline colour", s.outlineColour) { set(s.copy(outlineColour = it)) }
