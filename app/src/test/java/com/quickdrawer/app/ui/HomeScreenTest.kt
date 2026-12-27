@@ -450,8 +450,8 @@ class HomeScreenTest : ScreenTest() {
         assertNull(pictureOfWidget(android.view.View(ui.activity), 77, 10f)) // not laid out
         // drawn as it is, or with a paint of its own, at any size
         val to = android.graphics.Bitmap.createBitmap(30, 20, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(to)
-        com.quickdrawer.app.Landing(Rect(0f, 0f, 30f, 20f), p).draw(c, 30, 20); assertEquals(android.graphics.Color.RED, to.getPixel(15, 10))
-        com.quickdrawer.app.Landing(Rect(0f, 0f, 30f, 20f), p, android.graphics.Paint().apply { color = android.graphics.Color.BLUE }).draw(c, 30, 20); assertEquals(android.graphics.Color.BLUE, to.getPixel(28, 18))
+        com.quickdrawer.app.Landing(androidx.compose.ui.geometry.Rect(0f, 0f, 30f, 20f), p).draw(c, 30, 20); assertEquals(android.graphics.Color.RED, to.getPixel(15, 10))
+        com.quickdrawer.app.Landing(androidx.compose.ui.geometry.Rect(0f, 0f, 30f, 20f), p, android.graphics.Paint().apply { color = android.graphics.Color.BLUE }).draw(c, 30, 20); assertEquals(android.graphics.Color.BLUE, to.getPixel(28, 18))
     }
 
     @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun pagesEndAtTheDock() {
