@@ -99,6 +99,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
         }
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
+        BlurLog.load(this)
         HomeStore.load(this)
         StyleStore.load(this)
         Shortcuts.refresh(this)
@@ -145,6 +146,10 @@ class HomeActivity : ComponentActivity(), OpensApps {
                         onSettings = { settings = true },
                         onAddWidget = ::addWidget
                     )
+                    if (BlurLog.on) {
+                        androidx.compose.runtime.DisposableEffect(Unit) { val stop = BlurLog.watch(this@HomeActivity); onDispose { stop() } }
+                        com.quickdrawer.app.ui.BlurGoneButton { BlurLog.gone(this@HomeActivity) }
+                    }
                     if (settings) SettingsDialog(
                         config = config, blurSupported = blurSupported, appVersion = BuildConfig.VERSION_NAME,
                         onExport = { exportBackup(this@HomeActivity, config) },
@@ -247,6 +252,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onStart() {
         super.onStart()
+        BlurLog.add("home: start")
         shown = this
         startedAt = SystemClock.uptimeMillis()
         returns++
@@ -256,6 +262,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onResume() {
         super.onResume()
+        BlurLog.add("home: resume")
         opener.clear()
         watchFrames()
         reloadConfig() // the drawer on top may have changed the icon theme or colours
@@ -263,6 +270,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onPause() {
         super.onPause()
+        BlurLog.add("home: pause")
         opener.onPause()
         Smoothness.rest(this)
     }
@@ -275,6 +283,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onStop() {
         super.onStop()
+        BlurLog.add("home: stop")
         opener.clear()
         if (shown === this) shown = null
         if (leaving) { leaving = false; slide.snapClosed() }

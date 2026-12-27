@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.repeatOnLifecycle
+import com.quickdrawer.app.BlurLog
 import kotlin.math.roundToInt
 
 /**
@@ -29,7 +30,7 @@ import kotlin.math.roundToInt
  * reached around that, and wherever it isn't there everything simply stays without blur.
  */
 @RequiresApi(31)
-internal class Frost private constructor(private val region: Drawable) {
+internal class Frost private constructor(private val region: Drawable, private val keeper: BlurKeeper) {
     private var radius = -1
     private var corner = -1f
 
@@ -38,12 +39,12 @@ internal class Frost private constructor(private val region: Drawable) {
     /** [left], [right]: that side is cut off, so it has no round corners. */
     fun shape(at: Rect, corner: Float, radius: Int, left: Boolean = false, right: Boolean = false) {
         region.setBounds(at.left.roundToInt(), at.top.roundToInt(), at.right.roundToInt(), at.bottom.roundToInt())
+        // remembered only once it worked: the next time tries again
         if (corner != this.corner || straight != (left to right)) {
-            this.corner = corner; straight = left to right
             val l = if (left) 0f else corner; val r = if (right) 0f else corner
-            if (left || right) runCatching { call(region, "setCornerRadius", l, r, l, r) } else attempt { call(region, "setCornerRadius", corner) }
+            if (attempt("corners") { if (left || right) call(region, "setCornerRadius", l, r, l, r) else call(region, "setCornerRadius", corner); true } == true) { this.corner = corner; straight = left to right }
         }
-        if (radius != this.radius) { this.radius = radius; attempt { call(region, "setBlurRadius", radius) } }
+        if (radius != this.radius && attempt("radius") { call(region, "setBlurRadius", radius); true } == true) this.radius = radius
     }
 
     /** Android leaves a fully faded region out of the picture, so it has to be drawn anew once it is back. */
@@ -55,6 +56,7 @@ internal class Frost private constructor(private val region: Drawable) {
     fun strength(s: Float) {
         alpha = (s.coerceIn(0f, 1f) * 255).roundToInt()
         region.alpha = alpha
+        if (there != alpha > 0) BlurLog.add(if (alpha > 0) "blur fades in" else "blur faded out")
         there = alpha > 0
     }
     /** Reads [there]: whoever draws this does it again when that changes. */
@@ -66,19 +68,36 @@ internal class Frost private constructor(private val region: Drawable) {
     fun renew() {
         if (alpha > 0) { region.alpha = alpha - 1; region.alpha = alpha }
     }
-    fun gone() { region.setVisible(false, false) }
+    fun gone() { region.setVisible(false, false); keeper.remove(this) }
+    override fun toString() = "at ${region.bounds.toShortString()}, for Android at ${BlurKeeper.peek(region, "mRect")}, radius $radius (${BlurKeeper.peek(region, "mBlurRadius")}), strength $alpha (${BlurKeeper.peek(region, "mAlpha")}), drawn $there, visible ${region.isVisible}"
 
     companion object {
         /** Calls a method that isn't public; tests replace it, as the way around works on a real Android only. */
-        var call: (Any, String, Array<out Any>) -> Any? = { on, name, args -> org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(on.javaClass, on, name, *args) }
-        private fun call(on: Any, name: String, vararg args: Any) = call.invoke(on, name, args)
-        private var missing = false
+        var call: (Any, String, Array<out Any>) -> Any? = { on, name, args ->
+            val m = known.getOrPut(Triple(on.javaClass, name, args.size)) { runCatching { find(on.javaClass, name, args.size) }.getOrNull() }
+            if (m != null) m.invoke(on, *args) else org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(on.javaClass, on, name, *args)
+        }
+        /** Finding one means going through all methods of the class, so it is done once. */
+        private val known = HashMap<Triple<Class<*>, String, Int>, java.lang.reflect.Method?>()
+        internal fun find(c: Class<*>, name: String, args: Int) = org.lsposed.hiddenapibypass.HiddenApiBypass.getDeclaredMethods(c)
+            .filterIsInstance<java.lang.reflect.Method>().firstOrNull { it.name == name && it.parameterTypes.size == args }?.apply { isAccessible = true }
 
-        private fun <T> attempt(f: () -> T): T? = try { f() } catch (_: Throwable) { missing = true; null }
+        private fun call(on: Any, name: String, vararg args: Any) = call.invoke(on, name, args)
+
+        /** In a row. One failure used to switch the blur off until the app was started anew. */
+        private var failures = 0
+        private const val ENOUGH = 20
+
+        private fun <T> attempt(what: String, f: () -> T): T? = try { f().also { failures = 0 } } catch (e: Throwable) {
+            failures++; BlurLog.add("FAILED: $what, ${e.cause ?: e}"); null
+        }
 
         fun of(view: View): Frost? {
             val root = view.rootView.parent
-            return if (missing || root == null) null else attempt { Frost(call(root, "createBackgroundBlurDrawable") as Drawable) }
+            if (root == null || failures >= ENOUGH) return null
+            val region = attempt("make") { call(root, "createBackgroundBlurDrawable") as Drawable } ?: return null
+            val keeper = BlurKeeper.make(view)
+            return Frost(region, keeper).also(keeper::add)
         }
     }
 }

@@ -92,7 +92,7 @@ fun rememberBlurSupported(activity: ComponentActivity): Boolean {
     if (Build.VERSION.SDK_INT < 31) return false
     var supported by remember { mutableStateOf(activity.windowManager.isCrossWindowBlurEnabled) }
     DisposableEffect(Unit) {
-        val listener = java.util.function.Consumer<Boolean> { supported = it }
+        val listener = java.util.function.Consumer<Boolean> { supported = it; BlurLog.add("system: blur allowed $it") }
         activity.windowManager.addCrossWindowBlurEnabledListener(listener)
         onDispose { activity.windowManager.removeCrossWindowBlurEnabledListener(listener) }
     }

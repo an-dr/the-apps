@@ -204,6 +204,11 @@ class SettingsTest : DrawerTest() {
         assertShows("Blur needs Android 12+", true); config = config.copy(background = BackgroundMode.BLUR); settle()
     }
 
+    @Test fun blurLogPage() {
+        com.quickdrawer.app.HomeRole.setEnabled(Phone.ctx, true); settings("Blur log"); assertShows("Nothing yet"); toggle("Record"); assertShows("switched on", true)
+        tap("Copy"); assertTrue(Phone.ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.contains("switched on")); tap("Clear"); assertShows("Nothing yet")
+    }
+
     @Test fun systemPages() {
         config = config.copy(hiddenPackages = setOf("com.maps")); settings("Split screen")
         choose("Method", "Launch adjacent"); assertEquals(SplitMethod.ADJACENT, config.splitMethod)

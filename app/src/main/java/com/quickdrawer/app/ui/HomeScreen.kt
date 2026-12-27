@@ -1110,7 +1110,7 @@ fun HomeScreen(
             val item = layout.items.firstOrNull { id in it.widgetIds } ?: return@let
             WidgetBlurPanel(
                 id, remember(id) { Widgets.info(ctx, id)?.loadLabel(ctx.packageManager) ?: "Widget" }, layout.blurOf(id), atTop = geo.box(item).center.y > screen.height / 2,
-                drawerBorderFor(config), onChange = { onLayoutNow(layoutNow.withBlur(id, it)) }, onDismiss = { blurring = null }
+                drawerBorderFor(config), onChange = { com.quickdrawer.app.BlurLog.add("widget $id: set to $it", "set $id"); onLayoutNow(layoutNow.withBlur(id, it)) }, onDismiss = { blurring = null }
             )
         }
         settingUp?.let { OwnWidgetEditor(it, StyleUse.HOME_WIDGETS, apps) { settingUp = null } }
