@@ -36,12 +36,15 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -163,6 +166,19 @@ private fun tileLook(app: AppEntry, cfg: DrawerConfig, icon: ImageBitmap): TileL
 
 /** The tile an app is opened from, for those that aren't simply a big icon. */
 class StartTile internal constructor(internal val app: AppEntry, internal val shape: TileShape?, internal val cfg: DrawerConfig, internal val icon: ImageBitmap) {
+    /** Of a symbol of one colour: that colour. */
+    private val symbol: Color? by lazy {
+        if (cfg.iconContent != IconContent.GLYPH) null else {
+            val b = icon.asAndroidBitmap(); var n = 0; var r = 0; var g = 0; var u = 0; val step = (b.width / 40).coerceAtLeast(1)
+            for (y in 0 until b.height step step) for (x in 0 until b.width step step) { val c = b.getPixel(x, y); if (c ushr 24 > 200) { n++; r += c shr 16 and 255; g += c shr 8 and 255; u += c and 255 } }
+            if (n == 0) null else Color(r / n, g / n, u / n)
+        }
+    }
+
+    /** What the symbol turns into on [sheet], where it could not be seen otherwise. */
+    internal fun on(sheet: Color): Color? = symbol?.takeIf { (maxOf(it.luminance(), sheet.luminance()) + 0.05f) / (minOf(it.luminance(), sheet.luminance()) + 0.05f) < 2f }
+        ?.let { lerp(it, if (sheet.luminance() > 0.18f) Color.Black else Color.White, 0.8f) }
+
     /** Where it is within its [place]. */
     internal fun at(place: Rect) = if (nearlySquare(place.width / place.height)) place.square() else place
 
@@ -183,16 +199,17 @@ internal fun DrawScope.growingTile(tile: StartTile, from: Rect, end: Rect, corne
         drawRect(lerp(look.fill, colour, (p * 4f).coerceIn(0f, 1f)), end.topLeft, end.size)
         val start = from.minDimension * look.scale; val side = start + (iconEnd * look.scale.coerceAtMost(1f) - start) * p
         // artwork ran on into the tile; now that this changes its colour, it becomes an icon again
-        picture(tile.icon, Rect(end.center - Offset(side / 2, side / 2), Size(side, side)), if (look.artwork && p > 0f) RoundedCornerShape((side * 0.25f * (p * 4f).coerceAtMost(1f)).toDp()) else null)
+        picture(tile.icon, Rect(end.center - Offset(side / 2, side / 2), Size(side, side)), if (look.artwork && p > 0f) RoundedCornerShape((side * 0.25f * (p * 4f).coerceAtMost(1f)).toDp()) else null,
+            if (p > 0f) tile.on(colour)?.let { it.copy(alpha = (p * 4f).coerceAtMost(1f)) } else null)
         if (look.line > 0f && p < 0.5f) drawPath(path, look.lineColour, 1f - p * 2f, Stroke(look.line * density * 2))
     }
 }
 
-internal fun DrawScope.picture(icon: ImageBitmap, at: Rect, mask: Shape? = null) = withTransform({
+internal fun DrawScope.picture(icon: ImageBitmap, at: Rect, mask: Shape? = null, tint: Color? = null) = withTransform({
     translate(at.left, at.top)
     if (mask != null) clipPath(Path().apply { addOutline(mask.createOutline(at.size, this@picture.layoutDirection, this@picture)) })
     scale(at.width / icon.width, at.height / icon.height, Offset.Zero)
-}) { drawImage(icon) }
+}) { drawImage(icon, colorFilter = tint?.let { ColorFilter.tint(it, BlendMode.SrcAtop) }) }
 
 /** Draws something of the home screen into a picture of its own. */
 internal fun pictureOf(size: Size, density: androidx.compose.ui.unit.Density, draw: DrawScope.() -> Unit): android.graphics.Bitmap {

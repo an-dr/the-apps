@@ -25,6 +25,7 @@ import com.quickdrawer.app.ScreenTest
 import com.quickdrawer.app.data.DrawerConfig
 import com.quickdrawer.app.data.HomeItem
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.TileShape
@@ -593,6 +594,10 @@ class HomeScreenTest : ScreenTest() {
                 assertTrue("$shape $w $off", off < 12)
                 assertEquals(red.toArgb(), at(1f).getPixel(20, 20)); assertEquals(red.toArgb(), at(0.3f).getPixel(100, 300))
             }
+        // a white symbol can be seen on a white sheet too, and stays as it is on a dark one
+        val white = pictureOf(androidx.compose.ui.geometry.Size(60f, 60f), d) { drawCircle(androidx.compose.ui.graphics.Color.White) }.asImageBitmap()
+        val t = StartTile.of(a, TileShape.CIRCLE, look(com.quickdrawer.app.data.PlateType.FILL, com.quickdrawer.app.data.IconContent.GLYPH), white, androidx.compose.ui.geometry.Rect(0f, 0f, 100f, 100f))!!
+        assertTrue(t.on(androidx.compose.ui.graphics.Color.White)!!.red < 0.5f); assertEquals(null, t.on(androidx.compose.ui.graphics.Color.Black))
         // one that is simply an icon opens like all others
         assertEquals(null, StartTile.of(a, null, config, a.icon, androidx.compose.ui.geometry.Rect(0f, 0f, 100f, 110f)))
         assertEquals(null, StartTile.of(a, TileShape.CIRCLE, config, null, null))
