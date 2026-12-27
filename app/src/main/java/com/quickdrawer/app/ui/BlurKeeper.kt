@@ -61,7 +61,7 @@ internal class BlurKeeper private constructor(private val root: View) {
     fun describe(): String {
         val parent = root.parent
         val sender = parent?.let { peek(it, "mBlurRegionAggregator") }
-        val all = sender?.let { s -> listOf("mHasUiUpdates", "mLastFrameNumber", "mOnPreDrawListener").joinToString { "$it ${peek(s, it)}" } + ", known ${(peek(s, "mDrawables") as? Collection<*>)?.size}, waiting ${peek(s, "mFrameRtUpdates")}, sent ${(peek(s, "mLastFrameBlurRegions") as? Array<*>)?.size}" }
+        val all = sender?.let { s -> listOf("mHasUiUpdates", "mLastFrameNumber", "mOnPreDrawListener").joinToString { "$it ${peek(s, it)}" } + ", known ${(peek(s, "mDrawables") as? Collection<*>)?.size}, waiting ${runCatching { peek(s, "mFrameRtUpdates").toString() }.getOrDefault("busy")}, sent ${(peek(s, "mLastFrameBlurRegions") as? Array<*>)?.size}" }
         return "surface ${surfaceNow()} ${peek(parent ?: this, "mSurfaceControl")}, focus ${root.hasWindowFocus()}, shown ${root.isShown}, ${root.width}x${root.height}, hardware ${root.isHardwareAccelerated}\n  sender: $all" +
             frosts.joinToString("") { "\n  $it" }
     }

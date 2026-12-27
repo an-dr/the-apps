@@ -476,14 +476,15 @@ class HomeScreenTest : ScreenTest() {
     @Test fun androidForgetsAPlaceLongAfterwards() {
         open(); val root = ui.activity.window.decorView.parent; val r = Frost.call(root, "createBackgroundBlurDrawable", emptyArray())!!
         fun <T> field(o: Any, n: String): T = org.robolectric.util.ReflectionHelpers.getField(o, n)
-        val places = field<android.graphics.RenderNode.PositionUpdateListener>(r, "mPositionUpdateListener"); val sender = field<Any>(r, "mAggregator")
+        val places = field<Any>(r, "mPositionUpdateListener"); val sender = field<Any>(r, "mAggregator")
         fun width(frame: Long): Float {
             val m = sender.javaClass.declaredMethods.first { it.name == "getBlurRegionsForFrameLocked" }.apply { isAccessible = true }
             val copy = sender.javaClass.declaredMethods.first { it.name == "getBlurRegionsCopyForRT" }.apply { isAccessible = true }.invoke(sender)
             @Suppress("UNCHECKED_CAST") return (m.invoke(sender, frame, copy, true) as Array<FloatArray>).last().let { it[4] - it[2] }
         }
-        places.positionLost(300) // on the old surface
-        places.positionChanged(1, 0, 0, 50, 50); assertEquals(50f, width(1)); assertEquals(50f, width(299)); assertEquals(0f, width(300))
+        fun tell(name: String, vararg args: Any) = places.javaClass.declaredMethods.first { it.name == name && it.parameterTypes.size == args.size }.apply { isAccessible = true }.invoke(places, *args)
+        tell("positionLost", 300L) // on the old surface
+        tell("positionChanged", 1L, 0, 0, 50, 50); assertEquals(50f, width(1), 0f); assertEquals(50f, width(299), 0f); assertEquals(0f, width(300), 0f)
     }
 
     @Test fun blurIsSentAgainToANewSurface() {
