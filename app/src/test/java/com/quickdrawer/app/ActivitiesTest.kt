@@ -376,7 +376,7 @@ class ActivitiesTest {
         repeat(3) { BlurLog.add("size $it", "size") }; assertTrue(BlurLog.text(), BlurLog.text().endsWith("size 2 (x3)")); assertTrue(BlurLog.text(newestFirst = true).lines().first().endsWith("size 2 (x3)"))
         repeat(700) { BlurLog.add("line $it") }; assertEquals(600, BlurLog.text().lines().size); BlurLog.clear()
         // still on after a restart
-        org.robolectric.util.ReflectionHelpers.setStaticField(BlurLog::class.java, "on\$delegate", androidx.compose.runtime.mutableStateOf(false))
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(BlurLog, "setOn", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
         val c = home(HomeLayout(seeded = true)); assertTrue(BlurLog.on && "the app has started" in BlurLog.text() && "battery saver false" in BlurLog.text())
         Phone.ctx.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF)); go(); assertTrue(BlurLog.text(), "SCREEN_OFF" in BlurLog.text())
         shadowOf(Phone.ctx.getSystemService(android.os.PowerManager::class.java)).setCurrentThermalStatus(4); go(); assertTrue(BlurLog.text(), "heat 4 of 6" in BlurLog.text())
