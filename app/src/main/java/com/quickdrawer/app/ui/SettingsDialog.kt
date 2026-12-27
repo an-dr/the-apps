@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.Folder
@@ -117,10 +118,11 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     TAPS("System", "What widgets open", Icons.Rounded.TouchApp),
     SPLIT("System", "Split screen", Icons.Rounded.VerticalSplit),
     SPEED("System", "Speed", Icons.Rounded.Bolt),
-    BACKUP("System", "Backup", Icons.Rounded.SaveAlt);
+    BACKUP("System", "Backup", Icons.Rounded.SaveAlt),
+    BLUR_LOG("System", "Blur log", Icons.Rounded.BugReport);
 
     /** Useless until the home screen is switched on. */
-    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE
+    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE || this == BLUR_LOG
 }
 
 /** What the main list says under a page's name: its current state, not a description. */
@@ -143,6 +145,7 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.HOME_SWIPE -> if (c.inAppAnimations) swipeName(c.pageTransition) else "Animations are off"
     SettingsPage.TAPS -> StyleStore.book.opens.size.let { if (it == 0) "The usual apps" else if (it == 1) "1 choice of your own" else "$it choices of your own" }
     SettingsPage.SPLIT -> splitName(c.splitMethod)
+    SettingsPage.BLUR_LOG -> if (com.quickdrawer.app.BlurLog.on) "Recording" else "Off"
     SettingsPage.SPEED -> if (c.keepAlive) "Kept ready in memory" else "Loaded when needed"
     SettingsPage.BACKUP -> "Export or import everything"
 }
@@ -220,6 +223,7 @@ fun SettingsDialog(
                         SettingsPage.TAPS -> WidgetTapsPage(allApps)
                         SettingsPage.SPLIT -> SplitPage(config, onConfigChange)
                         SettingsPage.SPEED -> SpeedPage(config, onConfigChange)
+                        SettingsPage.BLUR_LOG -> BlurLogPage()
                         SettingsPage.BACKUP -> BackupPage(onExport, onImport)
                     }
                     Spacer(Modifier.height(24.dp))

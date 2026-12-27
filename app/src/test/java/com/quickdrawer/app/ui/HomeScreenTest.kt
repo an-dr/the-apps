@@ -471,6 +471,25 @@ class HomeScreenTest : ScreenTest() {
         assertTrue("$w", w < size.width); screen().performTouchInput { up() }; go(900); assertEquals(ids[1], layout["w"]!!.widgetId)
     }
 
+    @Test fun blurIsSentAgainToANewSurface() {
+        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
+        com.quickdrawer.app.BlurLog.turn(Phone.ctx, true)
+        val all = regions(); val made = Frost.call; var surface = 1; var broken = true
+        Frost.call = { on, name, args -> if (name == "getSurfaceSequenceId") surface else if (broken) throw IllegalStateException("not now") else made(on, name, args) }
+        open(); drawOnGpu(); assertTrue(all.isEmpty() && "FAILED: make" in com.quickdrawer.app.BlurLog.text())
+        // a failure isn't the end of it
+        broken = false; change { layout = layout.copy(iconBlur = 21) }; go(1500); drawOnGpu(); assertTrue(all.isNotEmpty() && all.all { it.seen })
+        fun frame() { ui.runOnUiThread { ui.activity.window.decorView.viewTreeObserver.dispatchOnPreDraw() }; go(900) }
+        frame(); val before = all.map { it.sent }; frame(); assertEquals(before, all.map { it.sent })
+        surface = 2; frame(); assertTrue(all.indices.all { all[it].sent > before[it] && all[it].strength == 255 })
+        // a panel over the home screen has closed
+        val then = all.map { it.sent }; ui.runOnUiThread { val o = ui.activity.window.decorView.viewTreeObserver; listOf(false, true).forEach { org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(o, "dispatchOnWindowFocusChange", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, it)) } }; go(900)
+        assertTrue(all.indices.all { all[it].sent > then[it] })
+        val log = com.quickdrawer.app.BlurLog.text(); assertTrue(log, "new surface 1 -> 2" in log && "window in front" in log)
+        val d = BlurKeeper.of(ui.activity.window.decorView)!!.describe(); assertTrue(d, "strength 255" in d && "surface 2" in d)
+        com.quickdrawer.app.BlurLog.turn(Phone.ctx, false)
+    }
+
     @Test fun blurIsSentAgainAfterTheScreenWasOff() {
         config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
         val all = regions(); open(); go(1500); drawOnGpu(); val before = all.map { it.sent }; go(3000); assertEquals(before, all.map { it.sent }) // nothing for nothing

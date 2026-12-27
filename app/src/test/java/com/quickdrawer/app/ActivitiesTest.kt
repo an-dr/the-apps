@@ -371,6 +371,20 @@ class ActivitiesTest {
         assertTrue("$known pages $pages, drawer $drawer", known && pages.first <= 4 && pages.second <= 1 && drawer.first <= 4 && drawer.second <= 1)
     }
 
+    @Test fun blurLogTellsWhatHappened() {
+        BlurLog.add("nobody asked"); assertEquals("", BlurLog.text()); BlurLog.turn(Phone.ctx, true); BlurLog.turn(Phone.ctx, true)
+        repeat(3) { BlurLog.add("size $it", "size") }; assertTrue(BlurLog.text(), BlurLog.text().endsWith("size 2 (x3)")); assertTrue(BlurLog.text(newestFirst = true).lines().first().endsWith("size 2 (x3)"))
+        repeat(700) { BlurLog.add("line $it") }; assertEquals(600, BlurLog.text().lines().size); BlurLog.clear()
+        // still on after a restart
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(BlurLog, "setOn", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+        val c = home(HomeLayout(seeded = true)); assertTrue(BlurLog.on && "the app has started" in BlurLog.text() && "battery saver false" in BlurLog.text())
+        Phone.ctx.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF)); go(); assertTrue(BlurLog.text(), "SCREEN_OFF" in BlurLog.text())
+        ui.runOnUiThread { BlurLog.gone(c.get()) }; go(900)
+        val copied = Phone.ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        assertTrue(copied, copied.startsWith("The Apps ") && "BLUR IS GONE" in copied)
+        c.pause(); assertTrue("home: pause" in BlurLog.text()); c.resume(); ui.runOnUiThread { BlurLog.turn(Phone.ctx, false) }; go(); BlurLog.add("off"); assertFalse(BlurLog.text().endsWith("off"))
+    }
+
     @Test fun smoothnessIsMeasuredOnRequest() {
         val w = Smoothness.What.DRAWER; Smoothness.turn(false); Smoothness.note(w, 1f, 1f, 1f, 8f); assertTrue(Smoothness.results.isEmpty())
         val c = home(HomeLayout(seeded = true)); ui.runOnUiThread { Smoothness.turn(true) }; go()

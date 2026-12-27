@@ -140,7 +140,8 @@ internal object WidgetPlates {
      */
     suspend fun look(id: Int, view: View, isVeiled: Boolean) {
         val before = found[id]
-        val now = picture(view)?.let { examine(it) } ?: return
+        val now = picture(view)?.let { examine(it) } ?: return com.quickdrawer.app.BlurLog.add("widget $id: no picture of it")
+        com.quickdrawer.app.BlurLog.add("widget $id: background ${now.plate?.colour?.let { "#%06X".format(it and 0xFFFFFF) }}, see-through ${now.plate?.through}")
         if (!isVeiled || before?.colour == null) { found[id] = now.plate; altered.remove(id); return }
         fun same(a: Int?, b: Int?) = a == b || (a != null && b != null && alike(a, b, 12))
         val seen = now.plate?.colour
