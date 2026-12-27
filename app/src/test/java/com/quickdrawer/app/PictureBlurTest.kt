@@ -80,7 +80,8 @@ class PictureBlurTest {
 
     @Test fun blurIsSoftAndKeepsTheColours() {
         val px = IntArray(101 * 5) { i -> if ((i % 101) < 50) Color.RED else Color.BLUE }; PictureBlur.soften(px, 101, 5, 5f)
-        fun red(x: Int) = Color.red(px[2 * 101 + x]); assertEquals(255, red(5)); assertEquals(0, red(95)); assertTrue("${red(50)}", red(50) in 110..145)
+        fun red(x: Int) = Color.red(px[2 * 101 + x])
+        assertEquals(255, red(5)); assertEquals(0, red(95)); assertTrue("${red(50)}", red(50) in 110..145)
         assertTrue((10..90).all { red(it) <= red(it - 1) }); assertTrue("${red(45)}", red(45) in 195..225) // one sigma from the edge: 84% of it
         val same = px.copyOf(); PictureBlur.soften(px, 101, 5, 0.1f); assertTrue(px.contentEquals(same))
         use(Fake()); assertNull(PictureBlur.blurred(30, 200, 400)); idle(); val b = PictureBlur.blurred(30, 200, 400)!!; assertEquals(4, b.small); assertEquals(50, b.image.width)
