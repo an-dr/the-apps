@@ -68,9 +68,13 @@ object BlurLog {
         add("### THE USER SAYS: BLUR IS GONE"); add("system: ${system(a)}")
         val keeper = if (Build.VERSION.SDK_INT >= 31) BlurKeeper.of(a.window.decorView) else null
         add((if (Build.VERSION.SDK_INT >= 31) keeper?.describe() else null) ?: "no blur was ever made in this window")
-        copy(a)
-        Toast.makeText(a, "Log copied. Trying to bring the blur back.", Toast.LENGTH_LONG).show()
-        if (Build.VERSION.SDK_INT >= 31) keeper?.again("asked by the user")
+        if (Build.VERSION.SDK_INT >= 31) keeper?.startOver("asked by the user")
+        // with what became of it
+        a.window.decorView.postDelayed({
+            if (Build.VERSION.SDK_INT >= 31 && keeper != null) add("after that: ${keeper.describe()}")
+            copy(a)
+            Toast.makeText(a, "Log copied. Did the blur come back?", Toast.LENGTH_LONG).show()
+        }, 700)
     }
 
     private fun system(ctx: Context): String {

@@ -30,7 +30,9 @@ import kotlin.math.roundToInt
  * reached around that, and wherever it isn't there everything simply stays without blur.
  */
 @RequiresApi(31)
-internal class Frost private constructor(private val region: Drawable, private val keeper: BlurKeeper) {
+internal class Frost private constructor(first: Drawable, private val view: View, private val keeper: BlurKeeper) {
+    /** Read while drawing: another one is drawn at once. */
+    private var region by mutableStateOf(first)
     private var radius = -1
     private var corner = -1f
 
@@ -59,8 +61,28 @@ internal class Frost private constructor(private val region: Drawable, private v
         if (there != alpha > 0) BlurLog.add(if (alpha > 0) "blur fades in" else "blur faded out")
         there = alpha > 0
     }
+    /** Whether [region] was part of the last picture. */
+    private var drawn = false
     /** Reads [there]: whoever draws this does it again when that changes. */
-    fun draw(canvas: android.graphics.Canvas) { if (there) region.draw(canvas) }
+    fun draw(canvas: android.graphics.Canvas) { drawn = there; if (there) region.draw(canvas) }
+    /** Nothing of it is in sight. */
+    fun skip() { drawn = false }
+    val inUse get() = drawn && alpha > 0
+    /** It should be seen, but Android has forgotten where it is. False if that can't be told. */
+    val lost get() = inUse && (BlurKeeper.peek(region, "mRect") as? android.graphics.Rect)?.isEmpty == true
+
+    /**
+     * Starts over with a new region. Android's note that a region has lost its place waits for the frame it was made for,
+     * by number. A new surface counts from 1 again, so a note from the old one comes true much later, in the middle of
+     * everything, and as nothing has moved, the place isn't told again. It hits only the region it was made for.
+     */
+    fun startOver() {
+        val new = make(view) ?: return
+        region.setVisible(false, false)
+        radius = -1; corner = -1f; drawn = false
+        new.alpha = alpha
+        region = new
+    }
     /**
      * Sends the region again. Android sends only changes, and with the screen off the window loses its surface: the new
      * one knew nothing of the blur until something happened to change.
@@ -93,11 +115,14 @@ internal class Frost private constructor(private val region: Drawable, private v
         }
 
         fun of(view: View): Frost? {
-            val root = view.rootView.parent
-            if (root == null || failures >= ENOUGH) return null
-            val region = attempt("make") { call(root, "createBackgroundBlurDrawable") as Drawable } ?: return null
+            val region = make(view) ?: return null
             val keeper = BlurKeeper.make(view)
-            return Frost(region, keeper).also(keeper::add)
+            return Frost(region, view, keeper).also(keeper::add)
+        }
+
+        private fun make(view: View): Drawable? {
+            val root = view.rootView.parent
+            return if (root == null || failures >= ENOUGH) null else attempt("make") { call(root, "createBackgroundBlurDrawable") as Drawable }
         }
     }
 }
@@ -138,7 +163,7 @@ internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect,
             val all = plate(size); val s = seen?.invoke(size)
             val framed = s?.frame?.let(all::intersect) ?: all
             val at = s?.cut?.let(framed::intersect) ?: framed
-            if (at.width < 1f || at.height < 1f) return@drawIntoCanvas
+            if (at.width < 1f || at.height < 1f) { f.skip(); return@drawIntoCanvas }
             f.shape(at, minOf(round ?: (all.minDimension * corner), at.minDimension / 2), radius, at.left > framed.left, at.right < framed.right)
             f.draw(c.nativeCanvas)
         }

@@ -284,6 +284,8 @@ class HomeActivity : ComponentActivity(), OpensApps {
     override fun onStop() {
         super.onStop()
         BlurLog.add("home: stop")
+        // the surface goes now; what comes back starts with a clean slate
+        if (Build.VERSION.SDK_INT >= 31) com.quickdrawer.app.ui.BlurKeeper.of(window.decorView)?.startOver("left the home screen")
         opener.clear()
         if (shown === this) shown = null
         if (leaving) { leaving = false; slide.snapClosed() }
