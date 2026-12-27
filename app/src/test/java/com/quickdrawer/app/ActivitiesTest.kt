@@ -162,12 +162,10 @@ class ActivitiesTest {
         Phone.wallpaper()
         val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 0, background = BackgroundMode.BLUR, blurRadius = 40)).get()
         fun strength(): Int {
-            repeat(2) { ui.runOnUiThread { val v = a.window.decorView; val n = android.graphics.RenderNode("t").apply { setPosition(0, 0, v.width, v.height) }; v.draw(n.beginRecording()); n.endRecording() }; go(400) }
+            repeat(3) { ui.runOnUiThread { val v = a.window.decorView; val n = android.graphics.RenderNode("t").apply { setPosition(0, 0, v.width, v.height) }; v.draw(n.beginRecording()); n.endRecording() }; go(400) }
             return com.quickdrawer.app.ui.PictureWindows.of(a.window.decorView).nodes.single().shown?.alpha ?: 0
         }
-        assertEquals(0, strength()); a.showDrawer(); go(1500); val open = strength()
-        val n = com.quickdrawer.app.ui.PictureWindows.of(a.window.decorView).nodes.single(); val v = a.window.decorView
-        assertEquals("on ${PictureBlur.on} open ${a.drawerOpen} wants ${n.set.strength()} radius ${n.set.radius} blur ${PictureBlur.blurred(40, v.width, v.height)} state ${PictureBlur.state} view ${v.width}x${v.height} attached ${n.isAttached} hw ${v.isHardwareAccelerated} at ${n.set.plate(androidx.compose.ui.geometry.Size(9f, 9f))}", 255, open); a.hideDrawer(); go(1500); assertEquals(0, strength())
+        assertEquals(0, strength()); a.showDrawer(); go(1500); assertEquals(255, strength()); a.hideDrawer(); go(1500); assertEquals(0, strength())
     }
 
     @Test fun turnsWithThePhoneIfAllowed() {
