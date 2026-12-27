@@ -104,8 +104,8 @@ class MainActivity : ComponentActivity(), OpensApps {
 
     override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); Widgets.startListening(this) }
     override fun onPause() { super.onPause(); opener.onPause() }
-    override fun onResume() { super.onResume(); opener.clear() }
-    override fun onStop() { super.onStop(); opener.clear(); if (leaving) finish(); if (instance?.get() === this) visible = false; Widgets.stopListening(this) }
+    override fun onResume() { super.onResume(); opener.onResume() }
+    override fun onStop() { super.onStop(); opener.onStop(); if (leaving) finish(); if (instance?.get() === this) visible = false; Widgets.stopListening(this) }
 
     /** Bumped to ask the drawer to close with its normal exit animation (used by the toggle shortcut). */
     private var startedAt = 0L

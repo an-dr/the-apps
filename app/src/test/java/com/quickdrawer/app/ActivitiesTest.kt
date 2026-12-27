@@ -91,6 +91,30 @@ class ActivitiesTest {
         c.startIntentSender(pi.intentSender, null, 0, 0, 0, null)
         assertEquals(theirs, WidgetContext(Phone.ctx, 1).animated(theirs, "x"))    }
 
+    @Test fun buttonsInWidgetsThatOpenNothingShowNoAnimation() {
+        val o = AppOpener(); val at = androidx.compose.ui.geometry.Rect(0f, 0f, 200f, 100f)
+        fun sender(n: Int) = android.app.PendingIntent.getActivity(Phone.ctx, n, Intent("do$n"), android.app.PendingIntent.FLAG_IMMUTABLE).intentSender
+        fun entry(kind: String, n: Int) = Intent().putExtra("what", kind).putExtra("entry", n).putExtra("then", Intent("x").putExtra("deep", kind)).putExtra("list", intArrayOf(1))
+        fun press(s: android.content.IntentSender, i: Intent?) { o.mayOpen(3, "com.todo", at, com.quickdrawer.app.data.AppOpening.GROW, Presses.of(s, i)); o.onPause() }
+        val list = sender(1)
+        // ticking off an entry: away for a moment, and back
+        press(list, entry("tick", 1)); assertNull(o.sheet); Phone.pass(100); o.onResume(); Phone.pass(1000); assertNull(o.sheet); assertNull(o.fromWidget)
+        // from then on it is known, however long it takes, and for the other entries as well
+        press(list, entry("tick", 1)); Phone.pass(600); assertNull(o.sheet); o.onResume()
+        press(list, entry("tick", 2)); Phone.pass(600); assertNull(o.sheet); o.onResume()
+        // an entry that opens the app: known after the first time
+        press(list, entry("open", 1)); o.onStop(); assertEquals(3, o.fromWidget); o.onResume(); assertEquals(3, o.fromWidget)
+        press(list, entry("open", 1)); assertNotNull(o.sheet); o.onStop(); assertNull(o.sheet); o.onResume()
+        // a new button that does open something gets the animation a little later
+        press(sender(2), null); assertNull(o.sheet); Phone.pass(300); assertNotNull(o.sheet); o.onStop(); o.onResume()
+        // an app opened from its icon meanwhile has nothing to do with it
+        press(sender(3), null); o.openedFromIcon(); Phone.pass(300); assertNull(o.sheet)
+        // the screen going off long after a press says nothing about it
+        val quiet = Presses.of(sender(4), null); o.mayOpen(3, "com.todo", at, com.quickdrawer.app.data.AppOpening.GROW, quiet); Phone.pass(2000); o.onPause(); o.onStop(); assertNull(o.sheet); assertNull(Presses.opens(quiet)); o.onResume()
+        // some say it themselves
+        assertFalse(Presses.mayOpen(list, Intent().putExtra("ACTION_TYPE", "CALLBACK"))); assertTrue(Presses.mayOpen(list, Intent().putExtra("ACTION_TYPE", "ACTIVITY"))); assertTrue(Presses.mayOpen(list, null))
+    }
+
     @Test fun drawerActsAsAToggle() {
         val c = drawer(); val a = c.get()
         assertTrue(MainActivity.visible)
