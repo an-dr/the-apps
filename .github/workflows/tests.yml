@@ -47,7 +47,8 @@ jobs:
         run: gradle koverXmlReportDebug --continue -x testDebugUnitTest || gradle koverXmlReportDebug --continue; python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml --missed
       - name: Screenshots in the log
         if: always()
-        run: for f in app/build/screenshots/*.jpg; do echo "SHOT $(basename $f) $(base64 -w0 $f)"; done
+        # the runner drops the end when too much comes at once, so the interesting ones are first
+        run: cd app/build/screenshots; for f in $(ls | grep -E "^(tile-sheet|outlines|blur-panel|folder)"; ls | grep -vE "^(tile-sheet|outlines|blur-panel|folder)"); do echo "SHOT $f $(base64 -w0 $f)"; sleep 0.5; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

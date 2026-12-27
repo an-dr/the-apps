@@ -40,7 +40,7 @@ interface OpensApps {
  */
 class AppOpener {
     /** [app] is null when only its package is known, as for a widget. */
-    class Sheet(val from: Rect, val app: AppEntry?, val owner: ComponentName?, val look: DrawerConfig, val style: AppOpening)
+    class Sheet(val from: Rect, val app: AppEntry?, val owner: ComponentName?, val look: DrawerConfig, val style: AppOpening, val tile: com.quickdrawer.app.ui.StartTile? = null)
 
     var sheet by mutableStateOf<Sheet?>(null)
         private set
@@ -50,9 +50,9 @@ class AppOpener {
     var fromWidget: Int? = null
         private set
 
-    fun open(app: AppEntry, from: Rect, look: DrawerConfig, style: AppOpening) {
+    fun open(app: AppEntry, from: Rect, look: DrawerConfig, style: AppOpening, tile: com.quickdrawer.app.ui.StartTile? = null) {
         fromWidget = null
-        sheet = Sheet(from, app, if (app.shortcut == null) ComponentName(app.packageName, app.activityName) else null, look, style)
+        sheet = Sheet(from, app, if (app.shortcut == null) ComponentName(app.packageName, app.activityName) else null, look, style, tile)
     }
 
     /** A button in a widget may open its app, or do something without a window: that is only clear once ours is left. */

@@ -115,6 +115,7 @@ import com.quickdrawer.app.data.FolderDef
 import com.quickdrawer.app.data.HomeItem
 import com.quickdrawer.app.data.HomeLayout
 import com.quickdrawer.app.data.HomeLayout.Companion.DOCK
+import com.quickdrawer.app.data.BuiltInStyles
 import com.quickdrawer.app.data.StyleStore
 import com.quickdrawer.app.data.StyleUse
 import com.quickdrawer.app.data.TileShape
@@ -207,6 +208,10 @@ private data class Drag(val item: HomeItem, val size: Size, val grab: Offset, va
 class HomeIcons {
     internal var find: (android.content.ComponentName, android.os.UserHandle, Int?) -> Landing? = { _, _, _ -> null }
     internal var onLanded: () -> Unit = {}
+
+    /** The tile of the app that is being opened, if it has a shape of its own. */
+    var start: StartTile? = null
+        internal set
 
     /**
      * What the closing [app] should shrink into; the home screen hides it until [landed]. Null if nothing is in view.
@@ -445,6 +450,7 @@ fun HomeScreen(
         commit(layoutNow.remove(item.id))
     }
     fun launchFrom(app: AppEntry, id: String, from: Rect? = iconBounds[id]?.inWindow) {
+        icons.start = layoutNow.items.firstOrNull { it.id == id && it.isApp }?.let { StartTile.of(app, it.shape, configNow, tileIcons[id].takeIf { _ -> it.isTile || it.shape != null }, from) }
         onLaunchNow(app, from)
         if (!animateNow) return
         launching = id; openedFrom = id; popped = null
@@ -566,7 +572,7 @@ fun HomeScreen(
                 ?.let { v -> pictureOfWidget(v, widget!!, with(density) { 20.dp.toPx() }) }
             if (own != null && picture != null) {
                 closingInto = own.id; settled = true
-                Landing(geoNow.box(own).deflate(with(density) { 4.dp.toPx() }), picture, Veil.paint(picture, WidgetPlates.found[widget]?.colour, layoutNow.blurOf(own.widgetId).solid / 100f))
+                Landing(geoNow.box(own).deflate(with(density) { 4.dp.toPx() }), picture, Veil.paint(picture, WidgetPlates.found[widget], layoutNow.blurOf(own.widgetId).with(StyleStore.book.of(StyleUse.HOME_WIDGETS) ?: BuiltInStyles.first()).solid / 100f))
             } else here.firstNotNullOfOrNull { item ->
                 val inside = item.appKeys.mapNotNull(appOfNow)
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
@@ -826,6 +832,7 @@ fun HomeScreen(
 
     // an open folder that lets something shine through must not show its own closed icon
     val seeThrough = openFolder?.takeIf { config.openFolder.opacity < 1f && drag == null }
+    val widgetStyle = StyleStore.book.of(StyleUse.HOME_WIDGETS) ?: BuiltInStyles.first()
     // the wallpaper can be blurred behind a fill that lets it through
     fun iconBlurOf(item: HomeItem): Int {
         val through = if (item.isFolder) folderLook.fill != Color.Unspecified && folderLook.fill.alpha < 1f else hasPlate(config) && config.plateOpacity < 1f
@@ -942,7 +949,7 @@ fun HomeScreen(
                 val view: @Composable (Int) -> Unit = { id ->
                     if (id < 0) androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPlace provides remember(item, id, geo, cutAt) { WidgetPlace(StyleUse.HOME_WIDGETS, frost = strength, seen = { full -> seenOf(item, id, full) }, onSearch = slide::search, onSetup = { settingUp = it }, onOpen = { key, day -> appOfNow(key)?.let { a -> openFromWidget(ctx, a, day) { launchFrom(it, item.id, null) } } != null }) }) { OwnWidgetHost(id) }
                     else BlurredWidget(
-                        id, layout.blurOf(id), look = blurring == id, view = { widgetViews[id] },
+                        id, layout.blurOf(id).with(widgetStyle), look = blurring == id, view = { widgetViews[id] },
                         atRest = {
                             pager.currentPage == item.page && pager.currentPageOffsetFraction == 0f && slide.level == 0f && zoom.value == 1f && fade.value == 1f && grow.value == 1f &&
                                 drag == null && landing == null && resizing == null && turning == null && closingInto == null && item.widgetId == id && !at.isRunning
@@ -1047,7 +1054,7 @@ fun HomeScreen(
                 ) {
                     if (!d.item.isWidget) face(d.item, false, false, true)
                     else if (d.item.widgetId < 0) Box(Modifier.fillMaxSize().padding(4.dp)) { OwnWidgetHost(d.item.widgetId) }
-                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { renderEffect = WidgetPlates.found[d.item.widgetId]?.colour?.let { Veil.of(it, layout.blurOf(d.item.widgetId).solid / 100f) } })
+                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { renderEffect = Veil.of(WidgetPlates.found[d.item.widgetId], layout.blurOf(d.item.widgetId).with(widgetStyle).solid / 100f) })
                     else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
                 }
             }
@@ -1111,7 +1118,7 @@ fun HomeScreen(
         blurring?.let { id ->
             val item = layout.items.firstOrNull { id in it.widgetIds } ?: return@let
             WidgetBlurPanel(
-                id, remember(id) { Widgets.info(ctx, id)?.loadLabel(ctx.packageManager) ?: "Widget" }, layout.blurOf(id), atTop = geo.box(item).center.y > screen.height / 2,
+                id, remember(id) { Widgets.info(ctx, id)?.loadLabel(ctx.packageManager) ?: "Widget" }, layout.blurOf(id), widgetStyle, atTop = geo.box(item).center.y > screen.height / 2,
                 drawerBorderFor(config), onChange = { onLayoutNow(layoutNow.withBlur(id, it)) }, onDismiss = { blurring = null }
             )
         }
@@ -1156,7 +1163,7 @@ fun HomeScreen(
                 starts = iconBounds[f.id]?.takeIf { f.isTile }?.inWindow?.let { box ->
                     f.folderApps.mapNotNull(appOf).zip(spotsIn(f, box)).mapNotNull { (a, r) -> r?.let { a.key() to it } }.toMap()
                 }.orEmpty(),
-                icons = folderIcons(config),
+                icons = folderIcons(config), blur = with(density) { config.openFolder.blur.dp.roundToPx() }, blurredClosed = iconBlurOf(f) > 0,
                 onDismiss = { openFolder = null }
             )
         }

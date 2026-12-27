@@ -9,6 +9,9 @@ import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -67,7 +70,8 @@ class ScreenshotsTest : DrawerTest() {
         val picture = capture()
         val small = Bitmap.createScaledBitmap(picture, picture.width / 2, picture.height / 2, true)
         val dir = File("build/screenshots").apply { mkdirs() }
-        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 55, it) }
+        // the build log cuts off what is larger
+        val f = File(dir, "$name.jpg"); for (q in listOf(55, 35, 20, 8)) { f.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, q, it) }; if (f.length() < 45_000) break }
     }
 
     private fun page(t: String) { val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[0]; n.performScrollTo(); n.performClick(); settle() }
@@ -202,8 +206,25 @@ class ScreenshotsTest : DrawerTest() {
         org.junit.Assert.assertEquals(0.1f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0.001f); tap("Reset"); org.junit.Assert.assertEquals(0f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0f); tap("Done")
     }
 
+    /** Outlines: around widgets of any shape, icons with a shape of their own, and next to them an open folder on the wallpaper. */
+    @Test fun outlines() {
+        val draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+            val s = size.minDimension; drawCircle(androidx.compose.ui.graphics.Color(0x992F2F33), s * 0.48f, androidx.compose.ui.geometry.Offset(s / 2, s / 2))
+            drawRoundRect(androidx.compose.ui.graphics.Color(0xFFBDBDBD), androidx.compose.ui.geometry.Offset(s * 0.64f, s * 0.05f), androidx.compose.ui.geometry.Size(s * 0.32f, s * 0.32f), androidx.compose.ui.geometry.CornerRadius(s * 0.09f))
+        }
+        val b = pictureOf(androidx.compose.ui.geometry.Size(400f, 400f), androidx.compose.ui.unit.Density(2f), draw)
+        WidgetPlates.found[5] = shapeOf(400, 400, IntArray(160_000).also { b.getPixels(it, 0, 400, 0, 0, 400, 400) })
+        val cfg = com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }.icons(DrawerConfig()).copy(themedOutline = 1.5f, themedOutlineColor = 0xFF202020); val a = app(0, labels[0])
+        ui.setContent { androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().finePattern().padding(16.dp)) {
+            Box(Modifier.size(200.dp)) { BlurredWidget(5, com.quickdrawer.app.data.WidgetBlur(outline = 2f, outlineColour = 0xFF202020), false, { null }, { false }, { Seen(null, null) }, { 1f }) { androidx.compose.foundation.Canvas(Modifier.fillMaxSize(), draw) } }
+            androidx.compose.foundation.layout.Row { listOf(com.quickdrawer.app.data.TileShape.CIRCLE, com.quickdrawer.app.data.TileShape.ROUNDED, null).forEach { s -> Box(Modifier.padding(8.dp).size(if (s == null) 160.dp else 64.dp, 64.dp)) { AppTile(a, s, cfg, a.icon) } } }
+            FolderPreview(com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }.folders(cfg), com.quickdrawer.app.ui.PreviewGroup("x", emptyList()), labels.mapIndexed { i, n -> app(i, n) }, wallpaperBlur = 24)
+        } }
+        for (i in 1..20) { settle(200); Thread.sleep(10) }; shoot("outlines"); WidgetPlates.found.clear(); WidgetPlates.edges.clear()
+    }
+
     @Test fun widgetBlurPanel() {
-        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { WidgetBlurPanel(5, "Tasks", com.quickdrawer.app.data.WidgetBlur(24, com.quickdrawer.app.data.BlurArea.ALL), false, null, {}, {}) } }
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { WidgetBlurPanel(5, "Tasks", com.quickdrawer.app.data.WidgetBlur(24, com.quickdrawer.app.data.BlurArea.ALL, outline = 1f), com.quickdrawer.app.data.BuiltInStyles[0], false, null, {}, {}) } }
         settle(900); shoot("blur-panel"); tap("Behind all of it")
     }
 
@@ -249,6 +270,18 @@ class ScreenshotsTest : DrawerTest() {
         for (s in com.quickdrawer.app.data.AppOpening.entries.filter { it.drawn && it != com.quickdrawer.app.data.AppOpening.GROW }) {
             settle(2500); style = s; ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; settle(60); shoot("sheet-${s.name.lowercase()}")
         }
+    }
+
+    /** Out of icons with a shape of their own. */
+    @Test fun openingTiles() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }; val o = com.quickdrawer.app.AppOpener(); val icons = HomeIcons()
+        var c by androidx.compose.runtime.mutableStateOf(com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }.icons(config))
+        val layout = HomeLayout(items = listOf(HomeItem("a", x = 0, y = 4, w = 4, h = 1, appKey = all[0].key()), HomeItem("b", x = 0, y = 1, w = 2, h = 2, shape = com.quickdrawer.app.data.TileShape.CIRCLE, appKey = all[1].key())))
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, layout, {}, 0, 1, DrawerSlide(), { a, r -> o.open(a, r!!, c, com.quickdrawer.app.data.AppOpening.GROW, icons.start) }, {}, {}, { _, _, _ -> }, icons = icons); OpeningLayer(o, all) } }
+        settle(1500); byHand()
+        for ((k, n) in listOf(0, 1).withIndex()) { val at = centre(icon(labels[n])); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; repeat(3) { settle(30); shoot("tile-sheet-$k$it") }; settle(3000) }
+        c = config.copy(plateType = com.quickdrawer.app.data.PlateType.NONE, iconContent = com.quickdrawer.app.data.IconContent.FULL); settle(1500)
+        val at = centre(icon(labels[0])); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; repeat(3) { settle(30); shoot("tile-sheet-2$it") }
     }
 
     /** Halfway between two pages, in each style. */

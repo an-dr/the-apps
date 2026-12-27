@@ -40,6 +40,7 @@ data class Style(
     val openOpacity: Float = 1f,
     val openCorners: Int = 28,
     val openDim: Float = 0.45f,
+    val openBlur: Int = 24,
     // widgets
     val text: Long = 0xFFF2F4FA,
     val accent: Long = 0xFF7AA2F7,
@@ -67,7 +68,7 @@ data class Style(
     fun folders(c: DrawerConfig): DrawerConfig = c.copy(
         folderSameAsIcons = false, folderPlateType = plate, folderShape = shape, folderPlateColor = fill, folderPlateOpacity = opacity,
         folderOutline = outline, folderOutlineColor = outlineColour, folderStyle = folderContents, folderShowCount = folderCount, folderBlur = blur,
-        folderView = c.openFolder.copy(colour = fill, opacity = openOpacity, corners = openCorners, dim = openDim, outline = outline > 0f, text = text, ownOutline = true)
+        folderView = c.openFolder.copy(colour = fill, opacity = openOpacity, corners = openCorners, dim = openDim, outline = outline > 0f, text = text, ownOutline = true, blur = openBlur)
     )
 }
 

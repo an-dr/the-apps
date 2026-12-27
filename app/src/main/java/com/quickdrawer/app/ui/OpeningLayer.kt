@@ -59,15 +59,16 @@ fun OpeningLayer(opener: AppOpener, apps: List<AppEntry>) {
         }
         Canvas(Modifier.fillMaxSize()) {
             // an icon starts as itself; over a widget it comes in as the sheet grows
+            val at = s.tile?.at(s.from) ?: s.from
             val start = if (s.app != null) s.from.minDimension else s.from.minDimension.coerceAtMost(48.dp.toPx())
-            val corner = if (s.app == null) 20.dp.toPx() else s.from.minDimension * if (s.look.iconShape == IconShape.CIRCLE) 0.5f else 0.27f
-            openingSheet(s.style, s.from, corner, t.value, colour, icon, start, s.app != null)
+            val corner = s.tile?.corner(at) ?: if (s.app == null) 20.dp.toPx() else s.from.minDimension * if (s.look.iconShape == IconShape.CIRCLE) 0.5f else 0.27f
+            openingSheet(s.style, at, corner, t.value, colour, icon, start, s.app != null, s.tile)
         }
     }
 }
 
 /** One moment ([p] from 0 to 1) of an app opening; the settings preview draws the same. */
-internal fun DrawScope.openingSheet(style: AppOpening, from: Rect, fromCorner: Float, p: Float, colour: Color, icon: ImageBitmap?, iconStart: Float = from.minDimension, iconStays: Boolean = true) {
+internal fun DrawScope.openingSheet(style: AppOpening, from: Rect, fromCorner: Float, p: Float, colour: Color, icon: ImageBitmap?, iconStart: Float = from.minDimension, iconStays: Boolean = true, tile: StartTile? = null) {
     val iconEnd = size.width * 0.23f
     fun icon(at: Offset, side: Float, alpha: Float) = icon?.let {
         withTransform({ translate(at.x - side / 2, at.y - side / 2); scale(side / it.width, side / it.height, Offset.Zero) }) { drawImage(it, alpha = alpha.coerceIn(0f, 1f)) }
@@ -82,6 +83,8 @@ internal fun DrawScope.openingSheet(style: AppOpening, from: Rect, fromCorner: F
     val grows = style == AppOpening.GROW
     // gone once it fills the screen
     val corner = (if (grows) fromCorner + (size.width * 0.06f - fromCorner) * p else size.width * 0.06f) * (1f - p * p * p * p)
+    // one with a shape of its own is that shape, growing
+    if (grows && tile != null) return growingTile(tile, from, r, corner, p, colour, iconEnd)
     drawRoundRect(colour, r.topLeft, r.size, CornerRadius(corner), alpha = if (grows) (p * 6f).coerceIn(0f, 1f) else visible)
     if (grows) icon(r.center, iconStart + (iconEnd - iconStart) * p, if (iconStays) 1f else p * 3f)
     else icon(r.center, iconEnd * r.width / size.width, visible)

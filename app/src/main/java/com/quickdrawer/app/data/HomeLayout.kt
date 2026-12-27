@@ -43,9 +43,14 @@ enum class BlurArea { BACKGROUND, ALL }
 /**
  * What is behind the content of one widget of another app. Blur of the wallpaper: [radius] in dp, 0 = none; [corners]
  * are for [BlurArea.ALL]. [solid]: percent of the widget's own background that stays, 100 = as its app draws it.
+ * [outline]: line along its background, in the same measure as in a style; 0 = none. [styled]: all of that is as in the
+ * style of the home screen's widgets instead.
  */
 @Serializable
-data class WidgetBlur(val radius: Int = 0, val area: BlurArea = BlurArea.BACKGROUND, val corners: Int = 24, val solid: Int = 100)
+data class WidgetBlur(val radius: Int = 0, val area: BlurArea = BlurArea.BACKGROUND, val corners: Int = 24, val solid: Int = 100, val outline: Float = 0f, val outlineColour: Long = 0xFF55585F, val styled: Boolean = false) {
+    /** What counts, with [s] being that style. */
+    fun with(s: Style) = if (!styled) this else copy(radius = if (s.opacity < 1f) s.blur else 0, area = BlurArea.BACKGROUND, solid = (s.opacity * 100).toInt(), outline = s.outline, outlineColour = s.outlineColour)
+}
 
 /** Corrections by hand to where the picture of the wallpaper is put: size, and shift as a part of the screen. */
 @Serializable

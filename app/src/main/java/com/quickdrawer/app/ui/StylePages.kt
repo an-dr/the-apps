@@ -188,7 +188,7 @@ internal fun StylePreview(s: Style, config: DrawerConfig, group: PreviewGroup, a
         Box(Modifier.fillMaxWidth().height(236.dp), contentAlignment = Alignment.Center) {
             when (lookAt) {
                 0 -> IconPreview(c, group, apps, wallpaperBlur = if (blurred) s.blur else 0)
-                1 -> FolderPreview(c, group, apps)
+                1 -> FolderPreview(c, group, apps, if (blurred) s.openBlur else 0)
                 else -> WidgetPreview(s, if (blurred) s.blur else 0)
             }
         }
@@ -263,6 +263,8 @@ internal fun StyleEditor(s: Style, homeOn: Boolean, onEdit: (String?) -> Unit) {
         MenuSelect("Contents", FolderStyle.entries, s.folderContents, { when (it) { FolderStyle.GRID4 -> "2×2"; FolderStyle.GRID9 -> "3×3"; FolderStyle.STACK -> "Stack"; FolderStyle.FIRST -> "First app" } }) { set(s.copy(folderContents = it)) }
         ToggleRow("App count badge", null, s.folderCount) { set(s.copy(folderCount = it)) }
         LabeledSlider("Opacity when open", "${(s.openOpacity * 100).roundToInt()}%", s.openOpacity, 0.1f..1f) { set(s.copy(openOpacity = it)) }
+        LabeledSlider("Blur when open", if (s.openBlur == 0) "Off" else "${s.openBlur} dp", s.openBlur.toFloat(), 0f..60f) { set(s.copy(openBlur = it.roundToInt())) }
+        if (s.openBlur > 0) Hint(if (s.openOpacity >= 1f) "Can be seen once the opacity when open is below 100%." else if (com.quickdrawer.app.PictureBlur.on) "On the home screen, where the wallpaper is behind it." else "Needs access to your wallpaper: System, Wallpaper blur.")
         LabeledSlider("Corners when open", "${s.openCorners} dp", s.openCorners.toFloat(), 0f..48f) { set(s.copy(openCorners = it.roundToInt())) }
         LabeledSlider("Darken behind", "${(s.openDim * 100).roundToInt()}%", s.openDim, 0f..0.9f) { set(s.copy(openDim = it)) }
     }
@@ -271,7 +273,7 @@ internal fun StyleEditor(s: Style, homeOn: Boolean, onEdit: (String?) -> Unit) {
         ColourRow("Accent", s.accent) { set(s.copy(accent = it)) }
         MenuSelect("Letters", WidgetFont.entries, s.font, { prettyEnum(it) }) { set(s.copy(font = it)) }
         LabeledSlider("Widget corners", "${s.corners} dp", s.corners.toFloat(), 0f..48f) { set(s.copy(corners = it.roundToInt())) }
-        Hint("For The Apps' own widgets. Widgets of other apps bring their own look.")
+        Hint("For The Apps' own widgets. Those of other apps bring their own look, but can take the background, blur and outline of the style: hold one on the home screen.")
     }
     Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = copy) { Text("Copy", color = Accent) }
