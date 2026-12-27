@@ -34,7 +34,7 @@ private fun ParcelFileDescriptor.copy(to: File) = ParcelFileDescriptor.AutoClose
 /** With "All files access". Android then says nothing about the part that is shown. */
 object FilesReader : WallpaperReader {
     override val title = "All files access"
-    override fun allowed(ctx: Context) = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+    override fun allowed(ctx: Context) = Build.VERSION.SDK_INT >= 30 && runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
 
     @SuppressLint("MissingPermission")
     override fun read(ctx: Context, to: File, sizes: List<Point>): List<Rect?>? {

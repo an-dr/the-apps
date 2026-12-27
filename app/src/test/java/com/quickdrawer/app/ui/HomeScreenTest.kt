@@ -493,7 +493,7 @@ class HomeScreenTest : ScreenTest() {
 
     /** Left red, right blue, as the wallpaper that the app blurs itself. */
     private fun withPicture(what: () -> Unit) {
-        val w = android.graphics.Bitmap.createBitmap(200, 400, android.graphics.Bitmap.Config.ARGB_8888); for (x in 0 until 200) for (y in 0 until 400) w.setPixel(x, y, if (x < 100) android.graphics.Color.RED else android.graphics.Color.BLUE)
+        val w = android.graphics.Bitmap.createBitmap(200, 400, android.graphics.Bitmap.Config.ARGB_8888); for (x in 0 until 200) for (y in 0 until 400) w.setPixel(x, y, if (x < 100) android.graphics.Color.RED else android.graphics.Color.GREEN)
         com.quickdrawer.app.PictureBlur.readers = listOf(object : com.quickdrawer.app.WallpaperReader {
             override val title = "Fake"; override fun allowed(ctx: android.content.Context) = true
             override fun read(ctx: android.content.Context, to: java.io.File, sizes: List<android.graphics.Point>): List<android.graphics.Rect?> { to.outputStream().use { w.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; return listOf(null, null) }
@@ -510,13 +510,13 @@ class HomeScreenTest : ScreenTest() {
         val made = regions(); open(); go(900)
         assertTrue(made.isEmpty()); assertNull(BlurShare.lacking) // Android has nothing to do with it, so nothing goes without
         fun picture(): android.graphics.Bitmap { lateinit var b: android.graphics.Bitmap; ui.runOnUiThread { val v = ui.activity.window.decorView; b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)) }; return b }
-        /** At this height, how many pixels show the red half and how many the blue one, and where they do. */
+        /** At this height, how many pixels show the red half and how many the green one, and where they do. */
         fun halves(b: android.graphics.Bitmap, y: Int): Pair<List<Int>, List<Int>> {
             val at = (0 until b.width).filter { android.graphics.Color.alpha(b.getPixel(it, y)) > 200 }
-            return at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.red(p) > 180 && android.graphics.Color.blue(p) < 80 } } to at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.blue(p) > 180 && android.graphics.Color.red(p) < 80 } }
+            return at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.red(p) > 180 && android.graphics.Color.green(p) < 80 } } to at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.green(p) > 180 && android.graphics.Color.red(p) < 80 } }
         }
-        val y = centre(icon("Maps")).y.toInt() - 30
-        fun check(b: android.graphics.Bitmap) = halves(b, y).let { (red, blue) -> assertTrue("$red $blue", red.isNotEmpty() && blue.isNotEmpty() && red.last() < b.width / 2 && blue.first() > b.width / 2) }
+        val y = centre(icon("Maps")).y.toInt()
+        fun check(b: android.graphics.Bitmap) = (y - 60..y + 60 step 4).map { halves(b, it) }.let { all -> all.flatMap { it.first }.sorted() to all.flatMap { it.second }.sorted() }.let { (red, green) -> assertTrue("$red $green", red.isNotEmpty() && green.isNotEmpty() && red.last() < b.width / 2 && green.first() > b.width / 2) }
         check(picture())
         // in mid swipe the icons are elsewhere, but red stays on the left
         val from = Offset(size.width * 0.8f, size.height * 0.7f); screen().performTouchInput { down(from) }
