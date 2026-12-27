@@ -519,7 +519,7 @@ class HomeScreenTest : ScreenTest() {
             fun slide(i: Int, to: Float) { ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[i].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(to) }; go(900); drawOnGpu() }
             // the picture is examined in the background
             fun until(what: () -> Boolean) { for (i in 1..40) { if (what()) return; Thread.sleep(20); go(400) }; assertTrue(what()) }
-            hold(on); press("Background and blur"); until { WidgetPlates.found[5] != null }; assertShows("Off")
+            hold(on); press("Background, blur, outline"); until { WidgetPlates.found[5] != null }; assertShows("Off")
             slide(1, 24f); assertEquals(24, layout.blurOf(5).radius)
             assertEquals(255, glass().single().alpha); val mask = windows().firstNotNullOf { it.set.mask }; assertEquals(0, mask.alphaAt(4, mask.height / 2)); assertEquals(255, mask.alphaAt(mask.width / 2, mask.height / 2))
             press("Behind all of it"); glass(); assertTrue(windows().all { it.set.mask == null }); slide(2, 40f); assertEquals(40, layout.blurOf(5).corners)
@@ -530,7 +530,7 @@ class HomeScreenTest : ScreenTest() {
             ui.runOnUiThread { com.quickdrawer.app.PictureBlur.forget() }; go() // from here on without that
             // the app draws it solid now: no blur to be seen, until its background is made see-through
             alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5]?.through == false }; assertEquals(1, WidgetPlates.found[5]!!.colours.size)
-            hold(on); press("Background and blur"); assertShows("Its background is solid", true); press("Make it see-through and readable")
+            hold(on); press("Background, blur, outline"); assertShows("Its background is solid", true); press("Make it see-through and readable")
             assertEquals(40, layout.blurOf(5).solid); assertEquals(24, layout.blurOf(5).radius); drawOnGpu()
             // it is see-through now, and only looked at again when it has changed
             fun colour() = (WidgetPlates.found[5]!!.colours.firstOrNull() ?: 0) and 255
@@ -538,11 +538,11 @@ class HomeScreenTest : ScreenTest() {
             back = 60; again(); until { colour() in 58..62 }; assertTrue(true in bared)
             // one that can't draw itself keeps what was found
             WidgetPlates.alone = { null }; bared.clear(); again(); assertTrue(bared.isEmpty()); WidgetPlates.alone = { v -> now(v.width, v.height) }
-            assertTrue(colour() in 58..62); hold(on); press("Background and blur")
+            assertTrue(colour() in 58..62); hold(on); press("Background, blur, outline")
             slide(0, 15f); assertShows("hard to read", true); slide(0, 100f); assertShows("As it is")
             // a photo has no background colour
             photo = true; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); press("Done"); go(1500); until { WidgetPlates.found[5].let { it != null && it.colours.isEmpty() } }
-            hold(on); press("Background and blur"); assertShows("No plain background colour", true)
+            hold(on); press("Background, blur, outline"); assertShows("No plain background colour", true)
             slide(1, 0f); press("Done"); change { layout = layout.copy(widgetBlurs = layout.widgetBlurs + (99 to com.quickdrawer.app.data.WidgetBlur(3))).withBlur(5, com.quickdrawer.app.data.WidgetBlur(9)) }
             assertEquals(setOf(5), layout.widgetBlurs.keys)
         } finally { WidgetPlates.copy = real; WidgetPlates.alone = alone; WidgetPlates.found.clear(); Veil.code = code; Veil.make = make }
@@ -557,6 +557,48 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(255, p.behind.alphaAt(200, 150)); assertEquals(0, p.behind.alphaAt(5, 150)); assertEquals(0, p.behind.alphaAt(13, 13)); assertEquals(255, p.behind.alphaAt(200, 12))
         assertFalse(shape(widgetPicture(400, 300, 255))!!.through); assertNull(shape(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
         assertNull(shape(widgetPicture(20, 20, 120))); assertNull(shapeOf(100, 100, IntArray(10_000)))
+    }
+
+    @Test fun outlinesFollowTheEdge() {
+        val mask = shape(drawn(200, 100) { p -> p.color = 0xFF000000.toInt(); drawCircle(50f, 50f, 50f, p); drawRect(120f, 10f, 200f, 90f, p) })!!.behind; val e = edgeOf(mask, 4f)
+        assertEquals(0, e.alphaAt(50, 50)); assertTrue(e.alphaAt(50, 2) > 200); assertEquals(0, e.alphaAt(50, 7)); assertEquals(0, e.alphaAt(110, 50))
+        assertEquals(255, e.alphaAt(121, 50)); assertEquals(255, e.alphaAt(198, 50)); assertEquals(0, e.alphaAt(190, 50)) // along the edge of the widget too
+        // on a slope it is as wide as on a straight side
+        val on = (0..49).count { e.alphaAt(it, it) > 127 }; assertTrue("$on", on in 2..4)
+    }
+
+    @Test fun iconsWithAShapeOfTheirOwnKeepTheOutline() {
+        open(); val a = apps.first()
+        fun tile(type: com.quickdrawer.app.data.PlateType, shape: TileShape?, w: Float) = pictureOf(androidx.compose.ui.geometry.Size(w, 120f), androidx.compose.ui.unit.Density(2f)) {
+            appTile(a, shape, config.copy(plateType = type, iconContent = com.quickdrawer.app.data.IconContent.GLYPH, themedPlateColor = 0xFF0000FF, plateOpacity = 1f, themedOutline = 2f, themedOutlineColor = 0xFFFF0000), a.icon)
+        }
+        fun red(b: android.graphics.Bitmap) = b.getPixel(b.width / 2, 1).let { android.graphics.Color.red(it) > 200 && android.graphics.Color.blue(it) < 60 }
+        assertTrue(red(tile(com.quickdrawer.app.data.PlateType.FILL_OUTLINE, TileShape.CIRCLE, 120f))); assertTrue(red(tile(com.quickdrawer.app.data.PlateType.FILL_OUTLINE, null, 300f))) // a wide one has no shape of its own
+        assertFalse(red(tile(com.quickdrawer.app.data.PlateType.FILL, TileShape.CIRCLE, 120f)))
+        val empty = tile(com.quickdrawer.app.data.PlateType.OUTLINE, TileShape.SQUARE, 120f); assertTrue(red(empty)); assertEquals(0, empty.alphaAt(12, 60)) // nothing but the line
+    }
+
+    @Test fun openFoldersAreBlurredToo() {
+        Phone.wallpaper(); val s = com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }; config = s.folders(config)
+        layout = layout.copy(items = layout.items + HomeItem("f", y = 3, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
+        open(); val closed = glass().size; touch { click(centre(icon("Trip"))) }; go(1500); val g = glass()
+        val card = g.maxByOrNull { it.at.width * it.at.height }!!; assertTrue("$closed ${g.size}", card.at.width > size.width / 2 && card.at.width < size.width && card.alpha == 255)
+        change { config = config.copy(folderView = config.folderView!!.copy(blur = 0)) }; assertTrue(glass().none { it.at.width > size.width / 2 })
+    }
+
+    @Test fun otherAppsWidgetsCanFollowTheStyle() {
+        val s = com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }; val own = com.quickdrawer.app.data.WidgetBlur(radius = 5, solid = 70)
+        assertEquals(own, own.with(s)); own.copy(styled = true).with(s).run { assertEquals(24, radius); assertEquals(16, solid); assertEquals(0.6f, outline, 0f) }
+        assertEquals(0, own.copy(styled = true).with(s.copy(opacity = 1f)).radius)
+        val copy = WidgetPlates.copy; val alone = WidgetPlates.alone; WidgetPlates.copy = { _, at, done -> done(widgetPicture(at.width(), at.height(), 255)) }; WidgetPlates.alone = { v -> widgetPicture(v.width, v.height, 255) }
+        try {
+            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); com.quickdrawer.app.data.StyleStore.set(Phone.ctx, com.quickdrawer.app.data.StyleStore.book.let { it.copy(uses = it.uses + (com.quickdrawer.app.data.StyleUse.HOME_WIDGETS to "glass")) }); open()
+            hold(cell(0.5f, 2.5f)); press("Background, blur, outline"); assertShows("“Glass”", true); press("As in my style"); assertTrue(layout.blurOf(5).styled)
+            for (i in 1..40) { if (5 in WidgetPlates.edges) break; Thread.sleep(20); go(400) }; assertTrue(5 in WidgetPlates.edges); assertShows("Its colours and text stay its own", true)
+            press("As in my style"); assertShows("Its background is solid", true); press("Done"); go(1500); assertFalse(5 in WidgetPlates.edges)
+            // around all of it
+            change { layout = layout.withBlur(5, com.quickdrawer.app.data.WidgetBlur(area = com.quickdrawer.app.data.BlurArea.ALL, outline = 1f)) }; go(); assertFalse(5 in WidgetPlates.edges)
+        } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
     }
 
     @Test fun backgroundsCanHaveAnyShapeAndSeveralColours() {

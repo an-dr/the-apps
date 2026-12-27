@@ -339,7 +339,8 @@ internal fun folderBorder(config: DrawerConfig, look: FolderLook) = if (config.o
 
 /** A closed folder at its real size, and next to it one open over other icons, scaled down. */
 @Composable
-fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>) {
+fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry>, /** On a wallpaper, blurred by this many dp behind the open folder. */ wallpaperBlur: Int? = null) {
+    var area by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val iconFor = rememberIconProvider(config)
     val look = folderLookFor(config)
     val folder = remember(group) { group.items.filterIsInstance<FolderItem>().firstOrNull() }
@@ -356,7 +357,7 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
             FolderIcon(inside, config.iconSize.dp, iconFor, null, look)
             if (config.showAppNames) { Spacer(Modifier.height(5.dp)); label(name, config.labelSize, config.labelLines, TextPrimary) }
         }
-        Box(Modifier.weight(1f).height(230.dp).clip(RoundedCornerShape(18.dp)).background(CardBg).border(1.dp, TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(18.dp))) {
+        Box(Modifier.weight(1f).height(230.dp).clip(RoundedCornerShape(18.dp)).onGloballyPositioned { area = it }.then(if (wallpaperBlur != null) Modifier.finePattern() else Modifier.background(CardBg)).border(1.dp, TextSecondary.copy(alpha = 0.2f), RoundedCornerShape(18.dp))) {
             val real = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(real.density * 0.62f, real.fontScale)) {
                 // the icons behind it, for opacity and darkening to be visible
@@ -371,9 +372,11 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
                 val ink = view.text?.let { colourOf(it) } ?: TextPrimary
                 val cols = folderColumns(view, inside.size)
                 Box(Modifier.matchParentSize().padding(8.dp), contentAlignment = if (view.anchored) Alignment.TopStart else Alignment.Center) {
+                    Box(Modifier.folderWidth(view, icons, inside.size)) {
+                    if (wallpaperBlur != null && view.opacity < 1f) BlurredWallpaper(wallpaperBlur, Modifier.matchParentSize(), shape) { area }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.folderWidth(view, icons, inside.size).clip(shape).background(folderColour(view))
+                        modifier = Modifier.fillMaxWidth().clip(shape).background(folderColour(view))
                             .then(if (border != null) Modifier.border(border, shape) else Modifier).padding(horizontal = 16.dp, vertical = 18.dp)
                     ) {
                         if (view.title) {
@@ -393,6 +396,7 @@ fun FolderPreview(config: DrawerConfig, group: PreviewGroup, apps: List<AppEntry
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

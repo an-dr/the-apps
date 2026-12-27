@@ -174,6 +174,8 @@ fun FolderDialog(
     icons: FolderIconsStyle = FolderIconsStyle(),
     /** Where the apps are inside the closed folder, if it shows them in its own way. */
     starts: Map<String, Rect> = emptyMap(),
+    /** Blur of the wallpaper behind it, in pixels, and whether the closed folder has some too. */
+    blur: Int = 0, blurredClosed: Boolean = false,
     onDismiss: () -> Unit
 ) {
     var name by remember(folder.folder.id) { mutableStateOf(folder.folder.name) }
@@ -236,13 +238,15 @@ fun FolderDialog(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close {} }
     ) {
         // Scrim + growing tile/background, all drawn from the animation value at draw time
+        fun cardNow() = if (card != null && tile != null) lerpRect(tile, card, progress.value.coerceIn(0f, 1.04f)) else Rect.Zero
+        fun radiusNow() = if (tile == null) 0f else cardNow().let { lerpF(tile.width * tileCornerFraction, cardRadiusPx, progress.value.coerceIn(0f, 1f)).coerceAtMost(minOf(it.width, it.height) / 2f) }
+        Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black.copy(alpha = view.dim * progress.value.coerceIn(0f, 1f))) }
+        if (view.opacity < 1f) Box(Modifier.fillMaxSize().frosted(blur, 0f, { cardNow() }, round = { radiusNow() }) { if (blurredClosed) 1f else progress.value.coerceIn(0f, 1f) })
         Canvas(Modifier.fillMaxSize()) {
             val p = progress.value
-            drawRect(Color.Black.copy(alpha = view.dim * p.coerceIn(0f, 1f)))
             if (card != null && tile != null) {
-                val r = lerpRect(tile, card, p.coerceIn(0f, 1.04f))
-                val radius = lerpF(tile.width * tileCornerFraction, cardRadiusPx, p.coerceIn(0f, 1f))
-                    .coerceAtMost(minOf(r.width, r.height) / 2f)
+                val r = cardNow()
+                val radius = radiusNow()
                 drawRoundRect(
                     color = lerp(tileBg, cardBg, p.coerceIn(0f, 1f)),
                     topLeft = r.topLeft, size = r.size, cornerRadius = CornerRadius(radius)

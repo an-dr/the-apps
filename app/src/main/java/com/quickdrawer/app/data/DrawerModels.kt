@@ -289,7 +289,9 @@ data class FolderView(
     /** Of the names; null = the drawer's. */
     val text: Long? = null,
     /** The outline is the closed folder's, not the panel's. */
-    val ownOutline: Boolean = false
+    val ownOutline: Boolean = false,
+    /** Of the wallpaper behind it, in dp; on the home screen only. */
+    val blur: Int = 0
 )
 
 val DrawerConfig.openFolder: FolderView get() = folderView ?: FolderView(anchored = folderAnchored, columns = folderColumns)

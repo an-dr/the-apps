@@ -202,8 +202,25 @@ class ScreenshotsTest : DrawerTest() {
         org.junit.Assert.assertEquals(0.1f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0.001f); tap("Reset"); org.junit.Assert.assertEquals(0f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0f); tap("Done")
     }
 
+    /** Outlines: around widgets of any shape, icons with a shape of their own, and next to them an open folder on the wallpaper. */
+    @Test fun outlines() {
+        val draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+            val s = size.minDimension; drawCircle(androidx.compose.ui.graphics.Color(0x992F2F33), s * 0.48f, androidx.compose.ui.geometry.Offset(s / 2, s / 2))
+            drawRoundRect(androidx.compose.ui.graphics.Color(0xFFBDBDBD), androidx.compose.ui.geometry.Offset(s * 0.64f, s * 0.05f), androidx.compose.ui.geometry.Size(s * 0.32f, s * 0.32f), androidx.compose.ui.geometry.CornerRadius(s * 0.09f))
+        }
+        val b = pictureOf(androidx.compose.ui.geometry.Size(400f, 400f), androidx.compose.ui.unit.Density(2f), draw)
+        WidgetPlates.found[5] = shapeOf(400, 400, IntArray(160_000).also { b.getPixels(it, 0, 400, 0, 0, 400, 400) })
+        val cfg = com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }.icons(DrawerConfig()).copy(themedOutline = 1.5f, themedOutlineColor = 0xFF202020); val a = app(0, labels[0])
+        ui.setContent { androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().finePattern().padding(16.dp)) {
+            Box(Modifier.size(200.dp)) { BlurredWidget(5, com.quickdrawer.app.data.WidgetBlur(outline = 2f, outlineColour = 0xFF202020), false, { null }, { false }, { Seen(null, null) }, { 1f }) { androidx.compose.foundation.Canvas(Modifier.fillMaxSize(), draw) } }
+            androidx.compose.foundation.layout.Row { listOf(com.quickdrawer.app.data.TileShape.CIRCLE, com.quickdrawer.app.data.TileShape.ROUNDED, null).forEach { s -> Box(Modifier.padding(8.dp).size(if (s == null) 160.dp else 64.dp, 64.dp)) { AppTile(a, s, cfg, a.icon) } } }
+            FolderPreview(com.quickdrawer.app.data.BuiltInStyles.first { it.id == "glass" }.folders(cfg), com.quickdrawer.app.ui.PreviewGroup("x", emptyList()), labels.mapIndexed { i, n -> app(i, n) }, wallpaperBlur = 24)
+        } }
+        for (i in 1..20) { settle(200); Thread.sleep(10) }; shoot("outlines"); WidgetPlates.found.clear(); WidgetPlates.edges.clear()
+    }
+
     @Test fun widgetBlurPanel() {
-        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { WidgetBlurPanel(5, "Tasks", com.quickdrawer.app.data.WidgetBlur(24, com.quickdrawer.app.data.BlurArea.ALL), false, null, {}, {}) } }
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { WidgetBlurPanel(5, "Tasks", com.quickdrawer.app.data.WidgetBlur(24, com.quickdrawer.app.data.BlurArea.ALL, outline = 1f), com.quickdrawer.app.data.BuiltInStyles[0], false, null, {}, {}) } }
         settle(900); shoot("blur-panel"); tap("Behind all of it")
     }
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -131,7 +132,7 @@ internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConf
     val all = Rect(Offset.Zero, size)
     if (shape == null && nearlySquare(size.width / size.height)) return picture(icon, all.square())
     val artwork = hasArtwork(cfg)
-    val fill = if (hasPlate(cfg)) plateColour(cfg) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else Color.Black.copy(alpha = 0.35f)
+    val fill = if (hasPlate(cfg)) plateColour(cfg) else if (artwork) edgeColour(icon) ?: Color(app.mainColour) else if (cfg.plateType == PlateType.OUTLINE) Color.Transparent else Color.Black.copy(alpha = 0.35f)
     // without one of its own it has the shape of all icons
     val side = size.minDimension.toDp()
     val outline = (if (shape == null) cornered(cfg.iconShape, side) else tileShape(shape, cfg, side)).createOutline(size, layoutDirection, this)
@@ -140,6 +141,9 @@ internal fun DrawScope.appTile(app: AppEntry, shape: TileShape?, cfg: DrawerConf
         // slightly larger than the tile is high: the artwork's own rounded corners stay outside
         // the symbol is as large on its plate as on that of any other icon
         picture(icon, all.square().scaled(if (artwork) 1.06f else if (hasPlate(cfg)) cfg.iconScale.coerceAtMost(1f) else 0.62f))
+        // the line of all icons, as wide as on those; half of it is cut off
+        if (cfg.plateType == PlateType.OUTLINE || cfg.plateType == PlateType.FILL_OUTLINE)
+            drawOutline(outline, colourOf(cfg.themedOutlineColor), style = androidx.compose.ui.graphics.drawscope.Stroke(cfg.iconSize.dp.toPx() * 0.022f * cfg.themedOutline.coerceAtLeast(0.3f) * 2))
     }
 }
 

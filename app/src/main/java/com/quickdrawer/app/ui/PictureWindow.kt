@@ -35,12 +35,12 @@ internal class Seen(val frame: Rect?, val cut: Rect?) {
  * shorter side; if there is a [mask], only where that is, stretched over all of this. [strength] fades it. Nothing if the app has no picture of the wallpaper: then things are just see-through.
  */
 @androidx.compose.runtime.Composable
-internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, /** Corners in pixels instead. */ round: Float? = null, mask: Bitmap? = null, strength: () -> Float): Modifier =
+internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, /** Corners in pixels instead. */ round: (() -> Float)? = null, mask: Bitmap? = null, strength: () -> Float): Modifier =
     if (radius <= 0 || !PictureBlur.on) this else this then PictureWindow(androidx.compose.ui.platform.LocalView.current, radius, corner, plate, seen, round, mask, strength)
 
 /** Shows the blurred wallpaper picture ([PictureBlur]) like a window would, wherever this is on the screen. The rest is as in [frosted]. */
 internal data class PictureWindow(
-    val view: View, val radius: Int, val corner: Float, val plate: (Size) -> Rect, val seen: ((Size) -> Seen?)?, val round: Float?, val mask: Bitmap?, val strength: () -> Float
+    val view: View, val radius: Int, val corner: Float, val plate: (Size) -> Rect, val seen: ((Size) -> Seen?)?, val round: (() -> Float)?, val mask: Bitmap?, val strength: () -> Float
 ) : ModifierNodeElement<PictureWindowNode>() {
     override fun create() = PictureWindowNode(this)
     override fun update(node: PictureWindowNode) { node.set = this; node.invalidateDraw() }
@@ -95,7 +95,7 @@ internal class PictureWindowNode(var set: PictureWindow) : Modifier.Node(), Draw
         back.preScale(b.small.toFloat(), b.small.toFloat())
         b.shader.setLocalMatrix(back)
         paint.shader = b.shader; paint.alpha = (s.coerceAtMost(1f) * 255).roundToInt()
-        val r = minOf(set.round ?: (set.plate(size).minDimension * set.corner), at.minDimension / 2)
+        val r = minOf(set.round?.invoke() ?: (set.plate(size).minDimension * set.corner), at.minDimension / 2)
         val l = if (at.left > framed.left) 0f else r; val e = if (at.right < framed.right) 0f else r
         box.set(at.left, at.top, at.right, at.bottom)
         path.rewind(); path.addRoundRect(box, floatArrayOf(l, l, e, e, e, e, l, l), Path.Direction.CW)

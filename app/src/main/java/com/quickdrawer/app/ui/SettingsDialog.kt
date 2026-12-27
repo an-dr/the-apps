@@ -200,7 +200,7 @@ fun SettingsDialog(
                     SettingsPage.LAYOUT, SettingsPage.WIDGETS, SettingsPage.COLOURS, SettingsPage.PANEL -> DrawerPreview(config, previewGroup, allApps, blurSupported)
                     SettingsPage.ICONS -> IconPreview(config, previewGroup, allApps)
                     SettingsPage.FOLDERS -> FolderPreview(config, previewGroup, allApps)
-                    SettingsPage.HOME_FOLDERS -> FolderPreview(home.styled(config), previewGroup, allApps)
+                    SettingsPage.HOME_FOLDERS -> home.styled(config).let { FolderPreview(it, previewGroup, allApps, if (com.quickdrawer.app.PictureBlur.on) it.openFolder.blur else 0) }
                     SettingsPage.HOME_ICONS -> IconPreview(home.styled(config), previewGroup, allApps, wallpaperBlur = if (com.quickdrawer.app.PictureBlur.on) StyleStore.book.of(StyleUse.HOME_ICONS)?.blur ?: home.iconBlur else 0)
                     SettingsPage.OPENING -> OpeningPreview(config, allApps, homeOn)
                     SettingsPage.HOME_SWIPE -> SwipePreview(home.styled(config), allApps)

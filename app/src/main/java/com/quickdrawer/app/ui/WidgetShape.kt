@@ -22,6 +22,14 @@ private class Grid(val w: Int, val h: Int) {
         if (x > 0) what(i - 1); if (x < w - 1) what(i + 1); if (i >= w) what(i - w); if (i < size - w) what(i + w)
     }
 
+    /** [on], with everything in it that is closed in: text on a card belongs to the card. */
+    fun filled(on: BooleanArray): BooleanArray {
+        val out = BooleanArray(size); val queue = IntArray(size); var from = 0; var to = 0
+        for (i in 0 until size) if (!on[i] && (i < w || i >= size - w || i % w == 0 || i % w == w - 1)) { out[i] = true; queue[to++] = i }
+        while (from < to) around(queue[from++]) { if (!on[it] && !out[it]) { out[it] = true; queue[to++] = it } }
+        return BooleanArray(size) { !out[it] }
+    }
+
     /** Connected parts of [on], as numbers from 1, and for each the side of the largest square that fits in: text is thin, backgrounds aren't. */
     fun parts(on: BooleanArray): Pair<IntArray, IntArray> {
         val part = IntArray(size); val queue = IntArray(size); var n = 0
@@ -65,7 +73,7 @@ internal fun shapeOf(w: Int, h: Int, all: IntArray): WidgetShape? {
     return WidgetShape(mask(outline), mask(behind), cells.count { px[it] ushr 24 <= 242 } >= cells.size * 0.1f, colours, groundOf(g, px, back, colours, short), cell)
 }
 
-/** Colours that fill a fifth of it, or a large area without anything on it: a card, a circle, but not a line of text. */
+/** Colours that fill a fifth of it, or a large area whatever is written on that: a card, a circle, but not a line of text. */
 private fun coloursOf(g: Grid, px: IntArray, back: BooleanArray, all: Int, short: Int): List<Int> {
     val left = back.copyOf(); val found = mutableListOf<Pair<Int, Int>>()
     val often = (0 until g.size).filter { back[it] }.map { px[it] }.groupBy { (it shr 19 and 31 shl 10) or (it shr 11 and 31 shl 5) or (it shr 3 and 31) }.values.filter { it.size >= all * 0.02f }.sortedByDescending { it.size }
@@ -74,7 +82,14 @@ private fun coloursOf(g: Grid, px: IntArray, back: BooleanArray, all: Int, short
         val c = bin[bin.size / 2]
         if (found.any { alike(it.first, c, 20) }) continue
         val those = (0 until g.size).filter { left[it] && alike(px[it], c, 16) }
-        if (those.size < all * 0.2f && g.parts(BooleanArray(g.size) { left[it] && alike(px[it], c, 8) }).second.max() < short * 0.25f) continue
+        if (those.size < all * 0.2f) {
+            val on = BooleanArray(g.size) { left[it] && alike(px[it], c, 8) }
+            val (part, thick) = g.parts(g.filled(on))
+            val whole = IntArray(thick.size); val own = IntArray(thick.size)
+            for (i in 0 until g.size) { whole[part[i]]++; if (on[i]) own[part[i]]++ }
+            // a large 0 is mostly hole
+            if ((1 until thick.size).none { thick[it] >= short * 0.25f && own[it] >= whole[it] * 0.6f }) continue
+        }
         fun mean(shift: Int) = those.sumOf { px[it] shr shift and 255 } / those.size
         found += ((0xFF shl 24) or (mean(16) shl 16) or (mean(8) shl 8) or mean(0)) to those.size
         those.forEach { left[it] = false }
@@ -96,4 +111,22 @@ private fun groundOf(g: Grid, px: IntArray, back: BooleanArray, colours: List<In
     if (to == 0) of.fill(colours[0])
     while (from < to) { val i = queue[from++]; g.around(i) { if (of[it] == 0) { of[it] = of[i]; queue[to++] = it } } }
     return Bitmap.createBitmap(of, g.w, g.h, Bitmap.Config.ARGB_8888)
+}
+
+/** A line of [width] pixels along the inside of the edges of a [mask], as a mask itself. */
+internal fun edgeOf(mask: Bitmap, width: Float): Bitmap {
+    val w = mask.width; val h = mask.height
+    val m = IntArray(w * h).also { mask.getPixels(it, 0, w, 0, 0, w, h) }; for (i in m.indices) m[i] = m[i] ushr 24
+    // how far each pixel is from the outside; where the edge runs through a pixel, only the part that is covered
+    val far = FloatArray(w * h)
+    fun out(x: Int, y: Int) = x < 0 || y < 0 || x >= w || y >= h || m[y * w + x] < 128
+    for (y in 0 until h) for (x in 0 until w) {
+        val i = y * w + x
+        far[i] = if (m[i] < 128) 0f else if (out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1)) m[i] / 255f else 1e6f
+    }
+    fun step(i: Int, x: Int, dx: Int, j: Int, by: Float) { if (x + dx in 0 until w && j in far.indices && far[j] + by < far[i]) far[i] = far[j] + by }
+    for (y in 0 until h) for (x in 0 until w) { val i = y * w + x; if (far[i] > 1f) { step(i, x, -1, i - 1, 1f); step(i, x, 0, i - w, 1f); step(i, x, -1, i - w - 1, 1.41f); step(i, x, 1, i - w + 1, 1.41f) } }
+    for (y in h - 1 downTo 0) for (x in w - 1 downTo 0) { val i = y * w + x; if (far[i] > 1f) { step(i, x, 1, i + 1, 1f); step(i, x, 0, i + w, 1f); step(i, x, 1, i + w + 1, 1.41f); step(i, x, -1, i + w - 1, 1.41f) } }
+    for (i in m.indices) m[i] = (m[i] * (width + 1f - far[i]).coerceIn(0f, 1f)).toInt() shl 24
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).apply { setPixels(m, 0, w, 0, 0, w, h) }
 }

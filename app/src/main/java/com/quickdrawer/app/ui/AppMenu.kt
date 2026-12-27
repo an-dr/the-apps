@@ -251,7 +251,7 @@ fun WidgetMenu(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         if (onResize != null) MenuItem(Icons.Rounded.OpenInFull, "Resize") { run(onResize) }
-        if (info != null && onBlur != null) MenuItem(Icons.Rounded.BlurOn, "Background and blur") { run(onBlur) }
+        if (info != null && onBlur != null) MenuItem(Icons.Rounded.BlurOn, "Background, blur, outline") { run(onBlur) }
         if (onStack != null) MenuItem(Icons.Rounded.Layers, "Stack another widget") { run(onStack) }
         if (onUnstack != null) MenuItem(Icons.Rounded.LayersClear, "Take out of the stack") { run(onUnstack) }
         if (info != null) MenuItem(Icons.Rounded.Info, "App info") {

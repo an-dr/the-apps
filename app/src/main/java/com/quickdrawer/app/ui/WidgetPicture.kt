@@ -6,8 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
@@ -26,7 +24,10 @@ internal fun pictureOfWidget(view: View, id: Int, corner: Float): Bitmap? = runC
     val out = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
     // seen on the screen before: that is its outline, whatever shape it has
     WidgetPlates.found[id]?.let { seen ->
-        Canvas(out).apply { drawBitmap(raw, 0f, 0f, null); drawBitmap(seen.outline, null, all, Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }) }
+        val c = Canvas(out)
+        // a mask is filled with what the paint has
+        c.drawBitmap(seen.outline, null, all, Paint(Paint.FILTER_BITMAP_FLAG).apply { shader = BitmapShader(raw, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) })
+        WidgetPlates.edges[id]?.let { (line, colour) -> c.drawBitmap(line, null, all, Paint(Paint.FILTER_BITMAP_FLAG).apply { color = colour }) }
         return@runCatching out
     }
     val shape = Path().apply { addRoundRect(all, corner, corner, Path.Direction.CW) }
