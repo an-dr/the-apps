@@ -27,11 +27,11 @@ val simulatedAndroid by tasks.registering(Copy::class) {
 }
 
 android {
-    namespace = "com.quickdrawer.app"
+    namespace = "dev.an_dr.theapps"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.quickdrawer.app"
+        applicationId = "dev.an_dr.theapps"
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode
@@ -39,12 +39,14 @@ android {
     }
 
     signingConfigs {
-        // Fixed key committed to the repo so every CI build can upgrade the installed app.
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        // The private key is never in the repo: CI gets it from its secrets. Without it a release build stays unsigned.
+        System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotEmpty() }?.let { key ->
+            create("release") {
+                storeFile = file(key)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "the-apps"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
         }
     }
 
@@ -52,7 +54,7 @@ android {
         // this is what gets installed: a debuggable build runs Compose several times slower
         release {
             isMinifyEnabled = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -119,7 +121,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     // hands Android the list of code to compile ahead (baseline-prof.txt); installed from a file, an app gets none otherwise
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
-    // the blur behind icons on the home screen (ui/Frost.kt), which Android keeps to itself
+    // reads the wallpaper through Shizuku (WallpaperReaders.kt), which Android keeps to itself
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     // reads the wallpaper for those who have Shizuku (WallpaperReaders.kt)
     implementation("dev.rikka.shizuku:api:13.1.5")

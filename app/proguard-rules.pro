@@ -8,14 +8,14 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.quickdrawer.app.**$$serializer { *; }
--keepclassmembers class com.quickdrawer.app.** {
+-keep,includedescriptorclasses class dev.an_dr.theapps.**$$serializer { *; }
+-keepclassmembers class dev.an_dr.theapps.** {
     *** Companion;
 }
--keepclasseswithmembers class com.quickdrawer.app.** {
+-keepclasseswithmembers class dev.an_dr.theapps.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Reads the layout of its own classes; renaming or removing anything in them breaks it (ui/Frost.kt)
+# Reads the layout of its own classes; renaming or removing anything in them breaks it (WallpaperReaders.kt)
 -keep class org.lsposed.hiddenapibypass.** { *; }
 -dontwarn org.lsposed.hiddenapibypass.**

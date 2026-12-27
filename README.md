@@ -2,7 +2,7 @@
 
 # 📱 The Apps
 
-[![Build](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml) [![Download the latest APK](https://img.shields.io/badge/download-latest%20APK-blue)](https://github.com/an-dr/the-apps/releases/latest) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/an-dr/the-apps/releases/latest) [![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/compose) [![Line coverage at least 95%](https://img.shields.io/badge/coverage-%E2%89%A5%2095%25-brightgreen)](.github/workflows/build-apk.yml) [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE) [![AI Level 4](https://ai-level.dev/badge/standard/4.svg)](https://ai-level.dev/level-4)
+[![Build](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml) [![Download the latest APK](https://img.shields.io/badge/download-latest%20APK-blue)](https://github.com/an-dr/the-apps/releases/latest) [![Add to Obtainium](https://img.shields.io/badge/Obtainium-add-8A2BE2)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/an-dr/the-apps) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/an-dr/the-apps/releases/latest) [![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/compose) [![Line coverage at least 95%](https://img.shields.io/badge/coverage-%E2%89%A5%2095%25-brightgreen)](.github/workflows/build-apk.yml) [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE) [![AI Level 4](https://ai-level.dev/badge/standard/4.svg)](https://ai-level.dev/level-4)
 
 **An Android app drawer sorted into groups, and a home screen that turns any app's widgets and icons into frosted glass.**
 
@@ -46,7 +46,9 @@ One long alphabetical list makes you search for apps you already know the place 
 1. Download the APK from the [latest release](https://github.com/an-dr/the-apps/releases/latest).
 1. Open it on your phone and allow installing from this source when Android asks.
 
-You need Android 8.0 or newer. To update, install the newer APK over the old one; your settings stay.
+For updates without looking for them, [add the app to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/an-dr/the-apps).
+
+You need Android 8.0 or newer. To update by hand, install the newer APK over the old one; your settings stay.
 
 ## 🚀 Getting started
 
@@ -78,12 +80,12 @@ Everything is in the app's settings, with a live preview. These parts need somet
 | Next events widget                    | Access to your calendar                                                                        | No events                                           |
 | Opening it with the assistant gesture | The Apps chosen as the phone's assistant app                                                   | Icon, tile or an automation app instead             |
 
-Automation apps can control the drawer too. Start `com.quickdrawer.app.ToggleActivity` with one of these actions:
+Automation apps can control the drawer too. Start `dev.an_dr.theapps.ToggleActivity` with one of these actions:
 
 ```text
-com.quickdrawer.app.action.TOGGLE
-com.quickdrawer.app.action.OPEN
-com.quickdrawer.app.action.CLOSE
+dev.an_dr.theapps.action.TOGGLE
+dev.an_dr.theapps.action.OPEN
+dev.an_dr.theapps.action.CLOSE
 ```
 
 ## 🧰 Development
@@ -101,9 +103,11 @@ gradle koverXmlReportDebug
 python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml --missed
 ```
 
+A release build is only signed on GitHub, where the private key is kept as a secret. Your own is unsigned until you sign it with a key of yours.
+
 Every push to `main` is tested, built and published as a [release](https://github.com/an-dr/the-apps/releases), but only if all tests pass and they cover at least 95% of the lines. Other branches are only tested.
 
-The code is in `app/src/main/java/com/quickdrawer/app`:
+The code is in `app/src/main/java/dev/an_dr/theapps`:
 
 | Path   | What is in it                                                                                 |
 | ------ | --------------------------------------------------------------------------------------------- |
