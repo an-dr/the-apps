@@ -70,7 +70,8 @@ class ScreenshotsTest : DrawerTest() {
         val picture = capture()
         val small = Bitmap.createScaledBitmap(picture, picture.width / 2, picture.height / 2, true)
         val dir = File("build/screenshots").apply { mkdirs() }
-        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 55, it) }
+        // the build log cuts off what is larger
+        val f = File(dir, "$name.jpg"); for (q in listOf(55, 35, 20, 8)) { f.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, q, it) }; if (f.length() < 45_000) break }
     }
 
     private fun page(t: String) { val n = ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))[0]; n.performScrollTo(); n.performClick(); settle() }
