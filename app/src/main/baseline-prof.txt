@@ -1,2 +1,2 @@
-HSPLme/agramakov/theapps/**->**(**)**
-Lme/agramakov/theapps/**;
+HSPLdev/an_dr/theapps/**->**(**)**
+Ldev/an_dr/theapps/**;

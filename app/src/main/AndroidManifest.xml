@@ -47,9 +47,9 @@
             android:label="Toggle drawer"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
-                <action android:name="me.agramakov.theapps.action.TOGGLE" />
-                <action android:name="me.agramakov.theapps.action.OPEN" />
-                <action android:name="me.agramakov.theapps.action.CLOSE" />
+                <action android:name="dev.an_dr.theapps.action.TOGGLE" />
+                <action android:name="dev.an_dr.theapps.action.OPEN" />
+                <action android:name="dev.an_dr.theapps.action.CLOSE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- appears in launchers' "Shortcuts" / "Activities" pickers -->

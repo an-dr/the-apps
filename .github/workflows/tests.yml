@@ -45,7 +45,7 @@ jobs:
               for t in ET.parse(f).getroot().iter('testcase'):
                   for x in t.findall('failure'):
                       lines = x.text.splitlines()
-                      at = [l.split('(')[-1].rstrip(')') for l in lines if 'me.agramakov' in l and '.kt:' in l]
+                      at = [l.split('(')[-1].rstrip(')') for l in lines if 'dev.an_dr' in l and '.kt:' in l]
                       what = ' / '.join(l.strip() for l in lines[:14] if not l.startswith('\tat'))
                       print('BAD', t.get('classname').split('.')[-1], t.get('name'), '|', what[:900], '|', ' '.join(dict.fromkeys(at))[:200])
           PY

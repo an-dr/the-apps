@@ -80,12 +80,12 @@ Everything is in the app's settings, with a live preview. These parts need somet
 | Next events widget                    | Access to your calendar                                                                        | No events                                           |
 | Opening it with the assistant gesture | The Apps chosen as the phone's assistant app                                                   | Icon, tile or an automation app instead             |
 
-Automation apps can control the drawer too. Start `me.agramakov.theapps.ToggleActivity` with one of these actions:
+Automation apps can control the drawer too. Start `dev.an_dr.theapps.ToggleActivity` with one of these actions:
 
 ```text
-me.agramakov.theapps.action.TOGGLE
-me.agramakov.theapps.action.OPEN
-me.agramakov.theapps.action.CLOSE
+dev.an_dr.theapps.action.TOGGLE
+dev.an_dr.theapps.action.OPEN
+dev.an_dr.theapps.action.CLOSE
 ```
 
 ## 🧰 Development
@@ -107,7 +107,7 @@ A release build is only signed on GitHub, where the private key is kept as a sec
 
 Every push to `main` is tested, built and published as a [release](https://github.com/an-dr/the-apps/releases), but only if all tests pass and they cover at least 95% of the lines. Other branches are only tested.
 
-The code is in `app/src/main/java/me/agramakov/theapps`:
+The code is in `app/src/main/java/dev/an_dr/theapps`:
 
 | Path   | What is in it                                                                                 |
 | ------ | --------------------------------------------------------------------------------------------- |

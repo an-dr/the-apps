@@ -8,11 +8,11 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class me.agramakov.theapps.**$$serializer { *; }
--keepclassmembers class me.agramakov.theapps.** {
+-keep,includedescriptorclasses class dev.an_dr.theapps.**$$serializer { *; }
+-keepclassmembers class dev.an_dr.theapps.** {
     *** Companion;
 }
--keepclasseswithmembers class me.agramakov.theapps.** {
+-keepclasseswithmembers class dev.an_dr.theapps.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

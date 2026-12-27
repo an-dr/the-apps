@@ -27,11 +27,11 @@ val simulatedAndroid by tasks.registering(Copy::class) {
 }
 
 android {
-    namespace = "me.agramakov.theapps"
+    namespace = "dev.an_dr.theapps"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "me.agramakov.theapps"
+        applicationId = "dev.an_dr.theapps"
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode

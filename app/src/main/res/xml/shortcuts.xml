@@ -6,8 +6,8 @@
         android:icon="@mipmap/ic_launcher"
         android:shortcutShortLabel="@string/shortcut_toggle">
         <intent
-            android:action="me.agramakov.theapps.action.TOGGLE"
-            android:targetPackage="me.agramakov.theapps"
-            android:targetClass="me.agramakov.theapps.ToggleActivity" />
+            android:action="dev.an_dr.theapps.action.TOGGLE"
+            android:targetPackage="dev.an_dr.theapps"
+            android:targetClass="dev.an_dr.theapps.ToggleActivity" />
     </shortcut>
 </shortcuts>
