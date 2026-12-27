@@ -1,2 +1,2 @@
-HSPLcom/quickdrawer/app/**->**(**)**
-Lcom/quickdrawer/app/**;
+HSPLme/agramakov/theapps/**->**(**)**
+Lme/agramakov/theapps/**;

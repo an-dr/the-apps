@@ -8,11 +8,11 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.quickdrawer.app.**$$serializer { *; }
--keepclassmembers class com.quickdrawer.app.** {
+-keep,includedescriptorclasses class me.agramakov.theapps.**$$serializer { *; }
+-keepclassmembers class me.agramakov.theapps.** {
     *** Companion;
 }
--keepclasseswithmembers class com.quickdrawer.app.** {
+-keepclasseswithmembers class me.agramakov.theapps.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
