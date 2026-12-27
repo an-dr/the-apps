@@ -407,7 +407,7 @@ class HomeScreenTest : ScreenTest() {
         ui.runOnUiThread { slide.settle(false) }; go(900); assertTrue(made.all { strength(it) == 1f })
         change { config = config.copy(plateOpacity = 1f) }; assertTrue(made.none { it.isVisible }) // nothing to see through any more
         // where Android has no such thing, everything works without
-        Frost.call = { _, _, _ -> throw NoSuchMethodException() }; change { config = config.copy(plateOpacity = 0.4f) }; drawOnGpu(); assertEquals(6, made.size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
+        Frost.call = { _, _, _ -> throw NoSuchMethodException() }; val had = made.size; change { config = config.copy(plateOpacity = 0.4f) }; drawOnGpu(); assertEquals(had, made.size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
     }
 
     /** Like Android's: while it is fully faded, drawing it does nothing, and what was drawn stays until it is drawn anew. */
@@ -490,8 +490,8 @@ class HomeScreenTest : ScreenTest() {
     @Test fun blurIsSentAgainToANewSurface() {
         config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
         com.quickdrawer.app.BlurLog.turn(Phone.ctx, true)
-        val all = regions(); val made = Frost.call; var surface = 1; var broken = true
-        Frost.call = { on, name, args -> if (name == "getSurfaceSequenceId") surface else if (broken) throw IllegalStateException("not now") else made(on, name, args) }
+        val all = regions(); val made = Frost.call; var surface = 1; var broken = true; var blind = false
+        Frost.call = { on, name, args -> if (name == "getSurfaceSequenceId") surface else if (broken) throw IllegalStateException("not now") else made(on, name, args).also { if (blind) (it as? Region)?.mRect?.setEmpty() } }
         open(); drawOnGpu(); assertTrue(all.isEmpty() && "FAILED: make" in com.quickdrawer.app.BlurLog.text())
         // a failure isn't the end of it
         broken = false; change { layout = layout.copy(iconBlur = 21) }; go(1500); drawOnGpu(); assertTrue(all.isNotEmpty() && all.all { it.seen })
@@ -501,7 +501,7 @@ class HomeScreenTest : ScreenTest() {
         val n = seenNow().size; surface = 2; frame(); drawOnGpu(); assertTrue(all.take(before.size).none { it.isVisible }); assertEquals(n, seenNow().size); assertTrue(seenNow().all { it.strength == 255 })
         // Android forgets a place: that is noticed at rest and put right, but not tried forever
         val then = seenNow(); then[0].mRect.setEmpty(); frame(); drawOnGpu(); assertTrue(then.none { it.isVisible }); assertEquals(n, seenNow().size)
-        repeat(6) { seenNow().forEach { r -> r.mRect.setEmpty() }; frame(); drawOnGpu() }; val tries = all.size; seenNow().forEach { it.mRect.setEmpty() }; frame(); assertEquals(tries, all.size)
+        blind = true; seenNow()[0].mRect.setEmpty(); repeat(6) { frame(); drawOnGpu() }; val tries = all.size; frame(); assertEquals(tries, all.size)
         val log = com.quickdrawer.app.BlurLog.text(); assertTrue(log, "new surface 1 -> 2" in log && "LOST: 1 of" in log && "repair 3" in log && "repair 4" !in log)
         val d = BlurKeeper.of(ui.activity.window.decorView)!!.describe(); assertTrue(d, "strength 255" in d && "surface 2" in d)
         com.quickdrawer.app.BlurLog.turn(Phone.ctx, false)
