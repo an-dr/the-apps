@@ -35,6 +35,8 @@ internal class BlurKeeper private constructor(private val root: View) {
     private fun check() {
         if (SystemClock.uptimeMillis() - lastFrame < 300) { root.postDelayed(::check, 400); return }
         waiting = false
+        val n = frosts.count(Frost::counted)
+        if (n > BlurShare.ANDROID) BlurLog.add("TOO MANY: $n blurred at once, Android allows ${BlurShare.ANDROID}")
         val lost = frosts.count(Frost::lost)
         // only what is in the picture shows that a repair has worked
         if (lost == 0) { if (frosts.any(Frost::inUse)) repairs = 0; return }
@@ -63,7 +65,7 @@ internal class BlurKeeper private constructor(private val root: View) {
         val parent = root.parent
         val sender = parent?.let { peek(it, "mBlurRegionAggregator") }
         val all = sender?.let { s -> listOf("mHasUiUpdates", "mLastFrameNumber", "mOnPreDrawListener").joinToString { "$it ${peek(s, it)}" } + ", known ${(peek(s, "mDrawables") as? Collection<*>)?.size}, waiting ${runCatching { peek(s, "mFrameRtUpdates").toString() }.getOrDefault("busy")}, sent ${(peek(s, "mLastFrameBlurRegions") as? Array<*>)?.size}" }
-        return "surface ${surfaceNow()} ${peek(parent ?: this, "mSurfaceControl")}, focus ${root.hasWindowFocus()}, shown ${root.isShown}, ${root.width}x${root.height}, hardware ${root.isHardwareAccelerated}\n  sender: $all" +
+        return "${frosts.count(Frost::counted)} blurred, Android allows ${BlurShare.ANDROID} on the whole screen; without: ${BlurShare.lacking}\n  surface ${surfaceNow()} ${peek(parent ?: this, "mSurfaceControl")}, focus ${root.hasWindowFocus()}, shown ${root.isShown}, ${root.width}x${root.height}, hardware ${root.isHardwareAccelerated}\n  sender: $all" +
             frosts.joinToString("") { "\n  $it" }
     }
 

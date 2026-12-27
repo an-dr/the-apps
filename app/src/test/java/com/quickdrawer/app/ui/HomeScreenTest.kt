@@ -451,7 +451,7 @@ class HomeScreenTest : ScreenTest() {
     @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun pagesEndAtTheDock() {
         for (rotation in listOf(1, 3)) {
             Phone.turn(rotation); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
-            layout = layout.copy(iconBlur = 20, items = (0..5).flatMap { y -> listOf(item("Maps", 1, y).copy(id = "a$y"), item("Bank", 1, y, page = 1).copy(id = "b$y")) })
+            layout = layout.copy(iconBlur = 20, items = (0..2).flatMap { y -> listOf(item("Maps", 1, y).copy(id = "a$y"), item("Bank", 1, y, page = 1).copy(id = "b$y")) })
             if (rotation == 1) { made = regions(); open() } else change {}
             var cut = 0; val from = Offset(size.width * 0.6f, size.height / 2)
             screen().performTouchInput { down(from) }
@@ -470,6 +470,25 @@ class HomeScreenTest : ScreenTest() {
         val on = Offset(size.width / 2, size.height * 0.35f); screen().performTouchInput { down(on); glide(on, on - Offset(300f, 0f)) }; settle(50); drawOnGpu()
         val two = all.filter { it.inPicture }; assertEquals(2, two.size); val w = two.maxOf { it.bounds.width() } + two.minOf { it.bounds.width() }
         assertTrue("$w", w < size.width); screen().performTouchInput { up() }; go(900); assertEquals(ids[1], layout["w"]!!.widgetId)
+    }
+
+    /** More than ten blurred things on the screen, and Android drops all of them. */
+    @Test fun neverMoreBlurThanAndroidAllows() {
+        fun icons(page: Int, n: Int) = List(n) { HomeItem("$page-$it", page, it % 4, it / 4, appKey = "a") }
+        fun widgets(page: Int, n: Int) = List(n) { HomeItem("w$page-$it", page, 0, it, widgetId = 5 + it) }
+        fun share(vararg i: List<HomeItem>) = BlurShare.of(i.toList().flatten(), { true })
+        share(icons(HomeLayout.DOCK, 5), icons(0, 2)).run { assertEquals(7, ids.size); assertNull(without); assertTrue(twoPages) }
+        share(icons(HomeLayout.DOCK, 5), icons(0, 3), widgets(0, 3), icons(1, 2)).run { assertEquals("the dock", without); assertEquals(8, ids.size); assertFalse(twoPages) }
+        share(icons(HomeLayout.DOCK, 5), icons(0, 20)).run { assertEquals("the icons on page 1", without); assertEquals(5, ids.size) }
+        share(icons(HomeLayout.DOCK, 2), icons(1, 1), widgets(1, 9)).run { assertEquals("2 of the widgets on page 2, the icons on page 2 and the dock", without); assertEquals(7, ids.size) }
+        // as drawn: neither at rest nor in mid swipe
+        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
+        layout = layout.copy(iconBlur = 20, items = (0..1).flatMap { p -> (0..5).map { HomeItem("$p$it", p, it % 4, it / 4, appKey = "com.maps/com.maps.Main") } } + List(5) { HomeItem("d$it", HomeLayout.DOCK, it, appKey = "com.maps/com.maps.Main") })
+        val all = regions(); open(); drawOnGpu(); fun now() = all.count { it.isVisible && it.strength > 0 }
+        assertEquals(6, now()); assertEquals("the dock", BlurShare.lacking)
+        val from = Offset(size.width * 0.8f, size.height * 0.7f); screen().performTouchInput { down(from) }; var most = 0
+        repeat(12) { screen().performTouchInput { moveBy(Offset(-size.width / 16f, 0f)) }; go(32); most = maxOf(most, now()) }
+        screen().performTouchInput { up() }; go(1500); assertTrue("$most", most in 1..6); assertEquals(6, now())
     }
 
     /** Why regions start over with each surface: this is Android's own code. */

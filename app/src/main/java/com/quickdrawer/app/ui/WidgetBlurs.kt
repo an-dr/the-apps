@@ -240,6 +240,7 @@ internal fun WidgetBlurPanel(id: Int, title: String, blur: WidgetBlur, atTop: Bo
                 else Hint("Only the background gets see-through. Text and pictures stay solid, and grey text gets stronger.")
             }
             LabeledSlider("Blur", if (blur.radius == 0) "Off" else "${blur.radius} dp", blur.radius.toFloat(), 0f..60f) { onChange(blur.copy(radius = it.roundToInt())) }
+            if (blur.radius > 0) BlurShare.lacking?.let { Hint("Android blurs at most ${BlurShare.ANDROID} things at once, or else none. On your home screen there is no room for $it.") }
             Segments(listOf("Behind its background", "Behind all of it"), blur.area.ordinal) { onChange(blur.copy(area = BlurArea.entries[it])) }
             if (blur.area == BlurArea.ALL) LabeledSlider("Corners", "${blur.corners} dp", blur.corners.toFloat(), 0f..60f) { onChange(blur.copy(corners = it.roundToInt())) }
             else if (looked && plate == null) Hint("No background found in this widget, so nothing is blurred. Behind all of it works for any.")

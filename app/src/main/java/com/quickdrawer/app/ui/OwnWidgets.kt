@@ -157,6 +157,12 @@ internal fun widgetCorners(id: Int): androidx.compose.ui.unit.Dp {
     return ((book.find(book.widgets.firstOrNull { it.id == id }?.style) ?: book.of(StyleUse.HOME_WIDGETS))?.corners ?: 20f).toFloat().dp
 }
 
+internal fun ownWidgetBlurs(id: Int): Boolean {
+    val book = StyleStore.book
+    val s = book.find(book.widgets.firstOrNull { it.id == id }?.style) ?: book.of(StyleUse.HOME_WIDGETS) ?: BuiltInStyles.first()
+    return s.blur > 0 && s.opacity < 1f
+}
+
 /** The app's own widget with this id, as it is set up. */
 @Composable
 internal fun OwnWidgetHost(id: Int) {
