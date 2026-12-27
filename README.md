@@ -2,19 +2,45 @@
 
 # 📱 The Apps
 
-[![Build](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml) [![Download the latest APK](https://img.shields.io/badge/download-latest%20APK-blue)](https://github.com/an-dr/the-apps/releases/latest) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/an-dr/the-apps/releases/latest) [![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/compose) [![Line coverage at least 95%](https://img.shields.io/badge/coverage-%E2%89%A5%2095%25-brightgreen)](.github/workflows/build-apk.yml) [![AI Level 4](https://ai-level.dev/badge/standard/4.svg)](https://ai-level.dev/level-4)
+[![Build](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/an-dr/the-apps/actions/workflows/build-apk.yml) [![Download the latest APK](https://img.shields.io/badge/download-latest%20APK-blue)](https://github.com/an-dr/the-apps/releases/latest) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/an-dr/the-apps/releases/latest) [![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/compose) [![Line coverage at least 95%](https://img.shields.io/badge/coverage-%E2%89%A5%2095%25-brightgreen)](.github/workflows/build-apk.yml) [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE) [![AI Level 4](https://ai-level.dev/badge/standard/4.svg)](https://ai-level.dev/level-4)
 
-**An Android app drawer that opens over any launcher, with an optional home screen of its own.**
+**An Android app drawer sorted into groups, and a home screen that turns any app's widgets and icons into frosted glass.**
 
 <img src="docs/images/home.jpg" width="31%" alt="Home screen: see-through, blurred widgets of different shapes, resized icons and a dock"> <img src="docs/images/drawer-productivity.jpg" width="31%" alt="Drawer on the Productivity group, with a widget and favourites under the apps"> <img src="docs/images/drawer-entertainment.jpg" width="31%" alt="Drawer on the Entertainment group, with folders and themed icons">
 
 </div>
 
-## 🎯 Why
+## 🧊 Any widget, any icon: frosted glass
 
-One long alphabetical list makes you search for apps you already know the place of. The Apps keeps them in groups at the bottom of the screen, where your thumb is, and gives each group its own favourites, folders and widgets.
+<img src="docs/images/glass-widgets.jpg" width="49%" align="right" alt="Widgets of several apps as frosted glass: square, pill, circles, and a round music widget with two buttons">
 
-You can keep your launcher and use only the drawer. If you want the same look everywhere, switch on the home screen as well.
+Widgets come from different apps, and each brings its own background. On the home screen of The Apps they all become one set:
+
+- **Widgets of other apps**, not only its own, with no support needed from their makers.
+- **Any shape:** glass and outline follow circles, pills and widgets made of several parts.
+- **Still readable:** only the background turns to glass. Text and pictures stay solid.
+- **Any app icon:** each gets the same glass, in any size, as a circle, a square or a wide tile.
+- **Your mix:** set how see-through, how blurred and how outlined it is, for each widget or for all with a style.
+
+<br clear="right">
+
+<img src="docs/images/glass-icons.jpg" width="100%" alt="Frosted glass icons in different sizes and shapes, above a dock of icons in the same style">
+
+> [!NOTE]
+> Making other apps' widgets see-through needs Android 13. The blur needs [access to your wallpaper](#-configuration). A widget whose background is a photo keeps it, but can still get an outline.
+
+## 🗂️ A drawer in groups
+
+<img src="docs/images/groups.jpg" width="49%" align="right" alt="Bottom of the drawer: a widget and favourite apps of the group, and two rows of group tabs">
+
+One long alphabetical list makes you search for apps you already know the place of. Here they are in groups, and the groups are at the bottom, where your thumb is:
+
+- **One touch to any group**, or slide along the tabs to look through them.
+- **Each group is its own space**, with its own apps, folders, favourites and widgets.
+- **Your order:** choose the tabs' names and icons, and arrange apps by hand or from A to Z.
+- **Over any launcher:** keep the one you have and use only the drawer, or switch on the home screen as well.
+
+<br clear="right">
 
 ## 📦 Installation
 
@@ -31,13 +57,11 @@ You need Android 8.0 or newer. To update, install the newer APK over the old one
 1. **Pick a look** under **Settings → Styles**.
 1. **Try the home screen** under **Settings → Use as home screen**. It is off until you switch it on. Swipe up for the drawer, down for notifications.
 
-## ✨ Features
+## ✨ And more
 
-- 🗂️ **Groups instead of one list:** tabs with your own icons, and folders, favourites and widgets in each group.
 - 🔍 **Fast search:** by name or initials, with a keyboard built into the drawer.
 - 🏠 **A home screen of its own:** pages, a dock, icons and folders in any size, and widgets that stack.
 - 🎨 **Styles:** 12 built in, from Monochrome to Glass and Terminal. Copy one, change it, and use it for icons, folders and widgets.
-- 🫧 **See-through widgets from any app:** background, blur and outline follow the widget's real shape, and its text stays readable.
 - 🧩 **Its own widgets:** clock, weather, next events, quick controls and more, all in your style.
 - 🎬 **Animations that belong together:** apps open out of their icon, whatever its shape, and close back into it.
 - 🪟 **Split screen:** hold an app and choose **Open in split screen** to put it next to the one you were using.
@@ -94,6 +118,12 @@ Gesture handlers outlive recompositions: read parameters and callbacks in them t
 ## 🔍 AI disclosure
 
 This project is level 4 (`HEAVY AI`) on the [ai-level.dev](https://ai-level.dev) scale: AI wrote most of the code and the tests, with limited human review of the code. A person decides what gets built and how it should feel. Automated tests and lint have to pass before each release.
+
+## 📄 License
+
+[GNU General Public License v3.0](LICENSE), copyright 2026 Andrei Gramakov.
+
+You may use, change and share The Apps, also for money. If you pass it on, changed or not, keep the copyright notices and give your users the source code under the same license.
 
 ## 📈 Status
 
