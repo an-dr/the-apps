@@ -58,64 +58,13 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
+import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/**
- * Background of a widget: [at] is where it was in a widget of the size [of], with corners of [corner] pixels. [through]:
- * it is see-through as it is. [colour]: most of it has this one, null for a photo and the like.
- */
-internal class Plate(private val at: Rect, private val corner: Float, private val of: Size, val through: Boolean, val colour: Int?) {
-    /** The same distance from the edges in a widget of another size. */
-    fun within(size: Size) = Rect(at.left, at.top, size.width - (of.width - at.right), size.height - (of.height - at.bottom))
-    fun like(p: Plate) = Plate(at, corner, of, p.through, p.colour)
-    /** As a part of the shorter side. */
-    val corners get() = corner / at.minDimension
-}
-
-/**
- * Finds the background of a widget in its picture, of which [pixel] tells the colour at a place. Null if there is
- * none: only text on the wallpaper, or several separate parts.
- */
-internal fun plateOf(w: Int, h: Int, pixel: (Int, Int) -> Int): Plate? {
-    fun alpha(x: Int, y: Int) = pixel(x, y) ushr 24
-    if (w < 24 || h < 24) return null
-    fun samples(l: Int, t: Int, r: Int, b: Int) = (0 until 20).flatMap { y -> (0 until 20).map { x -> alpha(l + (r - l) * (2 * x + 1) / 40, t + (b - t) * (2 * y + 1) / 40) } }
-    // most of what is there is the background; a shadow around it is a lot fainter
-    val there = samples(0, 0, w, h).filter { it > 7 }.sorted()
-    if (there.isEmpty()) return null
-    val solid = maxOf(8, there[there.size / 2] / 2)
-    fun median(at: (Int) -> Int?) = (1..9).mapNotNull(at).sorted().let { if (it.size < 5) null else it[it.size / 2] }
-    val left = median { i -> (h / 4 + h * i / 20).let { y -> (0 until w).firstOrNull { alpha(it, y) >= solid } } } ?: return null
-    val right = median { i -> (h / 4 + h * i / 20).let { y -> (w - 1 downTo 0).firstOrNull { alpha(it, y) >= solid } } } ?: return null
-    val top = median { i -> (w / 4 + w * i / 20).let { x -> (0 until h).firstOrNull { alpha(x, it) >= solid } } } ?: return null
-    val bottom = median { i -> (w / 4 + w * i / 20).let { x -> (h - 1 downTo 0).firstOrNull { alpha(x, it) >= solid } } } ?: return null
-    if (right - left < 20 || bottom - top < 20) return null
-    val inside = samples(left, top, right + 1, bottom + 1)
-    if (inside.count { it >= solid } < inside.size * 0.85f) return null
-    val through = inside.count { it in solid..242 } >= inside.size * 0.3f
-    // a round corner of radius r starts 0.29 r in from the corner of the box
-    val half = minOf(right - left, bottom - top) / 2
-    fun cut(x: Int, dx: Int, y: Int, dy: Int) = (0..half).firstOrNull { alpha(x + dx * it, y + dy * it) >= solid } ?: 0
-    val cuts = listOf(cut(left, 1, top, 1), cut(right, -1, top, 1), cut(left, 1, bottom, -1), cut(right, -1, bottom, -1)).sorted()
-    return Plate(Rect(left.toFloat(), top.toFloat(), right + 1f, bottom + 1f), (cuts[1] / 0.2929f).coerceAtMost(half.toFloat()), Size(w.toFloat(), h.toFloat()), through, mainColour(left, top, right, bottom, pixel))
-}
-
-/** The colour that most of this area has, give or take a little; null if there is none like that. */
-private fun mainColour(l: Int, t: Int, r: Int, b: Int, pixel: (Int, Int) -> Int): Int? {
-    val all = (0 until 48).flatMap { y -> (0 until 48).map { x -> pixel(l + (r - l) * (2 * x + 1) / 96, t + (b - t) * (2 * y + 1) / 96) } }.filter { it ushr 24 > 7 }
-    val start = all.groupBy { (it shr 19 and 31 shl 10) or (it shr 11 and 31 shl 5) or (it shr 3 and 31) }.values.maxByOrNull { it.size }?.first() ?: return null
-    val near = all.filter { alike(it, start, 16) }
-    if (near.size < all.size * 0.35f) return null
-    fun mean(shift: Int) = near.sumOf { it shr shift and 255 } / near.size
-    return (0xFF shl 24) or (mean(16) shl 16) or (mean(8) shl 8) or mean(0)
-}
-
-private fun alike(a: Int, b: Int, by: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) <= by }
 
 /** What is known about the backgrounds of other apps' widgets. Android doesn't tell, so they are looked at. */
 internal object WidgetPlates {
     /** By widget; null = looked at, and there is none. */
-    val found = mutableStateMapOf<Int, Plate?>()
+    val found = mutableStateMapOf<Int, WidgetShape?>()
     private val updates = mutableStateMapOf<Int, Int>()
     /** The app has changed its widget. */
     fun changed(id: Int) { updates[id] = (updates[id] ?: 0) + 1 }
@@ -132,49 +81,34 @@ internal object WidgetPlates {
 
     /** These are shown as they are for a moment, to be looked at. */
     val bare = mutableStateMapOf<Int, Boolean>()
-    /** What the background of a widget looks like once it is see-through, if that isn't its own colour (gradients). */
-    private val altered = HashMap<Int, Int?>()
+    /** A widget drawn on its own, off the screen: without its round corners, but also without anything done to it. */
+    var alone: (View) -> Bitmap? = { v -> runCatching { v.drawToBitmap() }.getOrNull() }
+
+    /** Some points of that, to see whether a widget has changed more than its text. */
+    private class Sample(val w: Int, val h: Int, val points: IntArray) {
+        fun like(o: Sample) = w == o.w && h == o.h && points.indices.count { a -> abs((points[a] ushr 24) - (o.points[a] ushr 24)) > 40 || !alike(points[a], o.points[a], 12) } <= points.size * 0.12f
+    }
+    private val drawn = HashMap<Int, Sample>()
 
     /**
-     * Looks at widget [id], which has to be on the screen with nothing over it. If its background [isVeiled], the picture
-     * is an altered one: good enough to see that nothing has changed, otherwise it takes another look without that.
+     * Looks at widget [id], which has to be on the screen with nothing over it. If its background [isVeiled], or the
+     * wallpaper picture is behind it, the screen doesn't show what the widget itself looks like: it is seen without that
+     * for a moment, but only if it has changed.
      */
     suspend fun look(id: Int, view: View, isVeiled: Boolean) {
-        val before = found[id]
-        if (com.quickdrawer.app.PictureBlur.on) return lookBehind(id, view, before)
-        val now = picture(view)?.let { examine(it) } ?: return
-        if (!isVeiled || before?.colour == null) { found[id] = now.plate; altered.remove(id); return }
-        fun same(a: Int?, b: Int?) = a == b || (a != null && b != null && alike(a, b, 12))
-        val seen = now.plate?.colour
-        if (now.plate != null && (same(seen, before.colour) || (id in altered && same(seen, altered[id])))) { found[id] = now.plate.like(before); return }
-        lookBare(id, view)
-        if (same(found[id]?.colour, before.colour)) altered[id] = seen else altered.remove(id)
-    }
-
-    private suspend fun lookBare(id: Int, view: View) = try {
-        bare[id] = true
-        delay(150)
-        picture(view)?.let { found[id] = examine(it).plate }
-    } finally { bare.remove(id) }
-
-    /** With the blurred picture behind it, a widget can't be told from that on the screen. It draws itself once more to show whether it has changed, and is only seen without its background if it has. */
-    private suspend fun lookBehind(id: Int, view: View, before: Plate?) {
-        fun same(a: Int?, b: Int?) = a == b || (a != null && b != null && alike(a, b, 12))
-        val alone = if (before == null) null else runCatching { view.drawToBitmap() }.getOrNull() ?: return
-        val seen = alone?.let { examine(it).plate?.colour }
-        if (before != null && (same(seen, before.colour) || (id in altered && same(seen, altered[id])))) return
-        lookBare(id, view)
-        // some look different drawn on their own; that is no news the next time
-        if (before != null && same(found[id]?.colour, before.colour)) altered[id] = seen else altered.remove(id)
-    }
-
-    private class Looked(val plate: Plate?)
-
-    private suspend fun examine(picture: Bitmap) = withContext(Dispatchers.Default) {
-        val w = picture.width; val h = picture.height
-        val all = IntArray(w * h).also { picture.getPixels(it, 0, w, 0, 0, w, h) }
-        picture.recycle()
-        Looked(plateOf(w, h) { x, y -> all[y * w + x] })
+        val now = alone(view)?.let { b -> Sample(b.width, b.height, IntArray(1024) { b.getPixel((it % 32 * 2 + 1) * b.width / 64, (it / 32 * 2 + 1) * b.height / 64) }).also { b.recycle() } }
+        if (id in found && (now == null || drawn[id]?.like(now) == true)) return
+        val hidden = isVeiled || com.quickdrawer.app.PictureBlur.on
+        try {
+            if (hidden) { bare[id] = true; delay(150) }
+            val b = picture(view) ?: return
+            if (hidden) bare.remove(id) // no need to wait for the thinking
+            found[id] = withContext(Dispatchers.Default) {
+                val all = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+                shapeOf(b.width, b.height, all).also { b.recycle() }
+            }
+            if (now != null) drawn[id] = now else drawn.remove(id)
+        } finally { bare.remove(id) }
     }
 
     private suspend fun picture(view: View): Bitmap? {
@@ -207,7 +141,7 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
         }
     }
     val plate = WidgetPlates.found[id]
-    val veil = remember(plate?.colour, blur.solid) { plate?.colour?.let { Veil.of(it, blur.solid / 100f) } }
+    val veil = remember(plate, blur.solid) { Veil.of(plate, blur.solid / 100f) }
     val on = blur.radius > 0 && (blur.area == BlurArea.ALL || (plate != null && (plate.through || veil != null)))
     val come by animateFloatAsState(if (on) 1f else 0f, tween(280), label = "widget blur")
     val density = LocalDensity.current
@@ -217,8 +151,8 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
             else with(density) {
                 val whole = blur.area == BlurArea.ALL
                 Modifier.frosted(
-                    blur.radius.dp.roundToPx(), plate?.corners ?: 0f, { if (whole) Rect(Offset.Zero, it) else plate?.within(it) ?: Rect.Zero },
-                    seen, if (whole) blur.corners.dp.toPx() else null
+                    // without a mask the corners are the user's; with one, they matter only where a stack cuts it
+                    blur.radius.dp.roundToPx(), 0f, { Rect(Offset.Zero, it) }, seen, (if (whole) blur.corners else 20).dp.toPx(), if (whole) null else plate?.behind
                 ) { if (id in WidgetPlates.bare) 0f else strength() * come }
             }
         )
@@ -244,13 +178,13 @@ internal fun WidgetBlurPanel(id: Int, title: String, blur: WidgetBlur, atTop: Bo
             val ctx = LocalContext.current
             val looked = id in WidgetPlates.found; val plate = WidgetPlates.found[id]
             val wallpaper = remember { Veil.wallpaper(ctx) }
-            val readable = remember(plate?.colour) { plate?.colour?.let { Veil.readable(it, wallpaper) } }
+            val readable = remember(plate) { plate?.let { Veil.readable(it.colours, wallpaper) } }
             if (Veil.possible) {
                 LabeledSlider("Its background", if (blur.solid >= 100) "As it is" else "${blur.solid}%", blur.solid.toFloat(), 10f..100f) { onChange(blur.copy(solid = it.roundToInt())) }
-                if (looked && readable == null) Hint("No single background colour found in this widget, so that can't be made see-through.")
+                if (looked && readable == null) Hint("No plain background colour found in this widget, so it can't be made see-through.")
                 else if (readable != null && blur.solid < readable) Hint("Below $readable% its text can be hard to read on your wallpaper.")
                 else if (readable != null && blur.solid >= 100) TextButton(onClick = { onChange(blur.copy(solid = readable, radius = if (blur.radius == 0) 24 else blur.radius)) }) { Text("Make it see-through and readable", color = Accent) }
-                else Hint("Only the background gets see-through. Text and pictures stay solid, and grey text gets stronger.")
+                else Hint("Only the backgrounds get see-through, of any shape. Text and pictures stay solid, and grey text gets stronger.")
             }
             LabeledSlider("Blur", if (blur.radius == 0) "Off" else "${blur.radius} dp", blur.radius.toFloat(), 0f..60f) { onChange(blur.copy(radius = it.roundToInt())) }
             if (blur.radius > 0 && !com.quickdrawer.app.PictureBlur.on) Hint("Needs access to your wallpaper: System, Wallpaper blur. Without it, it is just see-through.")

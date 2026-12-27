@@ -1,5 +1,6 @@
 package com.quickdrawer.app.ui
 
+import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -31,15 +32,15 @@ internal class Seen(val frame: Rect?, val cut: Rect?) {
 
 /**
  * The wallpaper, blurred by [radius] pixels, behind the part of this that [plate] says, with corners of [corner] times its
- * shorter side. [strength] fades it. Nothing if the app has no picture of the wallpaper: then things are just see-through.
+ * shorter side; if there is a [mask], only where that is, stretched over all of this. [strength] fades it. Nothing if the app has no picture of the wallpaper: then things are just see-through.
  */
 @androidx.compose.runtime.Composable
-internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, /** Corners in pixels instead. */ round: Float? = null, strength: () -> Float): Modifier =
-    if (radius <= 0 || !PictureBlur.on) this else this then PictureWindow(androidx.compose.ui.platform.LocalView.current, radius, corner, plate, seen, round, strength)
+internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, /** Corners in pixels instead. */ round: Float? = null, mask: Bitmap? = null, strength: () -> Float): Modifier =
+    if (radius <= 0 || !PictureBlur.on) this else this then PictureWindow(androidx.compose.ui.platform.LocalView.current, radius, corner, plate, seen, round, mask, strength)
 
 /** Shows the blurred wallpaper picture ([PictureBlur]) like a window would, wherever this is on the screen. The rest is as in [frosted]. */
 internal data class PictureWindow(
-    val view: View, val radius: Int, val corner: Float, val plate: (Size) -> Rect, val seen: ((Size) -> Seen?)?, val round: Float?, val strength: () -> Float
+    val view: View, val radius: Int, val corner: Float, val plate: (Size) -> Rect, val seen: ((Size) -> Seen?)?, val round: Float?, val mask: Bitmap?, val strength: () -> Float
 ) : ModifierNodeElement<PictureWindowNode>() {
     override fun create() = PictureWindowNode(this)
     override fun update(node: PictureWindowNode) { node.set = this; node.invalidateDraw() }
@@ -99,7 +100,16 @@ internal class PictureWindowNode(var set: PictureWindow) : Modifier.Node(), Draw
         box.set(at.left, at.top, at.right, at.bottom)
         path.rewind(); path.addRoundRect(box, floatArrayOf(l, l, e, e, e, e, l, l), Path.Direction.CW)
         shown = Shown(at, paint.alpha, l != e || l != r)
-        drawIntoCanvas { it.nativeCanvas.drawPath(path, paint) }
+        val mask = set.mask
+        drawIntoCanvas {
+            val c = it.nativeCanvas
+            if (mask == null) return@drawIntoCanvas c.drawPath(path, paint)
+            // a mask is filled with what the paint has
+            val some = at.width < size.width || at.height < size.height
+            if (some) { c.save(); c.clipPath(path) }
+            box.set(0f, 0f, size.width, size.height); c.drawBitmap(mask, null, box, paint)
+            if (some) c.restore()
+        }
     }
 }
 

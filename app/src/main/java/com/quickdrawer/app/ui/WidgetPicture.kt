@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
@@ -21,16 +23,20 @@ import androidx.core.view.drawToBitmap
 internal fun pictureOfWidget(view: View, id: Int, corner: Float): Bitmap? = runCatching {
     val raw = view.drawToBitmap()
     val all = RectF(0f, 0f, raw.width.toFloat(), raw.height.toFloat())
+    val out = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
+    // seen on the screen before: that is its outline, whatever shape it has
+    WidgetPlates.found[id]?.let { seen ->
+        Canvas(out).apply { drawBitmap(raw, 0f, 0f, null); drawBitmap(seen.outline, null, all, Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }) }
+        return@runCatching out
+    }
     val shape = Path().apply { addRoundRect(all, corner, corner, Path.Direction.CW) }
-    val plate = WidgetPlates.found[id]
-    val own = roundPart(view, view, 0f, 0f) ?: plate?.within(androidx.compose.ui.geometry.Size(all.right, all.bottom))
-        ?.let { RectF(it.left, it.top, it.right, it.bottom) to it.minDimension * plate.corners }
-    if (own != null && own.second > 0f) {
+    val own = roundPart(view, view, 0f, 0f)
+    if (own != null) {
         // only the corners go: there may be something beside the background
         val corners = Path().apply { addRect(own.first, Path.Direction.CW); op(Path().apply { addRoundRect(own.first, own.second, own.second, Path.Direction.CW) }, Path.Op.DIFFERENCE) }
         shape.op(corners, Path.Op.DIFFERENCE)
     }
-    Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888).also {
+    out.also {
         Canvas(it).drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(raw, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) })
     }
 }.getOrNull()

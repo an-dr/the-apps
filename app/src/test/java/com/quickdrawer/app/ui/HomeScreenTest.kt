@@ -434,7 +434,7 @@ class HomeScreenTest : ScreenTest() {
             // its background is known: black, with corners rounder than those of its place
             val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
             android.graphics.Canvas(b).drawRoundRect(0f, 0f, v.width.toFloat(), v.height.toFloat(), 70f, 70f, android.graphics.Paint().apply { color = android.graphics.Color.BLACK })
-            WidgetPlates.found[5] = plateOf(b.width, b.height, b::getPixel)!!
+            WidgetPlates.found[5] = shape(b)!!
             lateinit var l: com.quickdrawer.app.Landing; ui.runOnUiThread { l = icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle(), 5)!! }
             assertEquals(v.width, l.picture.width); assertNotNull(l.paint); assertEquals(0, android.graphics.Color.alpha(l.picture.getPixel(15, 15))); assertEquals(255, android.graphics.Color.alpha(l.picture.getPixel(l.picture.width / 2, 15)))
             // left as its app draws it: no other way of drawing
@@ -498,6 +498,9 @@ class HomeScreenTest : ScreenTest() {
     }
 
     /** A picture of a widget: a see-through panel 10 px in from each side, with corners of 40 px and something on it. */
+    private fun shape(b: android.graphics.Bitmap) = shapeOf(b.width, b.height, IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) })
+    private fun android.graphics.Bitmap.alphaAt(x: Int, y: Int) = getPixel(x, y) ushr 24
+    private fun drawn(w: Int, h: Int, what: android.graphics.Canvas.(android.graphics.Paint) -> Unit) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).what(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)) }
     private fun widgetPicture(w: Int, h: Int, alpha: Int, back: Int = 20) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
         val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         p.color = android.graphics.Color.argb(alpha, back, back, back); c.drawRoundRect(10f, 10f, w - 10f, h - 10f, 40f, 40f, p)
@@ -507,7 +510,9 @@ class HomeScreenTest : ScreenTest() {
     @Test fun otherAppsWidgetsGetBlurWhereTheyAreSeeThrough() {
         var alpha = 150; var photo = false; var looks = 0;  val real = WidgetPlates.copy; WidgetPlates.found.clear(); val code = Veil.code; val make = Veil.make; oldEngine(); var veils = 0; var back = 20
         Veil.make = { b, k -> Veil.shader(b, k); veils++; androidx.compose.ui.graphics.BlurEffect(1f, 1f) }; val bared = mutableListOf<Boolean>()
-        WidgetPlates.copy = { _, at, done -> looks++; bared += WidgetPlates.bare.isNotEmpty(); done(widgetPicture(at.width(), at.height(), alpha, if (WidgetPlates.bare.isEmpty() && back == 60) 90 else back).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x + y) % 256)) }) }
+        fun now(w: Int, h: Int) = widgetPicture(w, h, alpha, back).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x * 7 + y * 13) % 256)) }
+        WidgetPlates.copy = { _, at, done -> looks++; bared += WidgetPlates.bare.isNotEmpty(); done(now(at.width(), at.height())) }
+        val alone = WidgetPlates.alone; WidgetPlates.alone = { v -> now(v.width, v.height) }
         try {
             Phone.offerWidget(Phone.widget("com.maps", "Traffic")); Phone.wallpaper(); withWidget(); open(); val on = cell(0.5f, 2.5f)
             assertEquals(0, looks); assertEquals(0, glass().size) // nothing happens unless asked for
@@ -516,45 +521,62 @@ class HomeScreenTest : ScreenTest() {
             fun until(what: () -> Boolean) { for (i in 1..40) { if (what()) return; Thread.sleep(20); go(400) }; assertTrue(what()) }
             hold(on); press("Background and blur"); until { WidgetPlates.found[5] != null }; assertShows("Off")
             slide(1, 24f); assertEquals(24, layout.blurOf(5).radius)
-            val b = glass().single().at; val w = Phone.ctx.resources.displayMetrics.density.let { (cellW() * 2 - 8 * it) }
-            assertEquals(10f, b.left, 0f); assertEquals(10f, b.top, 0f); assertTrue("$b $w", b.width < w); assertEquals(255, glass().single().alpha)
-            press("Behind all of it"); drawOnGpu(); assertEquals(0f, glass().single().at.left, 0f); slide(2, 40f); assertEquals(40, layout.blurOf(5).corners)
+            assertEquals(255, glass().single().alpha); val mask = windows().firstNotNullOf { it.set.mask }; assertEquals(0, mask.alphaAt(4, mask.height / 2)); assertEquals(255, mask.alphaAt(mask.width / 2, mask.height / 2))
+            press("Behind all of it"); glass(); assertTrue(windows().all { it.set.mask == null }); slide(2, 40f); assertEquals(40, layout.blurOf(5).corners)
             press("Behind its background"); press("Done"); assertGone("Behind all of it")
-            // with the wallpaper behind it, it is seen alone for a moment to be judged; that it draws itself differently is known afterwards
-            fun update() { ui.runOnUiThread { WidgetPlates.changed(5) }; go(2500); until { WidgetPlates.bare.isEmpty() }; go(500) }
-            update(); update(); bared.clear(); update(); assertTrue(bared.isEmpty()); assertEquals(1, glass().size)
+            // with the wallpaper behind it, it is seen without that for a moment to be judged, but only if it has changed
+            fun again() { ui.runOnUiThread { WidgetPlates.changed(5) }; go(2500); Thread.sleep(50); go(1500); until { WidgetPlates.bare.isEmpty() } }
+            assertTrue(true in bared); bared.clear(); again(); assertTrue(bared.isEmpty()); assertEquals(1, glass().size)
             ui.runOnUiThread { com.quickdrawer.app.PictureBlur.forget() }; go() // from here on without that
             // the app draws it solid now: no blur to be seen, until its background is made see-through
-            alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5]?.through == false }; assertNotNull(WidgetPlates.found[5]!!.colour)
+            alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5]?.through == false }; assertEquals(1, WidgetPlates.found[5]!!.colours.size)
             hold(on); press("Background and blur"); assertShows("Its background is solid", true); press("Make it see-through and readable")
             assertEquals(40, layout.blurOf(5).solid); assertEquals(24, layout.blurOf(5).radius); drawOnGpu()
-            // the picture of an altered widget is only trusted if nothing has changed
-            fun again() { val n = looks; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { looks > n && WidgetPlates.bare.isEmpty() }; go(1500) }
-            fun colour() = WidgetPlates.found[5]!!.colour!! and 255
-            assertTrue(veils > 0); press("Done"); go(1500); bared.clear(); again(); assertTrue(true !in bared)
-            back = 60; bared.clear(); again(); until { colour() in 58..62 }; assertTrue(true in bared)
-            again(); again(); bared.clear(); again(); assertTrue(true !in bared) // it knows now what that looks like
+            // it is see-through now, and only looked at again when it has changed
+            fun colour() = (WidgetPlates.found[5]!!.colours.firstOrNull() ?: 0) and 255
+            assertTrue(veils > 0); press("Done"); go(1500); bared.clear(); again(); assertTrue(bared.isEmpty())
+            back = 60; again(); until { colour() in 58..62 }; assertTrue(true in bared)
+            // one that can't draw itself keeps what was found
+            WidgetPlates.alone = { null }; bared.clear(); again(); assertTrue(bared.isEmpty()); WidgetPlates.alone = { v -> now(v.width, v.height) }
             assertTrue(colour() in 58..62); hold(on); press("Background and blur")
             slide(0, 15f); assertShows("hard to read", true); slide(0, 100f); assertShows("As it is")
             // a photo has no background colour
-            photo = true; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); press("Done"); go(1500); until { WidgetPlates.found[5].let { it != null && it.colour == null } }
-            hold(on); press("Background and blur"); assertShows("No single background colour", true)
+            photo = true; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); press("Done"); go(1500); until { WidgetPlates.found[5].let { it != null && it.colours.isEmpty() } }
+            hold(on); press("Background and blur"); assertShows("No plain background colour", true)
             slide(1, 0f); press("Done"); change { layout = layout.copy(widgetBlurs = layout.widgetBlurs + (99 to com.quickdrawer.app.data.WidgetBlur(3))).withBlur(5, com.quickdrawer.app.data.WidgetBlur(9)) }
             assertEquals(setOf(5), layout.widgetBlurs.keys)
-        } finally { WidgetPlates.copy = real; WidgetPlates.found.clear(); Veil.code = code; Veil.make = make }
+        } finally { WidgetPlates.copy = real; WidgetPlates.alone = alone; WidgetPlates.found.clear(); Veil.code = code; Veil.make = make }
     }
 
     /** The drawing engine of the tests is older than Android 13 and has another name for one function. */
-    private fun oldEngine() { Veil.code = Veil.code.replace("content.eval(p)", "sample(content, p)") }
+    private fun oldEngine() { Veil.code = Veil.code.replace("content.eval(", "sample(content, ").replace("ground.eval(", "sample(ground, ") }
 
     @Test fun backgroundsOfWidgetsAreFound() {
-        fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height, b::getPixel)
-        val p = plate(widgetPicture(400, 300, 120))!!; val size = androidx.compose.ui.geometry.Size(400f, 300f)
-        p.within(size).run { assertEquals(10f, left, 1f); assertEquals(10f, top, 1f); assertEquals(390f, right, 1f); assertEquals(290f, bottom, 1f) }
-        assertEquals(40f, p.corners * 280f, 5f); assertEquals(590f, p.within(androidx.compose.ui.geometry.Size(600f, 300f)).right, 1f)
-        assertTrue(p.through); plate(widgetPicture(400, 300, 255))!!.run { assertFalse(through); assertEquals(20f, (colour!! and 255).toFloat(), 2f) }; assertNull(plate(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
-        assertNull(plate(widgetPicture(20, 20, 120))); assertNull(plateOf(100, 100) { _, _ -> 0 })
-        assertNull(plateOf(400, 300) { x, _ -> if (x in 150..250) 0 else 120 shl 24 }) // two cards
+        val p = shape(widgetPicture(400, 300, 120))!!; assertTrue(p.through); assertEquals(1, p.colours.size); assertEquals(20f, (p.colours[0] and 255).toFloat(), 3f)
+        // see-through as it is, it counts in full; its round corners don't
+        assertEquals(255, p.behind.alphaAt(200, 150)); assertEquals(0, p.behind.alphaAt(5, 150)); assertEquals(0, p.behind.alphaAt(13, 13)); assertEquals(255, p.behind.alphaAt(200, 12))
+        assertFalse(shape(widgetPicture(400, 300, 255))!!.through); assertNull(shape(widgetPicture(400, 300, 0))) // solid; only something drawn on the wallpaper
+        assertNull(shape(widgetPicture(20, 20, 120))); assertNull(shapeOf(100, 100, IntArray(10_000)))
+    }
+
+    @Test fun backgroundsCanHaveAnyShapeAndSeveralColours() {
+        val dark = 0xFF2F2F33.toInt(); val light = 0xFFBDBDBD.toInt()
+        // a circle with a light card on it, and light text of the colour of that card
+        val round = shape(drawn(520, 520) { p ->
+            p.color = dark; drawCircle(260f, 260f, 250f, p); p.color = light; drawRoundRect(330f, 30f, 495f, 195f, 45f, 45f, p); p.textSize = 60f; drawText("Praha", 100f, 300f, p); p.color = dark; drawText("7", 400f, 130f, p)
+        })!!
+        assertEquals(0, round.behind.alphaAt(40, 40)); assertEquals(255, round.behind.alphaAt(260, 20)); assertEquals(255, round.behind.alphaAt(488, 80)) // the card sticks out of the circle
+        assertEquals(2, round.colours.size); assertTrue(alike(round.colours[0], dark, 3) && alike(round.colours[1], light, 3))
+        fun ground(x: Int, y: Int) = round.ground!!.getPixel(x / round.cell, y / round.cell)
+        assertTrue(alike(ground(410, 180), light, 3)); assertTrue(alike(ground(410, 115), light, 3)) // under the 7 too
+        for (x in 100..260 step 5) assertTrue("$x", alike(ground(x, 280), dark, 3)) // not mistaken for the card
+        // separate parts, with text between them that stands right on the wallpaper
+        val parts = shape(drawn(520, 540) { p ->
+            p.color = 0x90202020.toInt(); drawRoundRect(0f, 0f, 520f, 250f, 125f, 125f, p); drawCircle(125f, 415f, 125f, p); p.color = 0xFFFFFFFF.toInt(); p.textSize = 40f; drawText("7", 380f, 420f, p)
+        })!!
+        assertTrue(parts.through); assertEquals(255, parts.behind.alphaAt(260, 100)); assertEquals(255, parts.behind.alphaAt(125, 415)); assertEquals(0, parts.behind.alphaAt(260, 300))
+        assertEquals(0, (370..420).maxOf { x -> (380..430).maxOf { parts.behind.alphaAt(x, it) } }); assertEquals(255, (370..420).maxOf { x -> (380..430).maxOf { parts.outline.alphaAt(x, it) } })
+        assertEquals(2, Veil.readable(round.colours, listOf(Color.White)).let { if (it == Veil.readable(dark, listOf(Color.White))) 2 else 0 }); assertNull(Veil.readable(emptyList<Int>(), emptyList()))
     }
 
     @Test fun howSeeThroughAWidgetCanBe() {
@@ -562,7 +584,7 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(40, Veil.readable(dark, emptyList())); assertEquals(40, Veil.readable(dark, listOf(black, Color(0xFF0B4545))))
         val onWhite = Veil.readable(dark, listOf(black, white)); assertTrue("$onWhite", onWhite in 60..75) // the worst colour counts
         assertEquals(40, Veil.readable(light, listOf(white))); val onBlack = Veil.readable(light, listOf(black)); assertTrue("$onBlack", onBlack in 45..75)
-        assertNull(Veil.of(dark, 1f)); val code = Veil.code; oldEngine(); try { assertNotNull(Veil.shader(dark, 0.5f)) } finally { Veil.code = code } // throws if the shader has a mistake
+        val s = shape(widgetPicture(400, 300, 255))!!; assertNull(Veil.of(s, 1f)); assertNull(Veil.of(null, 0.5f)); val code = Veil.code; oldEngine(); try { assertNotNull(Veil.shader(s, 0.5f)) } finally { Veil.code = code } // throws if the shader has a mistake
     }
 
     /** An animation that ends before it has arrived makes everything jump into place at the very end. */

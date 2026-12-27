@@ -566,7 +566,7 @@ fun HomeScreen(
                 ?.let { v -> pictureOfWidget(v, widget!!, with(density) { 20.dp.toPx() }) }
             if (own != null && picture != null) {
                 closingInto = own.id; settled = true
-                Landing(geoNow.box(own).deflate(with(density) { 4.dp.toPx() }), picture, Veil.paint(picture, WidgetPlates.found[widget]?.colour, layoutNow.blurOf(own.widgetId).solid / 100f))
+                Landing(geoNow.box(own).deflate(with(density) { 4.dp.toPx() }), picture, Veil.paint(picture, WidgetPlates.found[widget], layoutNow.blurOf(own.widgetId).solid / 100f))
             } else here.firstNotNullOfOrNull { item ->
                 val inside = item.appKeys.mapNotNull(appOfNow)
                 val i = inside.indexOfFirst { it.isIt() && it.activityName == app.className }.takeIf { it >= 0 } ?: inside.indexOfFirst { it.isIt() }
@@ -1047,7 +1047,7 @@ fun HomeScreen(
                 ) {
                     if (!d.item.isWidget) face(d.item, false, false, true)
                     else if (d.item.widgetId < 0) Box(Modifier.fillMaxSize().padding(4.dp)) { OwnWidgetHost(d.item.widgetId) }
-                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { renderEffect = WidgetPlates.found[d.item.widgetId]?.colour?.let { Veil.of(it, layout.blurOf(d.item.widgetId).solid / 100f) } })
+                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { renderEffect = Veil.of(WidgetPlates.found[d.item.widgetId], layout.blurOf(d.item.widgetId).solid / 100f) })
                     else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
                 }
             }

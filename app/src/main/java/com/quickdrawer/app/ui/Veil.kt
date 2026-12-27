@@ -14,20 +14,28 @@ internal object Veil {
     val possible get() = Build.VERSION.SDK_INT >= 33
 
     /**
-     * [back] is the colour of the background, keep how much of it stays. What differs from it stays solid. Grey text gets
-     * further away from the background the less there is of that: it would be the first to drown in the wallpaper.
+     * ground: the colour of the background at each place, in steps of cell; keep: how much of it stays. What differs from
+     * the background there and close by stays solid. Grey text gets further away from its background the less there is of
+     * that: it would be the first to drown in the wallpaper.
      */
     @androidx.annotation.VisibleForTesting internal var code = """
 uniform shader content;
-uniform float3 back;
+uniform shader ground;
+uniform float cell;
 uniform float keep;
+float most(float3 v) { return max(v.r, max(v.g, v.b)); }
 half4 main(float2 p) {
     float4 c = float4(content.eval(p));
     if (c.a < 0.004) return half4(c);
     float3 rgb = c.rgb / c.a;
-    float3 off = abs(rgb - back);
-    float same = 1.0 - smoothstep(0.03, 0.15, max(off.r, max(off.g, off.b)));
-    float grey = 1.0 - smoothstep(0.10, 0.25, max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b)));
+    float3 back = float3(ground.eval(p).rgb);
+    float3 back1 = float3(ground.eval(p + float2(cell, 0.0)).rgb);
+    float3 back2 = float3(ground.eval(p - float2(cell, 0.0)).rgb);
+    float3 back3 = float3(ground.eval(p + float2(0.0, cell)).rgb);
+    float3 back4 = float3(ground.eval(p - float2(0.0, cell)).rgb);
+    float off = min(most(abs(rgb - back)), min(min(most(abs(rgb - back1)), most(abs(rgb - back2))), min(most(abs(rgb - back3)), most(abs(rgb - back4)))));
+    float same = 1.0 - smoothstep(0.03, 0.15, off);
+    float grey = 1.0 - smoothstep(0.10, 0.25, most(rgb) - min(rgb.r, min(rgb.g, rgb.b)));
     float3 eye = float3(0.299, 0.587, 0.114);
     float l = dot(rgb, eye);
     float b = dot(back, eye);
@@ -39,28 +47,33 @@ half4 main(float2 p) {
 }"""
 
     /** Null if this Android can't, or if there is nothing to do. */
-    fun of(back: Int, keep: Float): RenderEffect? {
-        if (Build.VERSION.SDK_INT < 33 || keep >= 1f) return null
-        return runCatching { make(back, keep) }.getOrNull()
+    fun of(shape: WidgetShape?, keep: Float): RenderEffect? {
+        if (Build.VERSION.SDK_INT < 33 || shape?.ground == null || keep >= 1f) return null
+        return runCatching { make(shape, keep) }.getOrNull()
     }
 
     @androidx.annotation.RequiresApi(33)
-    internal fun shader(back: Int, keep: Float) = RuntimeShader(code).apply {
-        setFloatUniform("back", (back shr 16 and 255) / 255f, (back shr 8 and 255) / 255f, (back and 255) / 255f)
+    internal fun shader(shape: WidgetShape, keep: Float) = RuntimeShader(code).apply {
+        val clamp = android.graphics.Shader.TileMode.CLAMP
+        setInputShader("ground", android.graphics.BitmapShader(shape.ground!!, clamp, clamp).apply {
+            filterMode = android.graphics.BitmapShader.FILTER_MODE_NEAREST
+            setLocalMatrix(android.graphics.Matrix().apply { setScale(shape.cell.toFloat(), shape.cell.toFloat()) })
+        })
+        setFloatUniform("cell", shape.cell.toFloat())
         setFloatUniform("keep", keep)
     }
 
     @androidx.annotation.VisibleForTesting
-    internal var make: (Int, Float) -> RenderEffect? = { back, keep ->
-        if (Build.VERSION.SDK_INT < 33) null else android.graphics.RenderEffect.createRuntimeShaderEffect(shader(back, keep), "content").asComposeRenderEffect()
+    internal var make: (WidgetShape, Float) -> RenderEffect? = { shape, keep ->
+        if (Build.VERSION.SDK_INT < 33) null else android.graphics.RenderEffect.createRuntimeShaderEffect(shader(shape, keep), "content").asComposeRenderEffect()
     }
 
     /** The same for a [picture] that is drawn on a hardware canvas. */
-    fun paint(picture: android.graphics.Bitmap, back: Int?, keep: Float): android.graphics.Paint? {
-        if (Build.VERSION.SDK_INT < 33 || back == null || keep >= 1f) return null
+    fun paint(picture: android.graphics.Bitmap, shape: WidgetShape?, keep: Float): android.graphics.Paint? {
+        if (Build.VERSION.SDK_INT < 33 || shape?.ground == null || keep >= 1f) return null
         return runCatching {
             val clamp = android.graphics.Shader.TileMode.CLAMP
-            android.graphics.Paint().apply { shader = shader(back, keep).apply { setInputShader("content", android.graphics.BitmapShader(picture, clamp, clamp)) } }
+            android.graphics.Paint().apply { shader = shader(shape, keep).apply { setInputShader("content", android.graphics.BitmapShader(picture, clamp, clamp)) } }
         }.getOrNull()
     }
 
@@ -70,6 +83,9 @@ half4 main(float2 p) {
         val c = runCatching { WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull() ?: return emptyList()
         return listOfNotNull(c.primaryColor, c.secondaryColor, c.tertiaryColor).map { Color(it.toArgb()) }
     }
+
+    /** Of several backgrounds, the most delicate one counts. */
+    fun readable(backs: List<Int>, behind: List<Color>): Int? = backs.maxOfOrNull { readable(it, behind) }
 
     /**
      * Percent of a background of the colour [back] that has to stay for its text to be easy to read over each of [behind].
