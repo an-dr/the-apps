@@ -1,5 +1,6 @@
 package com.quickdrawer.app.ui
 
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import com.quickdrawer.app.BlurLog
@@ -17,24 +18,44 @@ internal class BlurKeeper private constructor(private val root: View) {
     fun add(f: Frost) { frosts += f; BlurLog.add("blur made, ${frosts.size} now", "made") }
     fun remove(f: Frost) { if (frosts.remove(f)) BlurLog.add("blur removed, ${frosts.size} left", "removed") }
 
+    private var lastFrame = 0L
+    private var waiting = false
+    private var repairs = 0
+
     private fun look() {
+        lastFrame = SystemClock.uptimeMillis()
+        if (!waiting && frosts.isNotEmpty()) { waiting = true; root.postDelayed(::check, 400) }
         val now = surfaceNow() ?: return
         val before = surface; surface = now
-        if (before != null && before != now) again("new surface $before -> $now")
+        // normally that was done when the screen was left
+        if (before != null && before != now) { if (frosts.any(Frost::inUse)) startOver("new surface $before -> $now") else BlurLog.add("new surface $before -> $now") }
     }
+
+    /** Once everything has come to rest: is it all still where it should be? */
+    private fun check() {
+        if (SystemClock.uptimeMillis() - lastFrame < 300) { root.postDelayed(::check, 400); return }
+        waiting = false
+        val lost = frosts.count(Frost::lost)
+        if (lost == 0) { repairs = 0; return }
+        BlurLog.add("LOST: $lost of ${frosts.count(Frost::inUse)} have no place")
+        // if it doesn't help, it isn't tried forever
+        if (repairs++ < 3) startOver("repair $repairs")
+    }
+
     private fun surfaceNow() = runCatching { root.parent?.let { Frost.call(it, "getSurfaceSequenceId", emptyArray()) } as? Int }.getOrNull()
 
     init {
         val o = root.viewTreeObserver
         o.addOnPreDrawListener(ViewTreeObserver.OnPreDrawListener { look(); true })
-        // a menu or panel over it is gone
-        o.addOnWindowFocusChangeListener { if (it) again("window in front") else BlurLog.add("window no longer in front") }
+        o.addOnWindowFocusChangeListener { BlurLog.add(if (it) "window in front" else "window no longer in front") }
     }
 
-    /** Sends all of it again, a few times: a new surface is there from the first frames on, or a little later. */
-    fun again(why: String) {
-        BlurLog.add("sent again: $why")
-        for (wait in listOf(0L, 100L, 400L)) root.postDelayed({ frosts.forEach(Frost::renew); root.invalidate() }, wait)
+    fun startOver(why: String) {
+        BlurLog.add("started over: $why")
+        frosts.forEach(Frost::startOver)
+        // now, not after the next frame: the old ones leave in the same picture in which the new ones come
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        root.invalidate()
     }
 
     fun describe(): String {
@@ -50,11 +71,15 @@ internal class BlurKeeper private constructor(private val root: View) {
         fun of(view: View): BlurKeeper? = all[view.rootView]
         fun make(view: View): BlurKeeper = all.getOrPut(view.rootView) { BlurKeeper(view.rootView) }
 
-        /** A private field, for the log only. */
+        private val fields = HashMap<Pair<Class<*>, String>, java.lang.reflect.Field?>()
+        private var opened = false
+
+        /** A private field; null if it can't be read. */
         fun peek(on: Any, name: String): Any? = runCatching {
-            generateSequence<Class<*>>(on.javaClass) { it.superclass }.takeWhile { it != Any::class.java }
-                .firstNotNullOfOrNull { c -> org.lsposed.hiddenapibypass.HiddenApiBypass.getInstanceFields(c).firstOrNull { (it as java.lang.reflect.Field).name == name } as java.lang.reflect.Field? }
-                ?.apply { isAccessible = true }?.get(on)
-        }.getOrElse { "?" }
+            fields.getOrPut(on.javaClass to name) {
+                if (!opened) { opened = true; runCatching { org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("Lcom/android/internal/graphics/drawable/BackgroundBlurDrawable", "Landroid/view/ViewRootImpl;") }.onFailure { BlurLog.add("can't look inside: $it") } }
+                generateSequence<Class<*>>(on.javaClass) { it.superclass }.firstNotNullOfOrNull { c -> runCatching { c.getDeclaredField(name) }.getOrNull() }?.apply { isAccessible = true }
+            }?.get(on)
+        }.getOrNull()
     }
 }

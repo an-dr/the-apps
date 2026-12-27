@@ -413,6 +413,7 @@ class HomeScreenTest : ScreenTest() {
     /** Like Android's: while it is fully faded, drawing it does nothing, and what was drawn stays until it is drawn anew. */
     class Region : android.graphics.drawable.Drawable() {
         var strength = 255; var inPicture = false; var sent = 0
+        @JvmField val mRect = android.graphics.Rect(0, 0, 9, 9) // the name it has in Android
         override fun draw(canvas: android.graphics.Canvas) { inPicture = strength > 0 && isVisible }
         override fun setAlpha(alpha: Int) { if (alpha != strength) sent++; strength = alpha }
         // like the real one, it doesn't override getAlpha, which says 255 whatever was set
@@ -471,6 +472,20 @@ class HomeScreenTest : ScreenTest() {
         assertTrue("$w", w < size.width); screen().performTouchInput { up() }; go(900); assertEquals(ids[1], layout["w"]!!.widgetId)
     }
 
+    /** Why regions start over with each surface: this is Android's own code. */
+    @Test fun androidForgetsAPlaceLongAfterwards() {
+        open(); val root = ui.activity.window.decorView.parent; val r = Frost.call(root, "createBackgroundBlurDrawable", emptyArray())!!
+        fun <T> field(o: Any, n: String): T = org.robolectric.util.ReflectionHelpers.getField(o, n)
+        val places = field<android.graphics.RenderNode.PositionUpdateListener>(r, "mPositionUpdateListener"); val sender = field<Any>(r, "mAggregator")
+        fun width(frame: Long): Float {
+            val m = sender.javaClass.declaredMethods.first { it.name == "getBlurRegionsForFrameLocked" }.apply { isAccessible = true }
+            val copy = sender.javaClass.declaredMethods.first { it.name == "getBlurRegionsCopyForRT" }.apply { isAccessible = true }.invoke(sender)
+            @Suppress("UNCHECKED_CAST") return (m.invoke(sender, frame, copy, true) as Array<FloatArray>).last().let { it[4] - it[2] }
+        }
+        places.positionLost(300) // on the old surface
+        places.positionChanged(1, 0, 0, 50, 50); assertEquals(50f, width(1)); assertEquals(50f, width(299)); assertEquals(0f, width(300))
+    }
+
     @Test fun blurIsSentAgainToANewSurface() {
         config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
         com.quickdrawer.app.BlurLog.turn(Phone.ctx, true)
@@ -481,11 +496,12 @@ class HomeScreenTest : ScreenTest() {
         broken = false; change { layout = layout.copy(iconBlur = 21) }; go(1500); drawOnGpu(); assertTrue(all.isNotEmpty() && all.all { it.seen })
         fun frame() { ui.runOnUiThread { ui.activity.window.decorView.viewTreeObserver.dispatchOnPreDraw() }; go(900) }
         frame(); val before = all.map { it.sent }; frame(); assertEquals(before, all.map { it.sent })
-        surface = 2; frame(); assertTrue(all.indices.all { all[it].sent > before[it] && all[it].strength == 255 })
-        // a panel over the home screen has closed
-        val then = all.map { it.sent }; ui.runOnUiThread { val o = ui.activity.window.decorView.viewTreeObserver; listOf(false, true).forEach { org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(o, "dispatchOnWindowFocusChange", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, it)) } }; go(900)
-        assertTrue(all.indices.all { all[it].sent > then[it] })
-        val log = com.quickdrawer.app.BlurLog.text(); assertTrue(log, "new surface 1 -> 2" in log && "window in front" in log)
+        fun seenNow() = all.filter { it.isVisible && it.seen }
+        val n = seenNow().size; surface = 2; frame(); drawOnGpu(); assertTrue(all.take(before.size).none { it.isVisible }); assertEquals(n, seenNow().size); assertTrue(seenNow().all { it.strength == 255 })
+        // Android forgets a place: that is noticed at rest and put right, but not tried forever
+        val then = seenNow(); then[0].mRect.setEmpty(); frame(); drawOnGpu(); assertTrue(then.none { it.isVisible }); assertEquals(n, seenNow().size)
+        repeat(6) { seenNow().forEach { r -> r.mRect.setEmpty() }; frame(); drawOnGpu() }; val tries = all.size; seenNow().forEach { it.mRect.setEmpty() }; frame(); assertEquals(tries, all.size)
+        val log = com.quickdrawer.app.BlurLog.text(); assertTrue(log, "new surface 1 -> 2" in log && "LOST: 1 of" in log && "repair 3" in log && "repair 4" !in log)
         val d = BlurKeeper.of(ui.activity.window.decorView)!!.describe(); assertTrue(d, "strength 255" in d && "surface 2" in d)
         com.quickdrawer.app.BlurLog.turn(Phone.ctx, false)
     }
