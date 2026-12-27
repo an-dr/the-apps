@@ -45,11 +45,14 @@ half4 main(float2 p) {
     }
 
     @androidx.annotation.RequiresApi(33)
-    internal fun make(back: Int, keep: Float): RenderEffect {
-        val s = RuntimeShader(code)
-        s.setFloatUniform("back", (back shr 16 and 255) / 255f, (back shr 8 and 255) / 255f, (back and 255) / 255f)
-        s.setFloatUniform("keep", keep)
-        return android.graphics.RenderEffect.createRuntimeShaderEffect(s, "content").asComposeRenderEffect()
+    internal fun shader(back: Int, keep: Float) = RuntimeShader(code).apply {
+        setFloatUniform("back", (back shr 16 and 255) / 255f, (back shr 8 and 255) / 255f, (back and 255) / 255f)
+        setFloatUniform("keep", keep)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal var make: (Int, Float) -> RenderEffect? = { back, keep ->
+        if (Build.VERSION.SDK_INT < 33) null else android.graphics.RenderEffect.createRuntimeShaderEffect(shader(back, keep), "content").asComposeRenderEffect()
     }
 
     /** Main colours of the wallpaper; none if Android doesn't tell. */

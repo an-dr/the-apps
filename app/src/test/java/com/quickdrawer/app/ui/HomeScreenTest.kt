@@ -486,7 +486,8 @@ class HomeScreenTest : ScreenTest() {
     }
 
     @Test fun otherAppsWidgetsGetBlurWhereTheyAreSeeThrough() {
-        var alpha = 150; var photo = false; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear(); val code = oldEngine(); var back = 20; val bared = mutableListOf<Boolean>()
+        var alpha = 150; var photo = false; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear(); val code = Veil.code; val make = Veil.make; oldEngine(); var veils = 0; var back = 20
+        Veil.make = { b, k -> Veil.shader(b, k); veils++; androidx.compose.ui.graphics.BlurEffect(1f, 1f) }; val bared = mutableListOf<Boolean>()
         WidgetPlates.copy = { _, at, done -> looks++; bared += WidgetPlates.bare.isNotEmpty(); done(widgetPicture(at.width(), at.height(), alpha, if (WidgetPlates.bare.isEmpty() && back == 60) 90 else back).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x + y) % 256)) }) }
         try {
             Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); val all = regions(); open(); val on = cell(0.5f, 2.5f)
@@ -507,7 +508,7 @@ class HomeScreenTest : ScreenTest() {
             // the picture of an altered widget is only trusted if nothing has changed
             fun again() { val n = looks; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { looks > n && WidgetPlates.bare.isEmpty() }; go(1500) }
             fun colour() = WidgetPlates.found[5]!!.colour!! and 255
-            assertTrue(all.any { it.strength == 255 }); press("Done"); go(1500); bared.clear(); again(); assertTrue(true !in bared)
+            assertTrue(veils > 0 && all.any { it.strength == 255 }); press("Done"); go(1500); bared.clear(); again(); assertTrue(true !in bared)
             back = 60; bared.clear(); again(); until { colour() in 58..62 }; assertTrue(true in bared)
             again(); again(); bared.clear(); again(); assertTrue(true !in bared) // it knows now what that looks like
             assertTrue(colour() in 58..62); hold(on); press("Background and blur")
@@ -517,11 +518,11 @@ class HomeScreenTest : ScreenTest() {
             hold(on); press("Background and blur"); assertShows("No single background colour", true)
             slide(1, 0f); press("Done"); change { layout = layout.copy(widgetBlurs = layout.widgetBlurs + (99 to com.quickdrawer.app.data.WidgetBlur(3))).withBlur(5, com.quickdrawer.app.data.WidgetBlur(9)) }
             assertEquals(setOf(5), layout.widgetBlurs.keys)
-        } finally { WidgetPlates.copy = real; WidgetPlates.found.clear(); Veil.code = code }
+        } finally { WidgetPlates.copy = real; WidgetPlates.found.clear(); Veil.code = code; Veil.make = make }
     }
 
     /** The drawing engine of the tests is older than Android 13 and has another name for one function. */
-    private fun oldEngine() = Veil.code.also { Veil.code = it.replace("content.eval(p)", "sample(content, p)") }
+    private fun oldEngine() { Veil.code = Veil.code.replace("content.eval(p)", "sample(content, p)") }
 
     @Test fun backgroundsOfWidgetsAreFound() {
         fun plate(b: android.graphics.Bitmap) = plateOf(b.width, b.height, b::getPixel)
@@ -538,7 +539,7 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(40, Veil.readable(dark, emptyList())); assertEquals(40, Veil.readable(dark, listOf(black, Color(0xFF0B4545))))
         val onWhite = Veil.readable(dark, listOf(black, white)); assertTrue("$onWhite", onWhite in 60..75) // the worst colour counts
         assertEquals(40, Veil.readable(light, listOf(white))); val onBlack = Veil.readable(light, listOf(black)); assertTrue("$onBlack", onBlack in 45..75)
-        assertNull(Veil.of(dark, 1f)); val code = oldEngine(); try { Veil.make(dark, 0.5f); assertNotNull(Veil.of(dark, 0.5f)) } finally { Veil.code = code } // throws if the shader has a mistake
+        assertNull(Veil.of(dark, 1f)); val code = Veil.code; oldEngine(); try { assertNotNull(Veil.shader(dark, 0.5f)) } finally { Veil.code = code } // throws if the shader has a mistake
     }
 
     /** An animation that ends before it has arrived makes everything jump into place at the very end. */
