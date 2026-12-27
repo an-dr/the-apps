@@ -256,7 +256,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onResume() {
         super.onResume()
-        opener.clear()
+        opener.onResume()
         PictureBlur.refresh(this) // the wallpaper may be another one
         watchFrames()
         reloadConfig() // the drawer on top may have changed the icon theme or colours
@@ -276,7 +276,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
 
     override fun onStop() {
         super.onStop()
-        opener.clear()
+        opener.onStop()
         if (shown === this) shown = null
         if (leaving) { leaving = false; slide.snapClosed() }
         Widgets.stopListening(this)
