@@ -128,7 +128,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                     requestedOrientation = if (layout.turns) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 LaunchedEffect(Smoothness.on) { if (Smoothness.on) watchFrames() else Smoothness.rest(this@HomeActivity) }
-                val blur = config.background == BackgroundMode.BLUR && blurSupported
+                val blur = config.background == BackgroundMode.BLUR && (blurSupported || PictureBlur.on)
                 Box(Modifier.fillMaxSize()) {
                     // Android's public blur is for translucent windows only, which a home screen isn't
                     Box(Modifier.fillMaxSize().frosted(if (blur) config.blurRadius else 0, 0f, { androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, it) }) { slide.level })
@@ -150,6 +150,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                         androidx.compose.runtime.DisposableEffect(Unit) { val stop = BlurLog.watch(this@HomeActivity); onDispose { stop() } }
                         com.quickdrawer.app.ui.BlurGoneButton { BlurLog.gone(this@HomeActivity) }
                     }
+                    if (PictureBlur.aligning) com.quickdrawer.app.ui.PictureAlignment(com.quickdrawer.app.ui.drawerBorderFor(config))
                     if (settings) SettingsDialog(
                         config = config, blurSupported = blurSupported, appVersion = BuildConfig.VERSION_NAME,
                         onExport = { exportBackup(this@HomeActivity, config) },
@@ -264,6 +265,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
         super.onResume()
         BlurLog.add("home: resume")
         opener.clear()
+        PictureBlur.refresh(this) // the wallpaper may be another one
         watchFrames()
         reloadConfig() // the drawer on top may have changed the icon theme or colours
     }

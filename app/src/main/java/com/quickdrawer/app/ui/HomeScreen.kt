@@ -832,8 +832,9 @@ fun HomeScreen(
         val through = if (item.isFolder) folderLook.fill != Color.Unspecified && folderLook.fill.alpha < 1f else hasPlate(config) && config.plateOpacity < 1f
         return if (through) (if (item.isFolder) config.folderBlur else config.iconBlur) ?: layout.iconBlur else 0
     }
-    val share = remember(layout, config, folderLook, StyleStore.book) {
-        BlurShare.of(layout.items, { i -> if (!i.isWidget) iconBlurOf(i) > 0 else i.widgetIds.any { id -> if (id < 0) ownWidgetBlurs(id) else layout.blurOf(id).radius > 0 } })
+    val unlimited = com.quickdrawer.app.PictureBlur.on
+    val share = remember(layout, config, folderLook, StyleStore.book, unlimited) {
+        BlurShare.of(layout.items, { i -> if (!i.isWidget) iconBlurOf(i) > 0 else i.widgetIds.any { id -> if (id < 0) ownWidgetBlurs(id) else layout.blurOf(id).radius > 0 } }, if (unlimited) Int.MAX_VALUE else BlurShare.HOME)
     }
     androidx.compose.runtime.SideEffect { BlurShare.lacking = share.without }
     /** Of something [away] pages from the one in view. If both pages are too much for Android, one goes before the other comes. */

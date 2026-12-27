@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CropSquare
@@ -116,13 +117,14 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     MOTION("Look", "Animations", Icons.Rounded.Animation),
     OPENING("Look", "Opening apps", Icons.Rounded.OpenInFull),
     TAPS("System", "What widgets open", Icons.Rounded.TouchApp),
+    WALLPAPER("System", "Wallpaper blur", Icons.Rounded.BlurOn),
     SPLIT("System", "Split screen", Icons.Rounded.VerticalSplit),
     SPEED("System", "Speed", Icons.Rounded.Bolt),
     BACKUP("System", "Backup", Icons.Rounded.SaveAlt),
     BLUR_LOG("System", "Blur log", Icons.Rounded.BugReport);
 
     /** Useless until the home screen is switched on. */
-    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE || this == BLUR_LOG
+    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE || this == BLUR_LOG || this == WALLPAPER
 }
 
 /** What the main list says under a page's name: its current state, not a description. */
@@ -146,6 +148,7 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.TAPS -> StyleStore.book.opens.size.let { if (it == 0) "The usual apps" else if (it == 1) "1 choice of your own" else "$it choices of your own" }
     SettingsPage.SPLIT -> splitName(c.splitMethod)
     SettingsPage.BLUR_LOG -> if (com.quickdrawer.app.BlurLog.on) "Recording" else "Off"
+    SettingsPage.WALLPAPER -> if (!home.pictureBlur) "By Android" else if (com.quickdrawer.app.PictureBlur.on) "By The Apps" else "By Android for now"
     SettingsPage.SPEED -> if (c.keepAlive) "Kept ready in memory" else "Loaded when needed"
     SettingsPage.BACKUP -> "Export or import everything"
 }
@@ -224,6 +227,7 @@ fun SettingsDialog(
                         SettingsPage.SPLIT -> SplitPage(config, onConfigChange)
                         SettingsPage.SPEED -> SpeedPage(config, onConfigChange)
                         SettingsPage.BLUR_LOG -> BlurLogPage()
+                        SettingsPage.WALLPAPER -> PictureBlurPage(onAlign = onDismiss)
                         SettingsPage.BACKUP -> BackupPage(onExport, onImport)
                     }
                     Spacer(Modifier.height(24.dp))

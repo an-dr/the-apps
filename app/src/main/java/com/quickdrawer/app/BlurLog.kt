@@ -65,7 +65,7 @@ object BlurLog {
 
     /** The user sees that it is gone: note how everything stands, copy that, then try to bring it back. */
     fun gone(a: Activity) {
-        add("### THE USER SAYS: BLUR IS GONE"); add("system: ${system(a)}")
+        add("### THE USER SAYS: BLUR IS GONE"); add("system: ${system(a)}"); add("picture: ${PictureBlur.state} ${PictureBlur.about}")
         val keeper = if (Build.VERSION.SDK_INT >= 31) BlurKeeper.of(a.window.decorView) else null
         add((if (Build.VERSION.SDK_INT >= 31) keeper?.describe() else null) ?: "no blur was ever made in this window")
         if (Build.VERSION.SDK_INT >= 31) keeper?.startOver("asked by the user")

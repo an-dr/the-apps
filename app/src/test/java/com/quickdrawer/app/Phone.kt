@@ -59,6 +59,8 @@ object Phone {
         com.quickdrawer.app.ui.Background.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined // at once, on the same thread
         ReflectionHelpers.setStaticField(CategoryStore::class.java, "current", null)
         HomeStore.set(ctx, HomeLayout())
+        PictureBlur.refresh(ctx); PictureBlur.aligning = false; PictureBlur.readers = listOf(ShizukuReader, FilesReader)
+        ctx.noBackupFilesDir.listFiles()?.forEach { it.delete() }
         ReflectionHelpers.setStaticField(HomeStore::class.java, "loaded", false)
         ctx.filesDir.listFiles()?.forEach { it.delete() }
         ReflectionHelpers.setStaticField(AppRepository::class.java, "cachedApps", null)

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.core.view.drawToBitmap
 import androidx.compose.ui.window.PopupProperties
 import com.quickdrawer.app.data.BlurArea
 import com.quickdrawer.app.data.WidgetBlur
@@ -140,19 +141,32 @@ internal object WidgetPlates {
      */
     suspend fun look(id: Int, view: View, isVeiled: Boolean) {
         val before = found[id]
+        if (com.quickdrawer.app.PictureBlur.on) return lookBehind(id, view, before)
         val now = picture(view)?.let { examine(it) } ?: return com.quickdrawer.app.BlurLog.add("widget $id: no picture of it")
         com.quickdrawer.app.BlurLog.add("widget $id: background ${now.plate?.colour?.let { "#%06X".format(it and 0xFFFFFF) }}, see-through ${now.plate?.through}")
         if (!isVeiled || before?.colour == null) { found[id] = now.plate; altered.remove(id); return }
         fun same(a: Int?, b: Int?) = a == b || (a != null && b != null && alike(a, b, 12))
         val seen = now.plate?.colour
         if (now.plate != null && (same(seen, before.colour) || (id in altered && same(seen, altered[id])))) { found[id] = now.plate.like(before); return }
-        try {
-            bare[id] = true
-            delay(150)
-            val real = picture(view)?.let { examine(it) } ?: return
-            found[id] = real.plate
-            if (same(real.plate?.colour, before.colour)) altered[id] = seen else altered.remove(id)
-        } finally { bare.remove(id) }
+        lookBare(id, view)
+        if (same(found[id]?.colour, before.colour)) altered[id] = seen else altered.remove(id)
+    }
+
+    private suspend fun lookBare(id: Int, view: View) = try {
+        bare[id] = true
+        delay(150)
+        picture(view)?.let { found[id] = examine(it).plate }
+    } finally { bare.remove(id) }
+
+    /** With the blurred picture behind it, a widget can't be told from that on the screen. It draws itself once more to show whether it has changed, and is only seen without its background if it has. */
+    private suspend fun lookBehind(id: Int, view: View, before: Plate?) {
+        fun same(a: Int?, b: Int?) = a == b || (a != null && b != null && alike(a, b, 12))
+        val alone = if (before == null) null else runCatching { view.drawToBitmap() }.getOrNull() ?: return
+        val seen = alone?.let { examine(it).plate?.colour }
+        if (before != null && (same(seen, before.colour) || (id in altered && same(seen, altered[id])))) return
+        lookBare(id, view)
+        // some look different drawn on their own; that is no news the next time
+        if (before != null && same(found[id]?.colour, before.colour)) altered[id] = seen else altered.remove(id)
     }
 
     private class Looked(val plate: Plate?)
@@ -206,7 +220,7 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
                 Modifier.frosted(
                     blur.radius.dp.roundToPx(), plate?.corners ?: 0f, { if (whole) Rect(Offset.Zero, it) else plate?.within(it) ?: Rect.Zero },
                     seen, if (whole) blur.corners.dp.toPx() else null
-                ) { strength() * come }
+                ) { if (com.quickdrawer.app.PictureBlur.on && id in WidgetPlates.bare) 0f else strength() * come }
             }
         )
     ) { Box(if (veil == null || id in WidgetPlates.bare) Modifier else Modifier.fillMaxSize().graphicsLayer { renderEffect = veil }) { content() } }
