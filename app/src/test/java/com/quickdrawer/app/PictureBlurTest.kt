@@ -85,8 +85,12 @@ class PictureBlurTest {
         assertTrue((10..90).all { red(it) <= red(it - 1) }); assertTrue("${red(45)}", red(45) in 195..225) // one sigma from the edge: 84% of it
         val same = px.copyOf(); PictureBlur.soften(px, 101, 5, 0.1f); assertTrue(px.contentEquals(same))
         use(Fake()); assertNull(PictureBlur.blurred(30, 200, 400)); idle(); val b = PictureBlur.blurred(30, 200, 400)!!; assertEquals(4, b.small); assertEquals(50, b.image.width)
+        // another wallpaper while the last one is still being blurred
+        assertTrue(PictureBlur.blurred(31, 200, 400) === b); PictureBlur.forget(); PictureBlur.refresh(ctx); for (i in 1..50) if (!PictureBlur.on) shadowOf(Looper.getMainLooper()).runOneTask()
+        PictureBlur.blurred(31, 200, 400); idle(); assertNotNull(PictureBlur.blurred(31, 200, 400)); PictureBlur.blurred(30, 200, 400); idle()
+        val c = PictureBlur.blurred(30, 200, 400)!!; assertFalse(c === b)
         // another strength: the old one until it is ready; and only a few are kept
-        assertTrue(PictureBlur.blurred(60, 200, 400) === b); idle(); assertFalse(PictureBlur.blurred(60, 200, 400) === b)
+        assertTrue(PictureBlur.blurred(60, 200, 400) === c); idle(); assertFalse(PictureBlur.blurred(60, 200, 400) === c)
         for (r in 1..12) { PictureBlur.blurred(r, 200, 400); idle() }; assertNotNull(PictureBlur.blurred(12, 200, 400))
     }
 

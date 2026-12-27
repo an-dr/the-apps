@@ -87,7 +87,7 @@ object PictureBlur {
 
     private fun drop(s: State, text: String) {
         if (picture == null && state == s && about == text) return
-        picture = null; state = s; about = text; made.clear()
+        picture = null; state = s; about = text; startOver()
     }
 
     private suspend fun load(ctx: Context, again: Boolean) {
@@ -105,7 +105,7 @@ object PictureBlur {
         }
         shownId = id
         if (got == null) return drop(State.FAILED, why)
-        made.clear(); picture = got.first; state = State.READY; about = got.second
+        startOver(); picture = got.first; state = State.READY; about = got.second
     }
 
     private fun long(ctx: Context) = ctx.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) }
@@ -141,6 +141,8 @@ object PictureBlur {
     private val used = HashMap<Key, Long>()
     private val making = HashSet<Key>()
     private var clock = 0L
+    /** Another wallpaper: what is being made of the old one isn't waited for. */
+    private fun startOver() { made.clear(); making.clear() }
 
     /** Read while drawing. If it isn't there yet, it will be drawn again with it. */
     fun blurred(radius: Int, w: Int, h: Int): Blurred? {
@@ -149,8 +151,9 @@ object PictureBlur {
         made[k]?.let { return it }
         if (making.add(k)) scope.launch {
             val b = withContext(Background.dispatcher) { runCatching { make(p, k) }.getOrNull() }
+            if (picture !== p) return@launch
             making -= k
-            if (b == null || picture !== p) return@launch
+            if (b == null) return@launch
             made[k] = b
             if (made.size > 8) made.keys.minByOrNull { used[it] ?: 0 }?.let { made -= it; used -= it }
         }
