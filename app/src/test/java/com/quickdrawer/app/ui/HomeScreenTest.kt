@@ -398,7 +398,7 @@ class HomeScreenTest : ScreenTest() {
 
     private fun windows() = PictureWindows.of(ui.activity.window.decorView).nodes.toList()
     /** Where blurred wallpaper is to be seen. The first drawing only asks for it. */
-    private fun glass(): List<PictureWindowNode.Shown> { drawOnGpu(); go(50); drawOnGpu(); return windows().mapNotNull { it.shown } }
+    private fun glass(): List<PictureWindowNode.Shown> { repeat(2) { drawOnGpu(); go(300) }; drawOnGpu(); return windows().mapNotNull { it.shown } }
 
     @Test fun wallpaperIsBlurredBehindSeeThroughIcons() {
         Phone.wallpaper(); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
@@ -454,17 +454,16 @@ class HomeScreenTest : ScreenTest() {
         com.quickdrawer.app.Landing(androidx.compose.ui.geometry.Rect(0f, 0f, 30f, 20f), p, android.graphics.Paint().apply { color = android.graphics.Color.BLUE }).draw(c, 30, 20); assertEquals(android.graphics.Color.BLUE, to.getPixel(28, 18))
     }
 
-    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun pagesEndAtTheDock() {
-        for (rotation in listOf(1, 3)) {
-            if (rotation == 1) Phone.wallpaper(); Phone.turn(rotation); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
-            layout = layout.copy(iconBlur = 20, items = (0..2).flatMap { y -> listOf(item("Maps", 1, y).copy(id = "a$y"), item("Bank", 1, y, page = 1).copy(id = "b$y")) })
-            if (rotation == 1) open() else change {}; glass()
-            var cut = 0; val from = Offset(size.width * 0.6f, size.height / 2)
-            screen().performTouchInput { down(from) }
-            for (i in 1..12) { screen().performTouchInput { moveTo(from - Offset(i * 60f, 0f)) }; settle(50); drawOnGpu(); cut += windows().count { it.shown?.cut == true } }
-            val seen = windows().map { "${it.shown?.at} ${it.shown?.alpha}" }
-            screen().performTouchInput { up() }; go(900); assertTrue("$rotation $seen", cut > 0); drag(from, Offset(700f, 0f))
-        }
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun pagesEndAtTheDock() = pagesEnd(1)
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun pagesEndAtTheDockTurnedTheOtherWay() = pagesEnd(3)
+    private fun pagesEnd(rotation: Int) {
+        Phone.wallpaper(); Phone.turn(rotation); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
+        layout = layout.copy(iconBlur = 20, items = (0..2).flatMap { y -> listOf(item("Maps", 1, y).copy(id = "a$y"), item("Bank", 1, y, page = 1).copy(id = "b$y")) })
+        open(); assertEquals(3, glass().size); var cut = 0; val from = Offset(size.width * 0.9f, size.height / 2); val step = size.width * 0.8f / 40
+        screen().performTouchInput { down(from) }
+        for (i in 1..40) { screen().performTouchInput { moveTo(from - Offset(i * step, 0f)) }; settle(50); drawOnGpu(); cut += windows().count { it.shown?.cut == true } }
+        val seen = windows().map { "${it.shown?.at} ${it.shown?.alpha}" }
+        screen().performTouchInput { up() }; go(900); assertTrue("$seen", cut > 0)
     }
 
     @Test fun onlyTheFrontOfAStackIsInSight() {
