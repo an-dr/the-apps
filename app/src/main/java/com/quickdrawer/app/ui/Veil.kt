@@ -55,6 +55,15 @@ half4 main(float2 p) {
         if (Build.VERSION.SDK_INT < 33) null else android.graphics.RenderEffect.createRuntimeShaderEffect(shader(back, keep), "content").asComposeRenderEffect()
     }
 
+    /** The same for a [picture] that is drawn on a hardware canvas. */
+    fun paint(picture: android.graphics.Bitmap, back: Int?, keep: Float): android.graphics.Paint? {
+        if (Build.VERSION.SDK_INT < 33 || back == null || keep >= 1f) return null
+        return runCatching {
+            val clamp = android.graphics.Shader.TileMode.CLAMP
+            android.graphics.Paint().apply { shader = shader(back, keep).apply { setInputShader("content", android.graphics.BitmapShader(picture, clamp, clamp)) } }
+        }.getOrNull()
+    }
+
     /** Main colours of the wallpaper; none if Android doesn't tell. */
     fun wallpaper(ctx: Context): List<Color> {
         if (Build.VERSION.SDK_INT < 27) return emptyList()

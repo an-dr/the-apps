@@ -396,119 +396,92 @@ class HomeScreenTest : ScreenTest() {
         assertEquals(listOf(Turn.NONE, Turn.LEFT, Turn.RIGHT, Turn.NONE), listOf(turnFor(false, 1), turnFor(true, 1), turnFor(true, 3), turnFor(true, 0)))
     }
 
-    @Test fun wallpaperIsBlurredBehindSeeThroughIcons() {
-        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
-        layout = layout.copy(iconBlur = 20, items = layout.items + HomeItem("f", y = 3, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")) + HomeItem("t", x = 2, y = 3, w = 2, h = 1, appKey = "com.bank/com.bank.Main") + HomeItem("g", y = 4, w = 2, h = 2, folderName = "Large", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
-        val made = mutableListOf<android.graphics.drawable.Drawable>(); val real = Frost.call
-        Frost.call = { on, name, args -> real(on, name, args).also { if (name == "createBackgroundBlurDrawable") made += it as android.graphics.drawable.Drawable } }
-        open(); drawOnGpu(); assertEquals(6, made.size); assertTrue(made.all { it.isVisible && !it.bounds.isEmpty })
-        fun strength(d: android.graphics.drawable.Drawable) = org.robolectric.util.ReflectionHelpers.getField<Float>(d, "mAlpha")
-        assertTrue(made.all { strength(it) == 1f }); ui.runOnUiThread { slide.settle(true) }; go(900); assertTrue(made.all { strength(it) == 0f }) // gone under the drawer
-        ui.runOnUiThread { slide.settle(false) }; go(900); assertTrue(made.all { strength(it) == 1f })
-        change { config = config.copy(plateOpacity = 1f) }; assertTrue(made.none { it.isVisible }) // nothing to see through any more
-        // where Android has no such thing, everything works without
-        Frost.call = { _, _, _ -> throw NoSuchMethodException() }; val had = made.size; change { config = config.copy(plateOpacity = 0.4f) }; drawOnGpu(); assertEquals(had, made.size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
-    }
+    private fun windows() = PictureWindows.of(ui.activity.window.decorView).nodes.toList()
+    /** Where blurred wallpaper is to be seen. The first drawing only asks for it. */
+    private fun glass(): List<PictureWindowNode.Shown> { drawOnGpu(); go(50); drawOnGpu(); return windows().mapNotNull { it.shown } }
 
-    /** Like Android's: while it is fully faded, drawing it does nothing, and what was drawn stays until it is drawn anew. */
-    class Region : android.graphics.drawable.Drawable() {
-        var strength = 255; var inPicture = false; var sent = 0
-        @JvmField val mRect = android.graphics.Rect(0, 0, 9, 9) // the name it has in Android
-        override fun draw(canvas: android.graphics.Canvas) { inPicture = strength > 0 && isVisible }
-        override fun setAlpha(alpha: Int) { if (alpha != strength) sent++; strength = alpha }
-        // like the real one, it doesn't override getAlpha, which says 255 whatever was set
-        override fun setColorFilter(f: android.graphics.ColorFilter?) = Unit
-        @Deprecated("") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-        fun setCornerRadius(r: Float) = Unit
-        fun setBlurRadius(r: Int) = Unit
-        var cutOff = false
-        @Suppress("UNUSED_PARAMETER") fun setCornerRadius(a: Float, b: Float, c: Float, d: Float) { cutOff = a != b }
-        val seen get() = strength > 0 && inPicture
+    @Test fun wallpaperIsBlurredBehindSeeThroughIcons() {
+        Phone.wallpaper(); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
+        layout = layout.copy(iconBlur = 20, items = layout.items + HomeItem("f", y = 3, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")) + HomeItem("t", x = 2, y = 3, w = 2, h = 1, appKey = "com.bank/com.bank.Main") + HomeItem("g", y = 4, w = 2, h = 2, folderName = "Large", folderApps = listOf("com.radio/com.radio.Main", "com.bank/com.bank.Main")))
+        open(); val all = glass(); assertEquals(6, all.size); assertTrue(all.all { it.alpha == 255 && !it.at.isEmpty })
+        ui.runOnUiThread { slide.settle(true) }; go(900); assertEquals(0, glass().size) // gone under the drawer
+        ui.runOnUiThread { slide.settle(false) }; go(900); assertEquals(6, glass().size)
+        change { config = config.copy(plateOpacity = 1f) }; assertEquals(0, glass().size) // nothing to see through any more
+        change { config = config.copy(plateOpacity = 0.4f) }; assertEquals(6, glass().size)
+        // without a picture of the wallpaper it is just see-through, and everything works
+        ui.runOnUiThread { com.quickdrawer.app.PictureBlur.forget() }; go(); assertEquals(0, glass().size); touch { click(centre(icon("Maps"))) }; assertEquals("Maps", launched.last())
     }
 
     @Test fun blurIsBackAfterAnAppClosed() {
-        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
-        val made = mutableListOf<Region>(); val real = Frost.call
-        Frost.call = { on, name, args -> if (name == "createBackgroundBlurDrawable") Region().also { made += it } else real(on, name, args) }
-        open(); drawOnGpu(); assertTrue(made.isNotEmpty() && made.all { it.seen })
-        // redrawn while the icon is on its way, or while the drawer is over it
+        Phone.wallpaper(); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
+        open(); val n = glass().size; assertTrue("$n", n > 1)
+        // redrawn while the icon is on its way
         ui.runOnUiThread { icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle()) }; go(100)
-        change { config = config.copy(iconSize = config.iconSize + 4) }; go(300); drawOnGpu(); assertEquals(1, made.count { !it.seen })
+        change { config = config.copy(iconSize = config.iconSize + 4) }; go(300); assertEquals(n - 1, glass().size)
         // it lands without, then the blur fades in
-        ui.runOnUiThread { icons.landed() }; go(32); val soon = made.minOf { it.strength }; assertTrue("$soon", soon < 80)
-        go(110); val later = made.minOf { it.strength }; assertTrue("$later", later in soon + 1..254)
-        go(400); drawOnGpu(); assertTrue("after closing", made.all { it.seen && it.strength == 255 })
-        ui.runOnUiThread { slide.settle(true) }; go(900); change { config = config.copy(iconSize = config.iconSize - 4) }; go(300); drawOnGpu(); assertTrue(made.none { it.seen })
-        ui.runOnUiThread { slide.settle(false) }; go(900); drawOnGpu(); assertTrue("after the drawer", made.all { it.seen })
+        fun weakest(): Int { drawOnGpu(); return windows().mapNotNull { it.shown }.let { s -> if (s.size < n) 0 else s.minOf { it.alpha } } }
+        ui.runOnUiThread { icons.landed() }; go(32); val soon = weakest(); assertTrue("$soon", soon < 80)
+        go(110); val later = weakest(); assertTrue("$later", later in soon + 1..254); go(400); assertEquals(255, weakest())
     }
 
-    private fun regions(): List<Region> {
-        val made = mutableListOf<Region>(); val real = Frost.call
-        Frost.call = { on, name, args -> if (name == "createBackgroundBlurDrawable") Region().also { made += it } else real(on, name, args) }
-        return made
+    /** What takes the place of a widget while an app closes into it has to look like it. */
+    @Test fun anAppClosesIntoAWidgetAsItLooks() {
+        Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); val code = Veil.code; oldEngine()
+        try {
+            layout = layout.withBlur(5, com.quickdrawer.app.data.WidgetBlur(solid = 50)); open()
+            fun host(v: android.view.View): android.view.View? = if (v is android.appwidget.AppWidgetHostView) v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { host(g.getChildAt(it)) } }
+            val v = host(ui.activity.window.decorView)!!; ui.runOnUiThread { v.setBackgroundColor(android.graphics.Color.BLACK) }
+            // its background is known: black, with corners rounder than those of its place
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(b).drawRoundRect(0f, 0f, v.width.toFloat(), v.height.toFloat(), 70f, 70f, android.graphics.Paint().apply { color = android.graphics.Color.BLACK })
+            WidgetPlates.found[5] = plateOf(b.width, b.height, b::getPixel)!!
+            lateinit var l: com.quickdrawer.app.Landing; ui.runOnUiThread { l = icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle(), 5)!! }
+            assertEquals(v.width, l.picture.width); assertNotNull(l.paint); assertEquals(0, android.graphics.Color.alpha(l.picture.getPixel(15, 15))); assertEquals(255, android.graphics.Color.alpha(l.picture.getPixel(l.picture.width / 2, 15)))
+            // left as its app draws it: no other way of drawing
+            layout = layout.withBlur(5, com.quickdrawer.app.data.WidgetBlur()); go(); ui.runOnUiThread { icons.landed(); l = icons.closing(android.content.ComponentName("com.maps", "com.maps.Main"), android.os.Process.myUserHandle(), 5)!! }; assertNull(l.paint)
+        } finally { WidgetPlates.found.clear(); Veil.code = code }
+    }
+
+    @Test fun picturesOfWidgetsHaveTheirCorners() {
+        open(); val v = android.widget.FrameLayout(ui.activity); val inner = android.view.View(ui.activity).apply { setBackgroundColor(android.graphics.Color.RED); clipToOutline = true }
+        inner.outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(view: android.view.View, o: android.graphics.Outline) = o.setRoundRect(0, 0, view.width, view.height, 40f) }
+        v.addView(inner); v.measure(android.view.View.MeasureSpec.makeMeasureSpec(300, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(200, android.view.View.MeasureSpec.EXACTLY)); v.layout(0, 0, 300, 200)
+        val p = pictureOfWidget(v, 77, 10f)!!; assertEquals(0, p.getPixel(8, 8)); assertEquals(android.graphics.Color.RED, p.getPixel(150, 3)); assertEquals(android.graphics.Color.RED, p.getPixel(20, 20))
+        assertNull(pictureOfWidget(android.view.View(ui.activity), 77, 10f)) // not laid out
+        // drawn as it is, or with a paint of its own, at any size
+        val to = android.graphics.Bitmap.createBitmap(30, 20, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(to)
+        com.quickdrawer.app.Landing(Rect(0f, 0f, 30f, 20f), p).draw(c, 30, 20); assertEquals(android.graphics.Color.RED, to.getPixel(15, 10))
+        com.quickdrawer.app.Landing(Rect(0f, 0f, 30f, 20f), p, android.graphics.Paint().apply { color = android.graphics.Color.BLUE }).draw(c, 30, 20); assertEquals(android.graphics.Color.BLUE, to.getPixel(28, 18))
     }
 
     @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun pagesEndAtTheDock() {
         for (rotation in listOf(1, 3)) {
-            Phone.turn(rotation); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
+            if (rotation == 1) Phone.wallpaper(); Phone.turn(rotation); config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
             layout = layout.copy(iconBlur = 20, items = (0..2).flatMap { y -> listOf(item("Maps", 1, y).copy(id = "a$y"), item("Bank", 1, y, page = 1).copy(id = "b$y")) })
-            if (rotation == 1) { made = regions(); open() } else change {}
+            if (rotation == 1) open() else change {}; glass()
             var cut = 0; val from = Offset(size.width * 0.6f, size.height / 2)
             screen().performTouchInput { down(from) }
-            for (i in 1..12) { screen().performTouchInput { moveTo(from - Offset(i * 60f, 0f)) }; settle(50); drawOnGpu(); cut += made.count { it.cutOff } }
-            val seen = made.map { it.bounds.toShortString() + it.strength + it.inPicture }
+            for (i in 1..12) { screen().performTouchInput { moveTo(from - Offset(i * 60f, 0f)) }; settle(50); drawOnGpu(); cut += windows().count { it.shown?.cut == true } }
+            val seen = windows().map { "${it.shown?.at} ${it.shown?.alpha}" }
             screen().performTouchInput { up() }; go(900); assertTrue("$rotation $seen", cut > 0); drag(from, Offset(700f, 0f))
         }
     }
-    private var made: List<Region> = emptyList()
 
     @Test fun onlyTheFrontOfAStackIsInSight() {
         com.quickdrawer.app.data.StyleStore.set(Phone.ctx, com.quickdrawer.app.data.StyleBook(uses = com.quickdrawer.app.data.StyleUse.entries.associateWith { "glass" }))
         val ids = listOf(com.quickdrawer.app.data.OwnKind.DATE, com.quickdrawer.app.data.OwnKind.BATTERY, com.quickdrawer.app.data.OwnKind.CLOCK).map { com.quickdrawer.app.data.StyleStore.add(Phone.ctx, it) }
-        layout = layout.copy(items = listOf(HomeItem("w", y = 1, w = 4, h = 2, widgetId = ids[0], stack = ids))); val all = regions(); open(); drawOnGpu()
-        assertEquals(1, all.count { it.inPicture })
+        layout = layout.copy(items = listOf(HomeItem("w", y = 1, w = 4, h = 2, widgetId = ids[0], stack = ids))); Phone.wallpaper(); open()
+        assertEquals(1, glass().size)
         val on = Offset(size.width / 2, size.height * 0.35f); screen().performTouchInput { down(on); glide(on, on - Offset(300f, 0f)) }; settle(50); drawOnGpu()
-        val two = all.filter { it.inPicture }; assertEquals(2, two.size); val w = two.maxOf { it.bounds.width() } + two.minOf { it.bounds.width() }
+        val two = windows().mapNotNull { it.shown }; assertEquals(2, two.size); val w = two.maxOf { it.at.width } + two.minOf { it.at.width }
         assertTrue("$w", w < size.width); screen().performTouchInput { up() }; go(900); assertEquals(ids[1], layout["w"]!!.widgetId)
     }
 
-    /** More than ten blurred things on the screen, and Android drops all of them. */
-    @Test fun neverMoreBlurThanAndroidAllows() {
-        fun icons(page: Int, n: Int) = List(n) { HomeItem("$page-$it", page, it % 4, it / 4, appKey = "a") }
-        fun widgets(page: Int, n: Int) = List(n) { HomeItem("w$page-$it", page, 0, it, widgetId = 5 + it) }
-        fun share(vararg i: List<HomeItem>) = BlurShare.of(i.toList().flatten(), { true })
-        share(icons(HomeLayout.DOCK, 5), icons(0, 2)).run { assertEquals(7, ids.size); assertNull(without); assertTrue(twoPages) }
-        share(icons(HomeLayout.DOCK, 5), icons(0, 3), widgets(0, 3), icons(1, 2)).run { assertEquals("the dock", without); assertEquals(8, ids.size); assertFalse(twoPages) }
-        share(icons(HomeLayout.DOCK, 5), icons(0, 20)).run { assertEquals("the icons on page 1", without); assertEquals(5, ids.size) }
-        share(icons(HomeLayout.DOCK, 2), icons(1, 1), widgets(1, 9)).run { assertEquals("2 of the widgets on page 2, the icons on page 2 and the dock", without); assertEquals(7, ids.size) }
-        // as drawn: neither at rest nor in mid swipe
-        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f)
-        layout = layout.copy(iconBlur = 20, items = (0..1).flatMap { p -> (0..5).map { HomeItem("$p$it", p, it % 4, it / 4, appKey = "com.maps/com.maps.Main") } } + List(5) { HomeItem("d$it", HomeLayout.DOCK, it, appKey = "com.maps/com.maps.Main") })
-        val all = regions(); open(); drawOnGpu(); fun now() = all.count { it.isVisible && it.strength > 0 }
-        assertEquals(6, now()); assertEquals("the dock", BlurShare.lacking)
-        val from = Offset(size.width * 0.8f, size.height * 0.7f); screen().performTouchInput { down(from) }; var most = 0
-        repeat(12) { screen().performTouchInput { moveBy(Offset(-size.width / 16f, 0f)) }; go(32); most = maxOf(most, now()) }
-        screen().performTouchInput { up() }; go(1500); assertTrue("$most", most in 1..6); assertEquals(6, now())
-    }
-
-    /** Left red, right blue, as the wallpaper that the app blurs itself. */
-    private fun withPicture(what: () -> Unit) {
-        val w = android.graphics.Bitmap.createBitmap(200, 400, android.graphics.Bitmap.Config.ARGB_8888); for (x in 0 until 200) for (y in 0 until 400) w.setPixel(x, y, if (x < 100) android.graphics.Color.RED else android.graphics.Color.GREEN)
-        com.quickdrawer.app.PictureBlur.readers = listOf(object : com.quickdrawer.app.WallpaperReader {
-            override val title = "Fake"; override fun allowed(ctx: android.content.Context) = true
-            override fun read(ctx: android.content.Context, to: java.io.File, sizes: List<android.graphics.Point>): List<android.graphics.Rect?> { to.outputStream().use { w.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; return listOf(null, null) }
-        })
-        layout = layout.copy(pictureBlur = true); com.quickdrawer.app.data.HomeStore.set(Phone.ctx, layout); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx)
-        for (i in 1..50) { if (com.quickdrawer.app.PictureBlur.on) break; org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
-        assertTrue(com.quickdrawer.app.PictureBlur.on)
-        try { what() } finally { com.quickdrawer.app.data.HomeStore.set(Phone.ctx, HomeLayout()); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx) }
-    }
-
-    @Test fun theAppsOwnBlurStaysWithTheWallpaper() = withPicture {
+    @Test fun blurStaysWithTheWallpaper() {
+        Phone.wallpaper()
         config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0f, iconScale = 0.5f)
         layout = layout.copy(iconBlur = 20, items = (0..1).flatMap { p -> (0..11).map { HomeItem("$p$it", p, it % 4, it / 4, appKey = "com.maps/com.maps.Main") } } + List(5) { HomeItem("d$it", HomeLayout.DOCK, it, appKey = "com.maps/com.maps.Main") })
-        val made = regions(); open(); go(900)
-        assertTrue(made.isEmpty()); assertNull(BlurShare.lacking) // Android has nothing to do with it, so nothing goes without
+        open(); go(900)
         fun picture(): android.graphics.Bitmap { lateinit var b: android.graphics.Bitmap; ui.runOnUiThread { val v = ui.activity.window.decorView; b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)) }; return b }
         /** The picture is half as wide as high and fills the height: its middle is a quarter of that from the left. At this height, how many pixels show the red half and how many the green one, and where they do. */
         fun halves(b: android.graphics.Bitmap, y: Int): Pair<List<Int>, List<Int>> {
@@ -525,48 +498,6 @@ class HomeScreenTest : ScreenTest() {
         screen().performTouchInput { up() }; go(1500); check(picture())
     }
 
-    /** Why regions start over with each surface: this is Android's own code. */
-    @Test fun androidForgetsAPlaceLongAfterwards() {
-        open(); val root = ui.activity.window.decorView.parent; val r = Frost.call(root, "createBackgroundBlurDrawable", emptyArray())!!
-        fun <T> field(o: Any, n: String): T = org.robolectric.util.ReflectionHelpers.getField(o, n)
-        val places = field<Any>(r, "mPositionUpdateListener"); val sender = field<Any>(r, "mAggregator")
-        fun width(frame: Long): Float {
-            val m = sender.javaClass.declaredMethods.first { it.name == "getBlurRegionsForFrameLocked" }.apply { isAccessible = true }
-            val copy = sender.javaClass.declaredMethods.first { it.name == "getBlurRegionsCopyForRT" }.apply { isAccessible = true }.invoke(sender)
-            @Suppress("UNCHECKED_CAST") return (m.invoke(sender, frame, copy, true) as Array<FloatArray>).last().let { it[4] - it[2] }
-        }
-        fun tell(name: String, vararg args: Any) = places.javaClass.declaredMethods.first { it.name == name && it.parameterTypes.size == args.size }.apply { isAccessible = true }.invoke(places, *args)
-        tell("positionLost", 300L) // on the old surface
-        tell("positionChanged", 1L, 0, 0, 50, 50); assertEquals(50f, width(1), 0f); assertEquals(50f, width(299), 0f); assertEquals(0f, width(300), 0f)
-    }
-
-    @Test fun blurIsSentAgainToANewSurface() {
-        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
-        com.quickdrawer.app.BlurLog.turn(Phone.ctx, true)
-        val all = regions(); val made = Frost.call; var surface = 1; var broken = true; var blind = false
-        Frost.call = { on, name, args -> if (name == "getSurfaceSequenceId") surface else if (broken) throw IllegalStateException("not now") else made(on, name, args).also { if (blind) (it as? Region)?.mRect?.setEmpty() } }
-        open(); drawOnGpu(); assertTrue(all.isEmpty() && "FAILED: make" in com.quickdrawer.app.BlurLog.text())
-        // a failure isn't the end of it
-        broken = false; change { layout = layout.copy(iconBlur = 21) }; go(1500); drawOnGpu(); assertTrue(all.isNotEmpty() && all.all { it.seen })
-        fun frame() { ui.runOnUiThread { ui.activity.window.decorView.viewTreeObserver.dispatchOnPreDraw() }; go(900) }
-        frame(); val before = all.map { it.sent }; frame(); assertEquals(before, all.map { it.sent })
-        fun seenNow() = all.filter { it.isVisible && it.seen }
-        val n = seenNow().size; surface = 2; frame(); drawOnGpu(); assertTrue(all.take(before.size).none { it.isVisible }); assertEquals(n, seenNow().size); assertTrue(seenNow().all { it.strength == 255 })
-        // Android forgets a place: that is noticed at rest and put right, but not tried forever
-        val then = seenNow(); then[0].mRect.setEmpty(); frame(); drawOnGpu(); assertTrue(then.none { it.isVisible }); assertEquals(n, seenNow().size)
-        blind = true; seenNow()[0].mRect.setEmpty(); repeat(6) { frame(); drawOnGpu() }; val tries = all.size; frame(); assertEquals(tries, all.size)
-        val log = com.quickdrawer.app.BlurLog.text(); assertTrue(log, "new surface 1 -> 2" in log && "LOST: 1 of" in log && "repair 3" in log && "repair 4" !in log)
-        val d = BlurKeeper.of(ui.activity.window.decorView)!!.describe(); assertTrue(d, "strength 255" in d && "surface 2" in d)
-        com.quickdrawer.app.BlurLog.turn(Phone.ctx, false)
-    }
-
-    @Test fun blurIsSentAgainAfterTheScreenWasOff() {
-        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0.4f); layout = layout.copy(iconBlur = 20)
-        val all = regions(); open(); go(1500); drawOnGpu(); val before = all.map { it.sent }; go(3000); assertEquals(before, all.map { it.sent }) // nothing for nothing
-        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); go(1500)
-        assertTrue(all.isNotEmpty() && all.indices.all { all[it].sent > before[it] && all[it].strength == 255 })
-    }
-
     /** A picture of a widget: a see-through panel 10 px in from each side, with corners of 40 px and something on it. */
     private fun widgetPicture(w: Int, h: Int, alpha: Int, back: Int = 20) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
         val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -579,17 +510,21 @@ class HomeScreenTest : ScreenTest() {
         Veil.make = { b, k -> Veil.shader(b, k); veils++; androidx.compose.ui.graphics.BlurEffect(1f, 1f) }; val bared = mutableListOf<Boolean>()
         WidgetPlates.copy = { _, at, done -> looks++; bared += WidgetPlates.bare.isNotEmpty(); done(widgetPicture(at.width(), at.height(), alpha, if (WidgetPlates.bare.isEmpty() && back == 60) 90 else back).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x + y) % 256)) }) }
         try {
-            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); val all = regions(); open(); val on = cell(0.5f, 2.5f)
-            assertEquals(0, looks); assertTrue(all.isEmpty()) // nothing happens unless asked for
+            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); Phone.wallpaper(); withWidget(); open(); val on = cell(0.5f, 2.5f)
+            assertEquals(0, looks); assertEquals(0, glass().size) // nothing happens unless asked for
             fun slide(i: Int, to: Float) { ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[i].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(to) }; go(900); drawOnGpu() }
             // the picture is examined in the background
             fun until(what: () -> Boolean) { for (i in 1..40) { if (what()) return; Thread.sleep(20); go(400) }; assertTrue(what()) }
             hold(on); press("Background and blur"); until { WidgetPlates.found[5] != null }; assertShows("Off")
             slide(1, 24f); assertEquals(24, layout.blurOf(5).radius)
-            val b = all.last { it.inPicture }.bounds; val w = Phone.ctx.resources.displayMetrics.density.let { (cellW() * 2 - 8 * it) }
-            assertEquals(10, b.left); assertEquals(10, b.top); assertTrue("$b $w", b.width() < w); assertEquals(255, all.last().strength)
-            press("Behind all of it"); drawOnGpu(); assertEquals(0, all.last { it.inPicture }.bounds.left); slide(2, 40f); assertEquals(40, layout.blurOf(5).corners)
+            val b = glass().single().at; val w = Phone.ctx.resources.displayMetrics.density.let { (cellW() * 2 - 8 * it) }
+            assertEquals(10f, b.left, 0f); assertEquals(10f, b.top, 0f); assertTrue("$b $w", b.width < w); assertEquals(255, glass().single().alpha)
+            press("Behind all of it"); drawOnGpu(); assertEquals(0f, glass().single().at.left, 0f); slide(2, 40f); assertEquals(40, layout.blurOf(5).corners)
             press("Behind its background"); press("Done"); assertGone("Behind all of it")
+            // with the wallpaper behind it, it is seen alone for a moment to be judged; that it draws itself differently is known afterwards
+            fun update() { ui.runOnUiThread { WidgetPlates.changed(5) }; go(2500); until { WidgetPlates.bare.isEmpty() }; go(500) }
+            update(); update(); bared.clear(); update(); assertTrue(bared.isEmpty()); assertEquals(1, glass().size)
+            ui.runOnUiThread { com.quickdrawer.app.PictureBlur.forget() }; go() // from here on without that
             // the app draws it solid now: no blur to be seen, until its background is made see-through
             alpha = 255; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { WidgetPlates.found[5]?.through == false }; assertNotNull(WidgetPlates.found[5]!!.colour)
             hold(on); press("Background and blur"); assertShows("Its background is solid", true); press("Make it see-through and readable")
@@ -597,7 +532,7 @@ class HomeScreenTest : ScreenTest() {
             // the picture of an altered widget is only trusted if nothing has changed
             fun again() { val n = looks; ui.runOnUiThread { WidgetPlates.changed(5) }; go(1500); until { looks > n && WidgetPlates.bare.isEmpty() }; go(1500) }
             fun colour() = WidgetPlates.found[5]!!.colour!! and 255
-            assertTrue(veils > 0 && all.any { it.strength == 255 }); press("Done"); go(1500); bared.clear(); again(); assertTrue(true !in bared)
+            assertTrue(veils > 0); press("Done"); go(1500); bared.clear(); again(); assertTrue(true !in bared)
             back = 60; bared.clear(); again(); until { colour() in 58..62 }; assertTrue(true in bared)
             again(); again(); bared.clear(); again(); assertTrue(true !in bared) // it knows now what that looks like
             assertTrue(colour() in 58..62); hold(on); press("Background and blur")

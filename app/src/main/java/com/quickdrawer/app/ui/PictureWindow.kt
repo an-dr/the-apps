@@ -24,6 +24,19 @@ import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** How much of something is in sight, in its own coordinates. [frame] has round corners like the thing itself, [cut] is a straight edge. */
+internal class Seen(val frame: Rect?, val cut: Rect?) {
+    fun moved(x: Float, y: Float) = Seen(frame?.translate(x, y), cut?.translate(x, y))
+}
+
+/**
+ * The wallpaper, blurred by [radius] pixels, behind the part of this that [plate] says, with corners of [corner] times its
+ * shorter side. [strength] fades it. Nothing if the app has no picture of the wallpaper: then things are just see-through.
+ */
+@androidx.compose.runtime.Composable
+internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, /** Corners in pixels instead. */ round: Float? = null, strength: () -> Float): Modifier =
+    if (radius <= 0 || !PictureBlur.on) this else this then PictureWindow(androidx.compose.ui.platform.LocalView.current, radius, corner, plate, seen, round, strength)
+
 /** Shows the blurred wallpaper picture ([PictureBlur]) like a window would, wherever this is on the screen. The rest is as in [frosted]. */
 internal data class PictureWindow(
     val view: View, val radius: Int, val corner: Float, val plate: (Size) -> Rect, val seen: ((Size) -> Seen?)?, val round: Float?, val strength: () -> Float
@@ -40,6 +53,11 @@ internal class PictureWindowNode(var set: PictureWindow) : Modifier.Node(), Draw
     private val local = Matrix(); private val back = Matrix(); private val nine = FloatArray(9)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     private val path = Path(); private val box = RectF()
+
+    /** What was drawn last, if anything: where, how strong from 0 to 255, and whether an edge cut it. */
+    internal class Shown(val at: Rect, val alpha: Int, val cut: Boolean)
+    internal var shown: Shown? = null
+        private set
 
     override fun onAttach() { PictureWindows.of(set.view).nodes += this }
     override fun onDetach() { PictureWindows.of(set.view).nodes -= this }
@@ -61,6 +79,7 @@ internal class PictureWindowNode(var set: PictureWindow) : Modifier.Node(), Draw
     override fun ContentDrawScope.draw() { window(); drawContent() }
 
     private fun ContentDrawScope.window() {
+        shown = null
         val s = set.strength()
         val root = find() ?: return
         now.values.copyInto(drawn)
@@ -79,6 +98,7 @@ internal class PictureWindowNode(var set: PictureWindow) : Modifier.Node(), Draw
         val l = if (at.left > framed.left) 0f else r; val e = if (at.right < framed.right) 0f else r
         box.set(at.left, at.top, at.right, at.bottom)
         path.rewind(); path.addRoundRect(box, floatArrayOf(l, l, e, e, e, e, l, l), Path.Direction.CW)
+        shown = Shown(at, paint.alpha, l != e || l != r)
         drawIntoCanvas { it.nativeCanvas.drawPath(path, paint) }
     }
 }

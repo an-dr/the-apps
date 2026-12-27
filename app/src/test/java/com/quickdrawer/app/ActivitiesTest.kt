@@ -159,14 +159,13 @@ class ActivitiesTest {
     }
 
     @Test fun drawerBlursTheWallpaperOnTheHomeScreen() {
-        val made = mutableListOf<android.graphics.drawable.Drawable>(); val real = com.quickdrawer.app.ui.Frost.call
-        com.quickdrawer.app.ui.Frost.call = { on, name, args -> real(on, name, args).also { if (name == "createBackgroundBlurDrawable") made += it as android.graphics.drawable.Drawable } }
-        org.robolectric.shadows.ShadowSystemProperties.override("ro.surface_flinger.supports_background_blur", "1")
+        Phone.wallpaper()
         val a = home(HomeLayout(seeded = true), DrawerConfig(keepAlive = false, marginV = 0, background = BackgroundMode.BLUR, blurRadius = 40)).get()
-        if (!a.windowManager.isCrossWindowBlurEnabled) return // this simulated phone has none
-        ui.runOnUiThread { val v = a.window.decorView; val n = android.graphics.RenderNode("t").apply { setPosition(0, 0, v.width, v.height) }; v.draw(n.beginRecording()); n.endRecording() }
-        fun strength() = org.robolectric.util.ReflectionHelpers.getField<Float>(made.single(), "mAlpha")
-        assertEquals(0f, strength()); a.showDrawer(); go(1500); assertEquals(1f, strength()); a.hideDrawer(); go(1500); assertEquals(0f, strength())
+        fun strength(): Int {
+            repeat(2) { ui.runOnUiThread { val v = a.window.decorView; val n = android.graphics.RenderNode("t").apply { setPosition(0, 0, v.width, v.height) }; v.draw(n.beginRecording()); n.endRecording() }; go(100) }
+            return com.quickdrawer.app.ui.PictureWindows.of(a.window.decorView).nodes.single().shown?.alpha ?: 0
+        }
+        assertEquals(0, strength()); a.showDrawer(); go(1500); assertEquals(255, strength()); a.hideDrawer(); go(1500); assertEquals(0, strength())
     }
 
     @Test fun turnsWithThePhoneIfAllowed() {
@@ -369,20 +368,6 @@ class ActivitiesTest {
         val pages = cost(low, Offset(-size.width / 32, 0f)); val drawer = cost(low, Offset(0f, -size.height / 40)); val known = recomposer != null
         System.err.println("PERF recomposer=$known pages: ${pages.first} states a frame, ${pages.second} compositions in 20; drawer: ${drawer.first} states, ${drawer.second} compositions")
         assertTrue("$known pages $pages, drawer $drawer", known && pages.first <= 4 && pages.second <= 1 && drawer.first <= 4 && drawer.second <= 1)
-    }
-
-    @Test fun blurLogTellsWhatHappened() {
-        BlurLog.add("nobody asked"); assertEquals("", BlurLog.text()); BlurLog.turn(Phone.ctx, true); BlurLog.turn(Phone.ctx, true)
-        repeat(3) { BlurLog.add("size $it", "size") }; assertTrue(BlurLog.text(), BlurLog.text().endsWith("size 2 (x3)")); assertTrue(BlurLog.text(newestFirst = true).lines().first().endsWith("size 2 (x3)"))
-        repeat(700) { BlurLog.add("line $it") }; assertEquals(600, BlurLog.text().lines().size); BlurLog.clear()
-        // still on after a restart
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(BlurLog, "setOn", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
-        val c = home(HomeLayout(seeded = true)); assertTrue(BlurLog.on && "the app has started" in BlurLog.text() && "battery saver false" in BlurLog.text())
-        Phone.ctx.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF)); go(); assertTrue(BlurLog.text(), "SCREEN_OFF" in BlurLog.text())
-        ui.runOnUiThread { BlurLog.gone(c.get()) }; go(900)
-        val copied = Phone.ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
-        assertTrue(copied, copied.startsWith("The Apps ") && "BLUR IS GONE" in copied)
-        c.pause(); assertTrue("home: pause" in BlurLog.text()); c.resume(); ui.runOnUiThread { BlurLog.turn(Phone.ctx, false) }; go(); BlurLog.add("off"); assertFalse(BlurLog.text().endsWith("off"))
     }
 
     @Test fun smoothnessIsMeasuredOnRequest() {

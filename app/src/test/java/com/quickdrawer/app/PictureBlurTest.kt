@@ -49,18 +49,18 @@ class PictureBlurTest {
     }
 
     private fun idle() = repeat(10) { shadowOf(Looper.getMainLooper()).idle() }
-    private fun use(r: WallpaperReader) { PictureBlur.readers = listOf(r); HomeStore.set(ctx, HomeStore.layout.copy(pictureBlur = true)); PictureBlur.refresh(ctx); idle() }
+    private fun use(r: WallpaperReader) { PictureBlur.readers = listOf(r); PictureBlur.refresh(ctx); idle() }
 
     @Test fun readsTheWallpaperOnce() {
-        PictureBlur.refresh(ctx); idle(); assertEquals(PictureBlur.State.OFF, PictureBlur.state)
         val f = Fake(may = false); use(f); assertEquals(PictureBlur.State.NO_ACCESS, PictureBlur.state); assertFalse(PictureBlur.on)
         f.may = true; PictureBlur.refresh(ctx); idle(); assertEquals(PictureBlur.State.READY, PictureBlur.state); assertEquals("Fake", PictureBlur.about); assertEquals(1, f.reads)
         PictureBlur.refresh(ctx); idle(); assertEquals(1, f.reads)
-        // off and on again: the copy is still there, even without access
-        HomeStore.set(ctx, HomeStore.layout.copy(pictureBlur = false)); PictureBlur.refresh(ctx); idle(); assertFalse(PictureBlur.on)
+        // the app was started anew: the copy is still there, even without access
+        PictureBlur.forget(); assertFalse(PictureBlur.on)
         f.may = false; use(f); assertTrue(PictureBlur.on); assertEquals(1, f.reads)
         f.may = true; PictureBlur.refresh(ctx, again = true); idle(); assertEquals(2, f.reads); assertTrue(PictureBlur.on)
         use(Fake(image = null)); PictureBlur.refresh(ctx, again = true); idle(); assertEquals(PictureBlur.State.FAILED, PictureBlur.state)
+        val none = Fake(image = null); PictureBlur.readers = listOf(none); PictureBlur.refresh(ctx); idle(); assertEquals(0, none.reads) // not over and over
         PictureBlur.readers = listOf(object : WallpaperReader { override val title = "Bad"; override fun allowed(ctx: Context) = true; override fun read(ctx: Context, to: File, sizes: List<Point>) = throw IllegalStateException("no") })
         PictureBlur.refresh(ctx, again = true); idle(); assertTrue(PictureBlur.about, PictureBlur.about.startsWith("Bad:"))
     }

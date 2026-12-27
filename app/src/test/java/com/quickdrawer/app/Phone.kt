@@ -44,6 +44,17 @@ object Phone {
     @Suppress("DEPRECATION")
     fun turn(rotation: Int) = org.robolectric.Shadows.shadowOf((ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay).setRotation(rotation)
 
+    /** The app may read the wallpaper: 200 x 400, the left half red and the right one green. */
+    fun wallpaper() {
+        val w = Bitmap.createBitmap(200, 400, Bitmap.Config.ARGB_8888); for (x in 0 until 200) for (y in 0 until 400) w.setPixel(x, y, if (x < 100) Color.RED else Color.GREEN)
+        PictureBlur.readers = listOf(object : WallpaperReader {
+            override val title = "Fake"; override fun allowed(ctx: android.content.Context) = true
+            override fun read(ctx: android.content.Context, to: java.io.File, sizes: List<android.graphics.Point>): List<android.graphics.Rect?> { to.outputStream().use { w.compress(Bitmap.CompressFormat.PNG, 100, it) }; return listOf(null, null) }
+        })
+        PictureBlur.refresh(ctx); for (i in 1..50) if (!PictureBlur.on) shadowOf(Looper.getMainLooper()).idle()
+        check(PictureBlur.on)
+    }
+
     /** The app keeps its state in singletons for the life of the process; each test must start with a new one. */
     fun reset() {
         turn(0)
@@ -51,15 +62,10 @@ object Phone {
         ReflectionHelpers.callInstanceMethod<Any>(com.quickdrawer.app.data.StyleStore, "setBook", ReflectionHelpers.ClassParameter.from(com.quickdrawer.app.data.StyleBook::class.java, com.quickdrawer.app.data.StyleBook()))
         Weather.forecast = null; Weather.get = { throw java.io.IOException("no connection in tests") }
         Now.clock = { java.time.ZonedDateTime.of(2026, 5, 14, 10, 9, 0, 0, java.time.ZoneId.of("Europe/Prague")) }
-        ReflectionHelpers.setStaticField(com.quickdrawer.app.ui.Frost::class.java, "failures", 0)
-        BlurLog.turn(ctx, false); BlurLog.clear()
-        com.quickdrawer.app.ui.Frost.call = { on, name, args ->
-            on.javaClass.methods.first { it.name == name && it.parameterTypes.size == args.size }.apply { isAccessible = true }.invoke(on, *args)
-        }
         com.quickdrawer.app.ui.Background.dispatcher = kotlinx.coroutines.Dispatchers.Unconfined // at once, on the same thread
         ReflectionHelpers.setStaticField(CategoryStore::class.java, "current", null)
         HomeStore.set(ctx, HomeLayout())
-        PictureBlur.refresh(ctx); PictureBlur.aligning = false; PictureBlur.readers = listOf(ShizukuReader, FilesReader)
+        PictureBlur.forget(); PictureBlur.aligning = false; PictureBlur.readers = listOf(ShizukuReader, FilesReader)
         ctx.noBackupFilesDir.listFiles()?.forEach { it.delete() }
         ReflectionHelpers.setStaticField(HomeStore::class.java, "loaded", false)
         ctx.filesDir.listFiles()?.forEach { it.delete() }
