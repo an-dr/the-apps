@@ -77,7 +77,7 @@ object BlurLog {
         val p = ctx.getSystemService(PowerManager::class.java)
         return listOfNotNull(
             if (Build.VERSION.SDK_INT >= 31) "blur allowed ${ctx.getSystemService(android.view.WindowManager::class.java).isCrossWindowBlurEnabled}" else null,
-            "battery saver ${p.isPowerSaveMode}", if (Build.VERSION.SDK_INT >= 29) "heat ${p.currentThermalStatus} of 6" else null
+            "battery saver ${p.isPowerSaveMode}", if (Build.VERSION.SDK_INT >= 29) "heat ${runCatching { p.currentThermalStatus }.getOrNull()} of 6" else null
         ).joinToString()
     }
 
@@ -94,7 +94,8 @@ object BlurLog {
         if (Build.VERSION.SDK_INT < 29) return { ctx.unregisterReceiver(seen) }
         val p = ctx.getSystemService(PowerManager::class.java)
         val heat = PowerManager.OnThermalStatusChangedListener { add("phone: heat $it of 6") }
-        p.addThermalStatusListener(ctx.mainExecutor, heat)
-        return { ctx.unregisterReceiver(seen); p.removeThermalStatusListener(heat) }
+        // it throws if the phone refuses, and nothing here is worth a crash
+        runCatching { p.addThermalStatusListener(ctx.mainExecutor, heat) }.onFailure { add("no news about heat: $it") }
+        return { ctx.unregisterReceiver(seen); runCatching { p.removeThermalStatusListener(heat) } }
     }
 }

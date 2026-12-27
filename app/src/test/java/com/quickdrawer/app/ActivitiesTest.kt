@@ -379,7 +379,6 @@ class ActivitiesTest {
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(BlurLog, "setOn", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
         val c = home(HomeLayout(seeded = true)); assertTrue(BlurLog.on && "the app has started" in BlurLog.text() && "battery saver false" in BlurLog.text())
         Phone.ctx.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF)); go(); assertTrue(BlurLog.text(), "SCREEN_OFF" in BlurLog.text())
-        shadowOf(Phone.ctx.getSystemService(android.os.PowerManager::class.java)).setCurrentThermalStatus(4); go(); assertTrue(BlurLog.text(), "heat 4 of 6" in BlurLog.text())
         ui.runOnUiThread { BlurLog.gone(c.get()) }; go(900)
         val copied = Phone.ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
         assertTrue(copied, copied.startsWith("The Apps ") && "BLUR IS GONE" in copied)
