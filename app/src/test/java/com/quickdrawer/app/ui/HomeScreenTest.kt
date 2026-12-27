@@ -505,7 +505,7 @@ class HomeScreenTest : ScreenTest() {
     }
 
     @Test fun theAppsOwnBlurStaysWithTheWallpaper() = withPicture {
-        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0f)
+        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0f, iconScale = 0.5f)
         layout = layout.copy(iconBlur = 20, items = (0..1).flatMap { p -> (0..11).map { HomeItem("$p$it", p, it % 4, it / 4, appKey = "com.maps/com.maps.Main") } } + List(5) { HomeItem("d$it", HomeLayout.DOCK, it, appKey = "com.maps/com.maps.Main") })
         val made = regions(); open(); go(900)
         assertTrue(made.isEmpty()); assertNull(BlurShare.lacking) // Android has nothing to do with it, so nothing goes without
@@ -517,6 +517,7 @@ class HomeScreenTest : ScreenTest() {
         }
         val y = centre(icon("Maps")).y.toInt()
         fun check(b: android.graphics.Bitmap) = (y - 60..y + 60 step 4).map { halves(b, it) }.let { all -> all.flatMap { it.first }.sorted() to all.flatMap { it.second }.sorted() }.let { (red, green) -> assertTrue("$red $green", red.isNotEmpty() && green.isNotEmpty() && red.last() < b.width / 2 && green.first() > b.width / 2) }
+        picture(); go(300) // the first drawing asks for the blurred wallpaper
         check(picture())
         // in mid swipe the icons are elsewhere, but red stays on the left
         val from = Offset(size.width * 0.8f, size.height * 0.7f); screen().performTouchInput { down(from) }

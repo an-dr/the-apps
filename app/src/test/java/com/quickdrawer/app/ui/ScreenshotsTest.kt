@@ -197,7 +197,7 @@ class ScreenshotsTest : DrawerTest() {
         com.quickdrawer.app.data.HomeStore.set(Phone.ctx, com.quickdrawer.app.data.HomeLayout(pictureBlur = true)); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx)
         var align by androidx.compose.runtime.mutableStateOf(false)
         ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF1C1C1E))) { if (align) PictureAlignment(null) else androidx.compose.foundation.layout.Column { PictureBlurPage {}; Box(Modifier.frosted(60, 0.3f, { androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, it) }) { 1f }.fillMaxSize()) } } }
-        settle(1500); shoot("picture-page"); align = true; settle(900); shoot("picture-align")
+        settle(1500); shoot("picture-page"); settle(500); shoot("picture-page"); align = true; settle(900); shoot("picture-align")
         ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[1].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0.1f) }; settle(300)
         org.junit.Assert.assertEquals(0.1f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0.001f); tap("Reset"); org.junit.Assert.assertEquals(0f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0f); tap("Done")
     }
