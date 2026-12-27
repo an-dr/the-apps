@@ -121,4 +121,7 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // the blur behind icons on the home screen (ui/Frost.kt), which Android keeps to itself
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    // reads the wallpaper for those who have Shizuku (WallpaperReaders.kt)
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

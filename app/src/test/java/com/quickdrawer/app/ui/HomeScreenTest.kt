@@ -491,6 +491,39 @@ class HomeScreenTest : ScreenTest() {
         screen().performTouchInput { up() }; go(1500); assertTrue("$most", most in 1..6); assertEquals(6, now())
     }
 
+    /** Left red, right blue, as the wallpaper that the app blurs itself. */
+    private fun withPicture(what: () -> Unit) {
+        val w = android.graphics.Bitmap.createBitmap(200, 400, android.graphics.Bitmap.Config.ARGB_8888); for (x in 0 until 200) for (y in 0 until 400) w.setPixel(x, y, if (x < 100) android.graphics.Color.RED else android.graphics.Color.BLUE)
+        com.quickdrawer.app.PictureBlur.readers = listOf(object : com.quickdrawer.app.WallpaperReader {
+            override val title = "Fake"; override fun allowed(ctx: android.content.Context) = true
+            override fun read(ctx: android.content.Context, to: java.io.File, sizes: List<android.graphics.Point>): List<android.graphics.Rect?> { to.outputStream().use { w.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; return listOf(null, null) }
+        })
+        layout = layout.copy(pictureBlur = true); com.quickdrawer.app.data.HomeStore.set(Phone.ctx, layout); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx)
+        for (i in 1..50) { if (com.quickdrawer.app.PictureBlur.on) break; org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        assertTrue(com.quickdrawer.app.PictureBlur.on)
+        try { what() } finally { com.quickdrawer.app.data.HomeStore.set(Phone.ctx, HomeLayout()); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx) }
+    }
+
+    @Test fun theAppsOwnBlurStaysWithTheWallpaper() = withPicture {
+        config = config.copy(plateType = com.quickdrawer.app.data.PlateType.FILL, plateOpacity = 0f)
+        layout = layout.copy(iconBlur = 20, items = (0..1).flatMap { p -> (0..11).map { HomeItem("$p$it", p, it % 4, it / 4, appKey = "com.maps/com.maps.Main") } } + List(5) { HomeItem("d$it", HomeLayout.DOCK, it, appKey = "com.maps/com.maps.Main") })
+        val made = regions(); open(); go(900)
+        assertTrue(made.isEmpty()); assertNull(BlurShare.lacking) // Android has nothing to do with it, so nothing goes without
+        fun picture(): android.graphics.Bitmap { lateinit var b: android.graphics.Bitmap; ui.runOnUiThread { val v = ui.activity.window.decorView; b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)) }; return b }
+        /** At this height, how many pixels show the red half and how many the blue one, and where they do. */
+        fun halves(b: android.graphics.Bitmap, y: Int): Pair<List<Int>, List<Int>> {
+            val at = (0 until b.width).filter { android.graphics.Color.alpha(b.getPixel(it, y)) > 200 }
+            return at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.red(p) > 180 && android.graphics.Color.blue(p) < 80 } } to at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.blue(p) > 180 && android.graphics.Color.red(p) < 80 } }
+        }
+        val y = centre(icon("Maps")).y.toInt() - 30
+        fun check(b: android.graphics.Bitmap) = halves(b, y).let { (red, blue) -> assertTrue("$red $blue", red.isNotEmpty() && blue.isNotEmpty() && red.last() < b.width / 2 && blue.first() > b.width / 2) }
+        check(picture())
+        // in mid swipe the icons are elsewhere, but red stays on the left
+        val from = Offset(size.width * 0.8f, size.height * 0.7f); screen().performTouchInput { down(from) }
+        repeat(5) { screen().performTouchInput { moveBy(Offset(-size.width / 16f, 0f)) }; go(32) }; check(picture())
+        screen().performTouchInput { up() }; go(1500); check(picture())
+    }
+
     /** Why regions start over with each surface: this is Android's own code. */
     @Test fun androidForgetsAPlaceLongAfterwards() {
         open(); val root = ui.activity.window.decorView.parent; val r = Frost.call(root, "createBackgroundBlurDrawable", emptyArray())!!
@@ -541,7 +574,7 @@ class HomeScreenTest : ScreenTest() {
     }
 
     @Test fun otherAppsWidgetsGetBlurWhereTheyAreSeeThrough() {
-        var alpha = 150; var photo = false; var looks = 0; val real = WidgetPlates.copy; WidgetPlates.found.clear(); val code = Veil.code; val make = Veil.make; oldEngine(); var veils = 0; var back = 20
+        var alpha = 150; var photo = false; var looks = 0;  val real = WidgetPlates.copy; WidgetPlates.found.clear(); val code = Veil.code; val make = Veil.make; oldEngine(); var veils = 0; var back = 20
         Veil.make = { b, k -> Veil.shader(b, k); veils++; androidx.compose.ui.graphics.BlurEffect(1f, 1f) }; val bared = mutableListOf<Boolean>()
         WidgetPlates.copy = { _, at, done -> looks++; bared += WidgetPlates.bare.isNotEmpty(); done(widgetPicture(at.width(), at.height(), alpha, if (WidgetPlates.bare.isEmpty() && back == 60) 90 else back).also { b -> if (photo) for (x in 0 until b.width) for (y in 0 until b.height) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / b.width, y * 255 / b.height, (x + y) % 256)) }) }
         try {

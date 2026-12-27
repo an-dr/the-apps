@@ -187,6 +187,20 @@ class ScreenshotsTest : DrawerTest() {
         tap("All calendar widgets"); settle(600); shoot("taps-pick")
     }
 
+    @Test fun pictureBlur() {
+        val art = android.graphics.Bitmap.createBitmap(400, 900, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(art).apply { drawColor(0xFF35706B.toInt()); val p = android.graphics.Paint(1); p.color = 0xFFDCA94A.toInt(); drawCircle(60f, 500f, 170f, p); p.color = 0xFFCF7655.toInt(); drawCircle(330f, 120f, 160f, p) }
+        com.quickdrawer.app.PictureBlur.readers = listOf(object : com.quickdrawer.app.WallpaperReader {
+            override val title = "Shizuku"; override fun allowed(ctx: android.content.Context) = true
+            override fun read(ctx: android.content.Context, to: java.io.File, sizes: List<android.graphics.Point>): List<android.graphics.Rect?> { to.outputStream().use { art.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; return listOf(null, null) }
+        })
+        com.quickdrawer.app.data.HomeStore.set(Phone.ctx, com.quickdrawer.app.data.HomeLayout(pictureBlur = true)); com.quickdrawer.app.PictureBlur.refresh(Phone.ctx)
+        var align by androidx.compose.runtime.mutableStateOf(false)
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF1C1C1E))) { if (align) PictureAlignment(null) else androidx.compose.foundation.layout.Column { PictureBlurPage {}; Box(Modifier.frosted(60, 0.3f, { androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, it) }) { 1f }.fillMaxSize()) } } }
+        settle(1500); shoot("picture-page"); align = true; settle(900); shoot("picture-align")
+        ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[1].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0.1f) }; settle(300)
+        org.junit.Assert.assertEquals(0.1f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0.001f); tap("Reset"); org.junit.Assert.assertEquals(0f, com.quickdrawer.app.data.HomeStore.layout.pictureFit.x, 0f); tap("Done")
+    }
+
     @Test fun widgetBlurPanel() {
         ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35706B))) { WidgetBlurPanel(5, "Tasks", com.quickdrawer.app.data.WidgetBlur(24, com.quickdrawer.app.data.BlurArea.ALL), false, null, {}, {}) } }
         settle(900); shoot("blur-panel"); tap("Behind all of it")

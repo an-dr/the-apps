@@ -150,8 +150,10 @@ internal class Seen(val frame: Rect?, val cut: Rect?) {
  */
 @Composable
 internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect, seen: ((Size) -> Seen?)? = null, /** Corners in pixels instead. */ round: Float? = null, strength: () -> Float): Modifier {
-    if (radius <= 0 || Build.VERSION.SDK_INT < 31) return this
+    if (radius <= 0) return this
     val view = LocalView.current
+    if (com.quickdrawer.app.PictureBlur.on) return this then PictureWindow(view, radius, corner, plate, seen, round, strength)
+    if (Build.VERSION.SDK_INT < 31) return this
     val frost = remember(view) { arrayOfNulls<Frost>(1) }
     val strengthNow by rememberUpdatedState(strength)
     LaunchedEffect(view) {
@@ -169,11 +171,9 @@ internal fun Modifier.frosted(radius: Int, corner: Float, plate: (Size) -> Rect,
         drawIntoCanvas { c ->
             if (!c.nativeCanvas.isHardwareAccelerated) return@drawIntoCanvas
             val f = frost[0] ?: Frost.of(view)?.also { it.strength(strengthNow()); frost[0] = it } ?: return@drawIntoCanvas
-            val all = plate(size); val s = seen?.invoke(size)
-            val framed = s?.frame?.let(all::intersect) ?: all
-            val at = s?.cut?.let(framed::intersect) ?: framed
+            val (at, framed) = visiblePart(size, plate, seen)
             if (at.width < 1f || at.height < 1f) { f.skip(); return@drawIntoCanvas }
-            f.shape(at, minOf(round ?: (all.minDimension * corner), at.minDimension / 2), radius, at.left > framed.left, at.right < framed.right)
+            f.shape(at, minOf(round ?: (plate(size).minDimension * corner), at.minDimension / 2), radius, at.left > framed.left, at.right < framed.right)
             f.draw(c.nativeCanvas)
         }
     }

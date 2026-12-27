@@ -47,6 +47,10 @@ enum class BlurArea { BACKGROUND, ALL }
 @Serializable
 data class WidgetBlur(val radius: Int = 0, val area: BlurArea = BlurArea.BACKGROUND, val corners: Int = 24, val solid: Int = 100)
 
+/** Corrections by hand to where the picture of the wallpaper is put: size, and shift as a part of the screen. */
+@Serializable
+data class PictureFit(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f)
+
 /** The whole home screen. Every change returns a new layout, or null when it can't be done. */
 @Serializable
 data class HomeLayout(
@@ -60,6 +64,9 @@ data class HomeLayout(
     val turns: Boolean = true,
     /** Blur of the wallpaper behind icons and folders whose fill lets it through, in dp. */
     val iconBlur: Int = 0,
+    /** The app blurs a picture of the wallpaper itself, instead of Android blurring what is on the screen. */
+    val pictureBlur: Boolean = false,
+    val pictureFit: PictureFit = PictureFit(),
     /** Icon look of the home screen; null = the same as the drawer. */
     val icons: IconLook? = null,
     /** The dock has been filled with the phone's default apps once. */
