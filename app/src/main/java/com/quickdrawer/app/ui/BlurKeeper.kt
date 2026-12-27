@@ -36,7 +36,8 @@ internal class BlurKeeper private constructor(private val root: View) {
         if (SystemClock.uptimeMillis() - lastFrame < 300) { root.postDelayed(::check, 400); return }
         waiting = false
         val lost = frosts.count(Frost::lost)
-        if (lost == 0) { repairs = 0; return }
+        // only what is in the picture shows that a repair has worked
+        if (lost == 0) { if (frosts.any(Frost::inUse)) repairs = 0; return }
         BlurLog.add("LOST: $lost of ${frosts.count(Frost::inUse)} have no place")
         // if it doesn't help, it isn't tried forever
         if (repairs++ < 3) startOver("repair $repairs")
