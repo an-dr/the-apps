@@ -308,8 +308,8 @@ class HomeScreenTest : ScreenTest() {
     }
 
     @Test fun closingAppsFindTheirIcon() {
-        val me = android.os.Process.myUserHandle()
-        fun at(n: String, user: android.os.UserHandle = me) = icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), user)?.also { assertTrue(it.picture.width > 0) }?.at?.center
+        val self = android.os.Process.myUserHandle()
+        fun at(n: String, user: android.os.UserHandle = self) = icons.closing(android.content.ComponentName("com.${n.lowercase()}", "com.${n.lowercase()}.Main"), user)?.also { assertTrue(it.picture.width > 0) }?.at?.center
         fun near(a: Offset?, b: Offset) = assertTrue("$a $b", a != null && (a - b).getDistance() < 30f)
         layout = layout.copy(items = layout.items + item("Bank", 1, page = 1) + HomeItem("f", x = 2, y = 2, w = 2, h = 2, folderName = "Trip", folderApps = listOf("com.radio/com.radio.Main", "com.notes/com.notes.Main")))
         open(); near(at("Maps"), centre(icon("Maps"))); near(at("Clock"), centre(icon("Clock")))
