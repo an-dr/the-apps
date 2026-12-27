@@ -510,13 +510,13 @@ class HomeScreenTest : ScreenTest() {
         val made = regions(); open(); go(900)
         assertTrue(made.isEmpty()); assertNull(BlurShare.lacking) // Android has nothing to do with it, so nothing goes without
         fun picture(): android.graphics.Bitmap { lateinit var b: android.graphics.Bitmap; ui.runOnUiThread { val v = ui.activity.window.decorView; b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)) }; return b }
-        /** At this height, how many pixels show the red half and how many the green one, and where they do. */
+        /** The picture is half as wide as high and fills the height: its middle is a quarter of that from the left. At this height, how many pixels show the red half and how many the green one, and where they do. */
         fun halves(b: android.graphics.Bitmap, y: Int): Pair<List<Int>, List<Int>> {
             val at = (0 until b.width).filter { android.graphics.Color.alpha(b.getPixel(it, y)) > 200 }
             return at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.red(p) > 180 && android.graphics.Color.green(p) < 80 } } to at.filter { b.getPixel(it, y).let { p -> android.graphics.Color.green(p) > 180 && android.graphics.Color.red(p) < 80 } }
         }
         val y = centre(icon("Maps")).y.toInt()
-        fun check(b: android.graphics.Bitmap) = (y - 60..y + 60 step 4).map { halves(b, it) }.let { all -> all.flatMap { it.first }.sorted() to all.flatMap { it.second }.sorted() }.let { (red, green) -> assertTrue("$red $green", red.isNotEmpty() && green.isNotEmpty() && red.last() < b.width / 2 && green.first() > b.width / 2) }
+        fun check(b: android.graphics.Bitmap) = (y - 60..y + 60 step 4).map { halves(b, it) }.let { all -> all.flatMap { it.first }.sorted() to all.flatMap { it.second }.sorted() }.let { (red, green) -> assertTrue("$red $green", red.isNotEmpty() && green.isNotEmpty() && red.last() < b.height / 4 && green.first() > b.height / 4) }
         picture(); go(300) // the first drawing asks for the blurred wallpaper
         check(picture())
         // in mid swipe the icons are elsewhere, but red stays on the left
