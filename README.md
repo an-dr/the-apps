@@ -105,7 +105,7 @@ python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml --missed
 
 A release build is only signed on GitHub, where the private key is kept as a secret. Your own is unsigned until you sign it with a key of yours.
 
-Every push to `main` is tested, built and published as a [release](https://github.com/an-dr/the-apps/releases), but only if all tests pass and they cover at least 95% of the lines. Other branches are only tested.
+Versions follow [semver](https://semver.org) and are set in `version.properties`. Every push to `main` is tested and built; one that raises the version is also published as a [release](https://github.com/an-dr/the-apps/releases). All tests have to pass and cover at least 95% of the lines. Other branches are only tested.
 
 The code is in `app/src/main/java/dev/an_dr/theapps`:
 
