@@ -80,11 +80,14 @@ python3 scripts/coverage.py app/build/reports/kover/reportDebug.xml --missed
 
 Every push to `main` is tested, built and published as a [release](https://github.com/an-dr/the-apps/releases), but only if all tests pass and they cover at least 95% of the lines. Other branches are only tested.
 
-| Path                                         | What is in it                                                                                 |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `app/src/main/java/com/quickdrawer/app/data` | Settings and layout models, and their storage                                                 |
-| `app/src/main/java/com/quickdrawer/app/ui`   | Compose screens; start with `DrawerScreen`, `HomeScreen`, `SearchScreen` and `SettingsDialog` |
-| `app/src/test`                               | Unit tests, and pictures of the main screens for checking how they look                       |
+The code is in `app/src/main/java/com/quickdrawer/app`:
+
+| Path   | What is in it                                                                                 |
+| ------ | --------------------------------------------------------------------------------------------- |
+| `data` | Settings and layout models, and their storage                                                 |
+| `ui`   | Compose screens; start with `DrawerScreen`, `HomeScreen`, `SearchScreen` and `SettingsDialog` |
+
+`app/src/test` holds the unit tests, and takes pictures of the main screens for checking how they look.
 
 Gesture handlers outlive recompositions: read parameters and callbacks in them through `rememberUpdatedState`, or key the handler on what it captures.
 
