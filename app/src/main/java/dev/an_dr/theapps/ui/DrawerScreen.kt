@@ -455,6 +455,7 @@ fun DrawerScreen(
     }
     // no pull-to-search / pull-to-close at all in edit mode
     val pullsBlocked: () -> Boolean = { selectMode || drag.item != null || android.os.SystemClock.uptimeMillis() - lastDragEnd < 400 }
+    val paneView = androidx.compose.ui.platform.LocalView.current
     val pullConn = remember {
         object : NestedScrollConnection {
             // raw over-scroll, including the dead zone
@@ -746,8 +747,11 @@ fun DrawerScreen(
                                 val longPress = viewConfiguration.longPressTimeoutMillis
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                    // touches that start on a widget belong to the widget
-                                    if (widgetBounds.values.any { it.holds(down.position + paneSpot.origin) }) return@awaitEachGesture
+                                    // the widget area pulls the drawer too, except where a list in a widget can scroll
+                                    val at = down.position + paneSpot.origin
+                                    val onArea = widgetBounds.values.any { it.holds(at) }
+                                    if (onArea && paneView.widgetScrollsAt(at.x, at.y)) return@awaitEachGesture
+                                    var mine = false // taken from the widget for good, so that it presses nothing
                                     var total = Offset.Zero
                                     var mode = 0 // 0 undecided, 1 horizontal swipe, 2 vertical/other
                                     var othersConsumed = false
@@ -756,14 +760,16 @@ fun DrawerScreen(
                                         if (!ch.pressed) break
                                         total += ch.positionChange()
                                         if (mode == 0) {
-                                            if (ch.uptimeMillis - down.uptimeMillis > longPress) mode = 2
+                                            if (ch.uptimeMillis - down.uptimeMillis > longPress) { if (onArea) return@awaitEachGesture; mode = 2 }
+                                            else if (onArea && kotlin.math.abs(total.x) > slop && kotlin.math.abs(total.x) > kotlin.math.abs(total.y)) return@awaitEachGesture
                                             else if (config.swipeGroups && kotlin.math.abs(total.x) > slop && kotlin.math.abs(total.x) > kotlin.math.abs(total.y) * 1.5f) mode = 1
                                             else if (kotlin.math.abs(total.y) > slop) mode = 2
                                         }
                                         if (mode == 1) ch.consume()
                                         if (mode == 2) {
-                                            // see whether the grid / an icon drag used it (Final pass)
-                                            val fin = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
+                                            // see whether the grid / an icon drag used it (Final pass). On the widget area that is asked before
+                                            // the widget gets it (Main pass): its buttons use every move, a list around it goes first
+                                            val fin = awaitPointerEvent(if (onArea) PointerEventPass.Main else PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
                                             if (fin == null || !fin.pressed) break
                                             if (fin.isConsumed || drag.item != null) {
                                                 // an icon drag (or the grid) owns this touch: no pull gestures
@@ -772,6 +778,9 @@ fun DrawerScreen(
                                             else if (pullsBlocked()) Unit
                                             else if (total.y > deadZone) { dismissPx = (total.y - deadZone) * 0.6f; pullPx = 0f }
                                             else if (pullEnabledState.value && -total.y > deadZone) { pullPx = pulledUp(-total.y - deadZone); dismissPx = 0f }
+                                            // at once: a list too short to scroll would still take the finger as its own
+                                            if (onArea && !othersConsumed && !pullsBlocked() && (total.y > 0f || pullEnabledState.value)) mine = true
+                                            if (mine) fin.consume()
                                         }
                                     }
                                     val threshold = 56.dp.toPx()

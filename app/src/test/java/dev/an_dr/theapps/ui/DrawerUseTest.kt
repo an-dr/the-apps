@@ -227,6 +227,31 @@ class DrawerUseTest : DrawerTest() {
         assertTrue(showsIcon("More"))
     }
 
+    @Test fun theWidgetAreaPullsTheDrawerToo() {
+        Phone.placeWidget(5, Phone.widget("com.maps", "W")); fun d(n: String, x: Int, w: Int, id: Int = 0) = dev.an_dr.theapps.data.DashItem(n, "all", appKey = if (id == 0) key("Maps") else "", widgetId = id, x = x, y = 0, w = w, h = 2)
+        config = config.copy(widgetsPinned = true, dash = listOf(d("w", 0, 2, 5), d("m", 3, 1))); open()
+        fun find(v: android.view.View): android.appwidget.AppWidgetHostView? = v as? android.appwidget.AppWidgetHostView ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val host = find(ui.activity.window.decorView)!!; val spot = IntArray(2).also { host.getLocationInWindow(it) }; val on = Offset(spot[0] + host.width / 2f, spot[1] + host.height / 2f)
+        var pressed = 0; fun fill(v: android.view.View) = ui.runOnUiThread { host.removeAllViews(); host.addView(v, host.width, host.height); v.measure(android.view.View.MeasureSpec.makeMeasureSpec(host.width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(host.height, android.view.View.MeasureSpec.EXACTLY)); v.layout(0, 0, host.width, host.height) }
+        fun drag(from: Offset, y: Float) { ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(from); glide(from, from + Offset(0f, y), 20); up() }; settle(900) }
+        // a button fills the widget: a tap presses it, a pull doesn't
+        fill(android.widget.Button(ui.activity).apply { setOnClickListener { pressed++ } })
+        ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(on); up() }; settle(); assertEquals(1, pressed)
+        drag(on, -420f); assertTrue(showsIcon("Close search")); assertEquals(1, pressed); back()
+        drag(on, 40f); assertEquals(0, closed); assertEquals(0f, pulled, 0.01f)
+        // next to it, on an app of the area
+        val free = Offset(spot[0] + host.width * 1.25f, on.y); drag(free, -420f); assertTrue(showsIcon("Close search")); back()
+        // a list that can scroll keeps the finger; one that fits doesn't
+        fun list(h: Int) = android.widget.ScrollView(ui.activity).apply { addView(android.view.View(context).apply { minimumHeight = h }, 100, h) }
+        fill(list(5000)); drag(on, -420f); drag(on, 420f); assertFalse(showsIcon("Close search")); assertEquals(0, closed)
+        fill(list(10)); drag(on, -420f); assertTrue(showsIcon("Close search")); back()
+        // the same where the area scrolls with the apps
+        ui.runOnUiThread { config = config.copy(widgetsPinned = false) }; settle(900)
+        val loose = find(ui.activity.window.decorView)!!; loose.getLocationInWindow(spot); val there = Offset(spot[0] + loose.width / 2f, spot[1] + loose.height / 2f)
+        drag(there, -420f); assertTrue(showsIcon("Close search")); back()
+        assertTrue(launched.isEmpty()); drag(there, 700f); assertEquals(1, closed)
+    }
+
     @Test fun pullCanBeSwitchedOff() {
         config = config.copy(pullToSearch = false); open()
         swipe(icon("Radio"), Offset(0f, -420f), 20)

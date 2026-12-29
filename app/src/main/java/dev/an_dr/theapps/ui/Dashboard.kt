@@ -621,6 +621,16 @@ internal fun WidgetView(id: Int, w: Dp, h: Dp, refresh: Any? = null, onView: (Ap
     )
 }
 
+/** Whether there is a list in a widget at this point of the view that can be scrolled up or down. */
+internal fun android.view.View.widgetScrollsAt(x: Float, y: Float, inWidget: Boolean = false): Boolean {
+    val inside = inWidget || this is AppWidgetHostView
+    if (inside && (canScrollVertically(1) || canScrollVertically(-1))) return true
+    return this is android.view.ViewGroup && (0 until childCount).any { i ->
+        val c = getChildAt(i); val cx = x + scrollX - c.left; val cy = y + scrollY - c.top
+        c.visibility == android.view.View.VISIBLE && cx >= 0 && cy >= 0 && cx < c.width && cy < c.height && c.widgetScrollsAt(cx, cy, inside)
+    }
+}
+
 private fun AppWidgetHostView.reportSize(wDp: Float, hDp: Float) {
     if (android.os.Build.VERSION.SDK_INT >= 31) {
         updateAppWidgetSize(Bundle(), listOf(SizeF(wDp, hDp)))
