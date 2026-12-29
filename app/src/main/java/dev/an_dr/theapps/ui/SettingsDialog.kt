@@ -103,7 +103,7 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     ICONS("Drawer", "Icons", Icons.Rounded.Category),
     FOLDERS("Drawer", "Folders", Icons.Rounded.Folder),
     WIDGETS("Drawer", "Widgets & favourites", Icons.Rounded.Widgets),
-    SEARCH("Drawer", "Search", Icons.Rounded.Search),
+    SEARCH("Drawer", "Search & buttons", Icons.Rounded.Search),
     APPS("Drawer", "Apps & groups", Icons.Rounded.Apps),
     HOME("Home screen", "Use as home screen", Icons.Rounded.Home),
     HOME_LAYOUT("Home screen", "Grid & dock", Icons.Rounded.GridOn),
@@ -336,9 +336,21 @@ private fun WidgetsPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
 @Composable
 private fun SearchPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Search") {
+        ToggleRow("Search button", "Next to the title", c.searchButton) { set(c.copy(searchButton = it)) }
         ToggleRow("Drawer keyboard", "Off: search opens with the system keyboard", c.inAppKeyboard) { set(c.copy(inAppKeyboard = it)) }
         ToggleRow("Pull up to search", "From the tabs (top or bottom), the title or the end of the list", c.pullToSearch) { set(c.copy(pullToSearch = it)) }
+        if (!c.searchButton && !c.pullToSearch) Hint("The search now only opens from a search widget.")
     }
+    // the same with and without one, so that nobody can tell from it
+    if (dev.an_dr.theapps.PrivateSpace.phone != null) Card("Private space") {
+        ToggleRow("Lock button", "Next to the title", c.privateButton) { set(c.copy(privateButton = it)) }
+        ToggleRow("Pull up much further", "About half the screen, until the hint shows a lock", c.pullToPrivate) { set(c.copy(pullToPrivate = it)) }
+        Hint(
+            if (!dev.an_dr.theapps.PrivateSpace.possible(androidx.compose.ui.platform.LocalContext.current)) "Only works while The Apps is your default home app."
+            else "Searching for “private space” always works. It's also the only way in while Android hides the locked space."
+        )
+    }
+    Card("Store") { ToggleRow("Play Store button", "Next to the title", c.storeButton) { set(c.copy(storeButton = it)) } }
 }
 
 @Composable

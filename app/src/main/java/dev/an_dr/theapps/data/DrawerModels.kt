@@ -89,8 +89,14 @@ data class DrawerConfig(
     val borderStyle: BorderStyle = BorderStyle.SUBTLE,
     val tabRows: Int = 0,                 // 0 = auto, 1 or 2
     val swipeGroups: Boolean = true,
-    /** Swipe up past the end of the list to open search (the search button always works). */
+    /** Swipe up past the end of the list to open search. */
     val pullToSearch: Boolean = true,
+    /** The same, but much further, for the private space. */
+    val pullToPrivate: Boolean = true,
+    /** Buttons next to the title. */
+    val searchButton: Boolean = true,
+    val privateButton: Boolean = true,
+    val storeButton: Boolean = true,
     /** Search types with the drawer's own keyboard; off = the system keyboard. */
     val inAppKeyboard: Boolean = true,
     /** Keys of apps last opened from search, newest first. */
