@@ -389,7 +389,7 @@ fun DrawerScreen(
         else if (privateAsked) { privateOpen = true; searchOpen = false }
         privateAsked = false
     }
-    LaunchedEffect(searchSignal) { if (searchSignal > 0) searchOpen = true }
+    LaunchedEffect(searchSignal) { if (searchSignal > 0) { privateOpen = false; searchOpen = true } }
     /** One of our own widgets being set up. */
     var settingUp by remember { mutableStateOf<Int?>(null) }
     // Over-scroll gestures on the app list:
@@ -408,7 +408,7 @@ fun DrawerScreen(
         }
     }
     val dismissThreshold = with(density) { 110.dp.toPx() }
-    val pullEnabled = !searchOpen && !selectMode && config.pullToSearch
+    val pullEnabled = !searchOpen && !privateOpen && !selectMode && config.pullToSearch
     val pullEnabledState = rememberUpdatedState(pullEnabled)
     val dismissRef = remember { arrayOfNulls<() -> Unit>(1) }
     val releasePull: () -> Unit = {
@@ -991,7 +991,7 @@ fun DrawerScreen(
                 }
 
                 // The drawer stays composed behind search (faded out), so it returns exactly as it was
-                val drawerAlpha by animateFloatAsState(if (searchOpen) 0f else 1f, tween(if (config.inAppAnimations) 160 else 0), label = "drawerAlpha")
+                val drawerAlpha by animateFloatAsState(if (searchOpen || privateOpen) 0f else 1f, tween(if (config.inAppAnimations) 160 else 0), label = "drawerAlpha")
                 Box(
                     Modifier
                         .fillMaxSize()
