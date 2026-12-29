@@ -346,7 +346,7 @@ private fun SearchPage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         ToggleRow("Lock button", "Next to the title", c.privateButton) { set(c.copy(privateButton = it)) }
         ToggleRow("Pull up much further", "About half the screen, until the hint shows a lock", c.pullToPrivate) { set(c.copy(pullToPrivate = it)) }
         Hint(
-            if (!dev.an_dr.theapps.PrivateSpace.possible(LocalContext.current)) "Only works while The Apps is your default home app."
+            if (!dev.an_dr.theapps.PrivateSpace.possible(androidx.compose.ui.platform.LocalContext.current)) "Only works while The Apps is your default home app."
             else "Searching for “private space” always works. It's also the only way in while Android hides the locked space."
         )
     }
