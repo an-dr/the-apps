@@ -272,6 +272,12 @@ class ScreenshotsTest : DrawerTest() {
         }
     }
 
+    @Test fun privatePage() {
+        val all = labels.take(6).mapIndexed { i, n -> app(i, n) }
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF17191D))) { PrivateScreen(all, config, rememberIconProvider(config), { _, _ -> }, { _, _ -> }, {}, {}, {}, {}) } }
+        settle(900); shoot("tile-sheet-private")
+    }
+
     /** Out of icons with a shape of their own. */
     @Test fun openingTiles() {
         val all = labels.mapIndexed { i, n -> app(i, n) }; val o = dev.an_dr.theapps.AppOpener(); val icons = HomeIcons()

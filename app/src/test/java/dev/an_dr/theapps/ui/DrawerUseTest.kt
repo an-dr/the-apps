@@ -59,7 +59,8 @@ class DrawerUseTest : DrawerTest() {
         open(); assertFalse(showsIcon("Unlock private space")) // a phone without one
         val p = Phone.privateSpace("Diary", "Bank"); settle(); assertTrue(showsIcon("Unlock private space")); assertGone("Diary"); assertEquals(0, p.reads)
         // between search and the store
-        fun x(n: String) = centre(icon(n)).x; assertTrue(x("Search") < x("Unlock private space") && x("Unlock private space") < x("Play Store"))
+        fun x(n: String) = centre(icon(n)).x
+        assertTrue(x("Search") < x("Unlock private space") && x("Unlock private space") < x("Play Store"))
         // Android asks first
         p.asks = true; tapIcon("Unlock private space"); assertEquals(false, p.wanted); assertGone("Private space")
         p.set(false); settle(); assertShows("Private space"); assertShows("Bank"); assertShows("Diary")
