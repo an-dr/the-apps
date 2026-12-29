@@ -257,6 +257,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
     override fun onResume() {
         super.onResume()
         opener.onResume()
+        PrivateSpace.refresh(this)
         PictureBlur.refresh(this) // the wallpaper may be another one
         watchFrames()
         reloadConfig() // the drawer on top may have changed the icon theme or colours

@@ -68,14 +68,16 @@ object AppRepository {
     private fun workApps(context: Context): List<AppEntry> {
         val user = WorkProfile.user(context) ?: return emptyList()
         val paused = WorkProfile.isPaused(context, user)
-        val found = runCatching {
-            context.getSystemService(LauncherApps::class.java).getActivityList(null, user).mapNotNull { a ->
-                entry(a.componentName.packageName, a.componentName.className, a.applicationInfo, user, paused, { a.label }, { a.getIcon(0) })
-            }
-        }.getOrDefault(emptyList())
+        val found = runCatching { appsOf(context, user, paused) }.getOrDefault(emptyList())
         // a paused profile may not answer: keep showing what we knew, as paused
         return if (found.isEmpty() && paused) cachedApps.orEmpty().filter { it.work == user }.map { it.copy(paused = true) } else found
     }
+
+    /** The apps of another profile. */
+    internal fun appsOf(context: Context, user: UserHandle, paused: Boolean): List<AppEntry> =
+        context.getSystemService(LauncherApps::class.java).getActivityList(null, user).mapNotNull { a ->
+            entry(a.componentName.packageName, a.componentName.className, a.applicationInfo, user, paused, { a.label }, { a.getIcon(0) })
+        }
 
     /** The same app with its icon at [px] pixels, loaded from the app itself. Call in the background. */
     fun large(context: Context, app: AppEntry, px: Int): AppEntry? = runCatching {

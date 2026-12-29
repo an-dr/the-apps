@@ -55,6 +55,47 @@ class DrawerUseTest : DrawerTest() {
         }
     }
 
+    @Test fun privateSpaceHasAButtonAndAPageOfItsOwn() {
+        open(); assertFalse(showsIcon("Unlock private space")) // a phone without one
+        val p = Phone.privateSpace("Diary", "Bank"); settle(); assertTrue(showsIcon("Unlock private space")); assertGone("Diary"); assertEquals(0, p.reads)
+        // between search and the store
+        fun x(n: String) = centre(icon(n)).x
+        assertTrue(x("Search") < x("Unlock private space") && x("Unlock private space") < x("Play Store"))
+        // Android asks first
+        p.asks = true; tapIcon("Unlock private space"); assertEquals(false, p.wanted); assertGone("Private space")
+        p.set(false); settle(); assertShows("Private space"); assertShows("Bank"); assertShows("Diary")
+        // nothing of the drawer shines through: below its two apps the page is as empty as the panel
+        val pic = ui.runOnUiThread<android.graphics.Bitmap> { val v = ui.activity.window.decorView; android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) } }
+        val row = (pic.height * 0.6f).toInt(); assertEquals(1, (pic.width / 4..pic.width * 3 / 4 step 5).map { pic.getPixel(it, row) }.toSet().size)
+        tapIcon("Install private apps"); assertEquals("private.store", Phone.nextActivity()?.action); tapIcon("Private space settings"); assertEquals("private.settings", Phone.nextActivity()?.action)
+        val before = config; tap("Diary"); assertEquals(listOf("Diary"), launched); assertEquals(before, config) // leaves no trace
+        press(text("Bank")); assertShows("Uninstall"); assertGone("Add to home screen"); tap("App info"); assertGone("Uninstall")
+        back(); assertGone("Diary"); assertShows("Maps"); tapIcon("Private space"); assertShows("Diary"); tapIcon("Close private space"); assertGone("Diary")
+        // locked, by the button or by the phone: gone, and asked for again
+        tapIcon("Private space"); tapIcon("Lock the private space"); assertGone("Diary"); assertEquals(emptyList<AppEntry>(), dev.an_dr.theapps.PrivateSpace.state!!.apps); assertTrue(showsIcon("Unlock private space"))
+        p.set(false); settle(); assertGone("Diary") // unlocked elsewhere: the page doesn't open by itself
+        p.exists = false; p.set(true); settle(); assertFalse(showsIcon("Unlock private space"))
+    }
+
+    @Test fun privateSpaceStaysHidden() {
+        Phone.beHome(); val p = Phone.privateSpace("Diary"); p.hidden = true; dev.an_dr.theapps.PrivateSpace.refresh(Phone.ctx); Phone.pass(50)
+        open(); assertFalse(showsIcon("Unlock private space")); tapIcon("Search")
+        "diary".forEach { tapIcon("$it") }; waitFor("no match") { shows("No app matches", true) }; assertGone("Private space: set up or open"); repeat(5) { tapIcon("Backspace") }
+        "private".forEach { tapIcon("$it") }; assertShows("Private space: set up or open"); tapIcon("Open"); assertShows("Diary"); assertGone("Private space: set up or open")
+        tapIcon("Close private space"); assertTrue(showsIcon("Private space")) // unlocked there is nothing to hide
+        // without one the search offers the same, and Android sets it up
+        p.exists = false; dev.an_dr.theapps.PrivateSpace.refresh(Phone.ctx); settle(); tapIcon("Search"); "private".forEach { tapIcon("$it") }; tap("Private space: set up or open")
+        assertEquals("private.settings", Phone.nextActivity()?.action)
+        p.broken = true; dev.an_dr.theapps.PrivateSpace.openSettings(Phone.ctx); assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, Phone.nextActivity()?.action)
+    }
+
+    @Test fun privateSpaceWithoutAppsOrAnswers() {
+        val p = Phone.privateSpace(); p.set(false); open(); tapIcon("Private space"); assertShows("No private apps yet", true)
+        val reads = p.reads; dev.an_dr.theapps.PrivateSpace.refresh(Phone.ctx); settle(); assertEquals(reads, p.reads) // nothing new, nothing read
+        p.apps = listOf(Phone.entry("Diary")); dev.an_dr.theapps.PrivateSpace.refresh(Phone.ctx, again = true); settle(); assertShows("Diary")
+        p.broken = true; tapIcon("Lock the private space"); assertShows("Diary"); tapIcon("Install private apps"); assertEquals("The private space has no app store", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
     @Test fun emptyGroupsSaySo() {
         apps = listOf(Phone.entry("Chat", "social")); open()
         assertShows("Every app is in a group")

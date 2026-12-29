@@ -282,6 +282,16 @@ private fun MenuItem(icon: ImageVector, text: String, trailing: ImageVector? = n
     }
 }
 
+/** For an app in the private space: nothing here takes it out of there. */
+@Composable
+fun PrivateAppMenu(app: AppEntry, icon: ImageBitmap, anchor: Rect?, border: BorderStroke?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    MenuPopup(app.label, icon, anchor, border, onDismiss) {
+        MenuItem(Icons.Rounded.Info, "App info") { onDismiss(); openAppInfo(context, app) }
+        MenuItem(Icons.Rounded.Delete, "Uninstall") { onDismiss(); uninstall(context, app) }
+    }
+}
+
 private fun openAppInfo(context: Context, app: AppEntry) {
     if (app.work != null) {
         runCatching {
