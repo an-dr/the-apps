@@ -1047,10 +1047,10 @@ fun DrawerScreen(
                         apps = space?.apps,
                         config = config,
                         iconFor = iconFor,
+                        iconFilter = iconFilter,
                         onLaunch = onLaunchApp,
                         onMenu = { app, r -> privateMenu = app to r },
                         onStore = { dev.an_dr.theapps.PrivateSpace.openStore(context) },
-                        onSettings = { dev.an_dr.theapps.PrivateSpace.openSettings(context) },
                         onLock = { dev.an_dr.theapps.PrivateSpace.lock(context, true) },
                         onClose = { privateOpen = false }
                     )

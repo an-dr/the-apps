@@ -274,7 +274,7 @@ class ScreenshotsTest : DrawerTest() {
 
     @Test fun privatePage() {
         val all = labels.take(6).mapIndexed { i, n -> app(i, n) }
-        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF17191D))) { PrivateScreen(all, config, rememberIconProvider(config), { _, _ -> }, { _, _ -> }, {}, {}, {}, {}) } }
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF17191D))) { PrivateScreen(all.map { it.copy(work = android.os.UserHandle.getUserHandleForUid(1_100_000), private = true) }, config, rememberIconProvider(config), null, { _, _ -> }, { _, _ -> }, {}, {}, {}) } }
         settle(900); shoot("tile-sheet-private")
     }
 

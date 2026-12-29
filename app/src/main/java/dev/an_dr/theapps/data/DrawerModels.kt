@@ -17,17 +17,22 @@ data class AppEntry(
     /** Can't be used right now: the work profile is paused, or the app was suspended. */
     val paused: Boolean = false,
     /** For a shortcut: the icon of the app it belongs to. */
-    val badge: ImageBitmap? = null
+    val badge: ImageBitmap? = null,
+    /** In the private space; [work] is its profile then. */
+    val private: Boolean = false
 ) {
     /** Set for a shortcut an app put on the home screen ("#" and its id in place of the activity). */
     val shortcut: String? get() = if (activityName.startsWith("#")) activityName.drop(1) else null
-    val savedKey: String get() = "$packageName/$activityName" + if (work != null) WORK_SUFFIX else ""
+    val savedKey: String get() = "$packageName/$activityName" + if (private) PRIVATE_SUFFIX else if (work != null) WORK_SUFFIX else ""
     /** What groups and hiding go by. The work copy of an app is separate from the personal one. */
-    val owner: String get() = if (work != null) packageName + WORK_SUFFIX else packageName
+    val owner: String get() = if (private) packageName + PRIVATE_SUFFIX else if (work != null) packageName + WORK_SUFFIX else packageName
 }
 
 /** Marks work apps in saved keys: "package/activity@work". Not the profile's number, which differs per phone. */
 const val WORK_SUFFIX = "@work"
+
+/** Only tells them apart while the app runs: nothing about private apps is ever saved. */
+const val PRIVATE_SUFFIX = "@private"
 
 /** Whether a saved key stands for a shortcut, not an app. */
 fun isShortcut(key: String): Boolean = key.substringAfter('/').startsWith("#")

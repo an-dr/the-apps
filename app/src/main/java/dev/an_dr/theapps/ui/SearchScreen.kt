@@ -284,7 +284,7 @@ private fun BlinkingCursor(text: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ResultCell(
+private fun ResultCell(
     app: AppEntry,
     config: DrawerConfig,
     iconFor: (AppEntry) -> ImageBitmap,
