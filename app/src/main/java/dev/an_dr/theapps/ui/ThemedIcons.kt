@@ -136,11 +136,11 @@ fun rememberIconProvider(cfg: DrawerConfig): (AppEntry) -> ImageBitmap {
     } }
 }
 
-private class CachedIcon(val icon: ImageBitmap, val paused: Boolean, val rendered: ImageBitmap)
+internal class CachedIcon(val icon: ImageBitmap, val paused: Boolean, val rendered: ImageBitmap)
 
 /** Greys out a paused app and puts the briefcase badge on a work app. Drawn on top of any icon theme. */
 internal fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
-    if (app.work == null && !app.paused && app.badge == null) return icon
+    if ((app.work == null || app.private) && !app.paused && app.badge == null) return icon
     val src = icon.asAndroidBitmap()
     val s = src.width.toFloat()
     val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
@@ -157,7 +157,7 @@ internal fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
         val at = RectF(s - r * 2, s - r * 2, s, s)
         c.drawCircle(at.centerX(), at.centerY(), r * 1.18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
         c.drawBitmap(app.badge.asAndroidBitmap(), null, at, Paint(Paint.FILTER_BITMAP_FLAG))
-    } else if (app.work != null) {
+    } else if (app.work != null && !app.private) {
         val r = s * 0.17f
         val x = s - r
         val y = s - r
@@ -173,7 +173,10 @@ internal fun withState(icon: ImageBitmap, app: AppEntry): ImageBitmap {
 }
 
 /** Rendered icons of the last few looks, so reopening the drawer or the home screen doesn't draw them all again. */
-private object IconCache {
+internal object IconCache {
+    /** Pictures of private apps don't stay behind when their space is locked. */
+    fun forgetPrivate() = looks.values.forEach { look -> look.keys.removeAll { it.endsWith(dev.an_dr.theapps.data.PRIVATE_SUFFIX) } }
+
     private val looks = object : LinkedHashMap<List<Any>, HashMap<String, CachedIcon>>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, HashMap<String, CachedIcon>>) = size > 3
     }

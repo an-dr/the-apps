@@ -67,14 +67,26 @@ class DrawerUseTest : DrawerTest() {
         // nothing of the drawer shines through: below its two apps the page is as empty as the panel
         val pic = ui.runOnUiThread<android.graphics.Bitmap> { val v = ui.activity.window.decorView; android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) } }
         val row = (pic.height * 0.6f).toInt(); assertEquals(1, (pic.width / 4..pic.width * 3 / 4 step 5).map { pic.getPixel(it, row) }.toSet().size)
-        tapIcon("Install private apps"); assertEquals("private.store", Phone.nextActivity()?.action); tapIcon("Private space settings"); assertEquals("private.settings", Phone.nextActivity()?.action)
+        tapIcon("Install private apps"); assertEquals("private.store", Phone.nextActivity()?.action)
         val before = config; tap("Diary"); assertEquals(listOf("Diary"), launched); assertEquals(before, config) // leaves no trace
-        press(text("Bank")); assertShows("Uninstall"); assertGone("Add to home screen"); tap("App info"); assertGone("Uninstall")
+        press(icon("Bank")); assertShows("Uninstall"); assertGone("Add to home screen"); tap("App info"); assertGone("Uninstall")
         back(); assertGone("Diary"); assertShows("Maps"); tapIcon("Private space"); assertShows("Diary"); tapIcon("Close private space"); assertGone("Diary")
         // locked, by the button or by the phone: gone, and asked for again
         tapIcon("Private space"); tapIcon("Lock the private space"); assertGone("Diary"); assertEquals(emptyList<AppEntry>(), dev.an_dr.theapps.PrivateSpace.state!!.apps); assertTrue(showsIcon("Unlock private space"))
         p.set(false); settle(); assertGone("Diary") // unlocked elsewhere: the page doesn't open by itself
         p.exists = false; p.set(true); settle(); assertFalse(showsIcon("Unlock private space"))
+    }
+
+    @Test fun privatePageLooksLikeTheDrawer() {
+        val p = Phone.privateSpace("Diary", "Bank"); p.set(false); config = config.copy(tabPosition = TabPosition.BOTTOM); open()
+        val before = listOf("Private space", "Play Store", "More").map { centre(icon(it)) }; val first = apps.map { it.label }.filter { showsIcon(it) }.map { centre(icon(it)) }.minBy { it.x + it.y }
+        tapIcon("Private space"); assertEquals(before, listOf("Lock the private space", "Install private apps", "Close private space").map { centre(icon(it)) })
+        assertEquals(first, centre(icon("Bank")))
+        // no briefcase: these aren't work apps
+        val a = p.apps[0]; assertTrue(withState(a.icon, a) === a.icon); assertFalse(withState(a.icon, a.copy(private = false)) === a.icon)
+        // nor are they mixed up with the same app elsewhere; their pictures go when it is locked
+        assertEquals(3, setOf(a.key(), a.copy(private = false).key(), a.copy(private = false, work = null).key()).size); assertTrue(a.owner != a.packageName)
+        val look = IconCache.forLook(listOf("x")); look[a.key()] = CachedIcon(a.icon, false, a.icon); look["b/c"] = CachedIcon(a.icon, false, a.icon); tapIcon("Lock the private space"); assertEquals(setOf("b/c"), look.keys.toSet())
     }
 
     @Test fun privateSpaceStaysHidden() {
@@ -85,8 +97,7 @@ class DrawerUseTest : DrawerTest() {
         tapIcon("Close private space"); assertTrue(showsIcon("Private space")) // unlocked there is nothing to hide
         // without one the search offers the same, and Android sets it up
         p.exists = false; dev.an_dr.theapps.PrivateSpace.refresh(Phone.ctx); settle(); tapIcon("Search"); "private".forEach { tapIcon("$it") }; tap("Private space: set up or open")
-        assertEquals("private.settings", Phone.nextActivity()?.action)
-        p.broken = true; dev.an_dr.theapps.PrivateSpace.openSettings(Phone.ctx); assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, Phone.nextActivity()?.action)
+        assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, Phone.nextActivity()?.action)
     }
 
     @Test fun privateSpaceWithoutAppsOrAnswers() {

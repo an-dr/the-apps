@@ -1,5 +1,6 @@
 package dev.an_dr.theapps
 
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.IntentSender
 import android.content.pm.LauncherApps
@@ -34,7 +35,6 @@ interface PrivatePhone {
     /** Unlocking makes Android ask for the fingerprint or code. */
     fun lock(ctx: Context, user: UserHandle, locked: Boolean)
     fun apps(ctx: Context, user: UserHandle): List<AppEntry>
-    fun settings(ctx: Context): IntentSender?
     fun store(ctx: Context, user: UserHandle): IntentSender?
 }
 
@@ -72,7 +72,7 @@ object PrivateSpace {
                 runCatching { p.user(ctx)?.let { State(it, p.locked(ctx, it), p.hidden(ctx, it), null) } }.getOrNull()
             }
             val old = state
-            if (now == null || now.locked) { state = now?.copy(apps = emptyList()); return@launch }
+            if (now == null || now.locked) { state = now?.copy(apps = emptyList()); dev.an_dr.theapps.ui.IconCache.forgetPrivate(); return@launch }
             val known = old?.takeIf { it.user == now.user && !it.locked }?.apps
             state = now.copy(apps = known)
             if (known != null && !again) return@launch
@@ -87,20 +87,22 @@ object PrivateSpace {
             .onFailure { Toast.makeText(ctx, "Android didn't allow changing the private space", Toast.LENGTH_LONG).show() }
     }
 
-    /** To set one up, or its settings. */
+    /** Where Android sets one up. */
     fun openSettings(ctx: Context) {
-        if (start(ctx) { phone?.settings(ctx) }) return
         runCatching { ctx.startActivity(android.content.Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     fun openStore(ctx: Context) {
         val s = state ?: return
-        if (!start(ctx) { phone?.store(ctx, s.user) }) Toast.makeText(ctx, "The private space has no app store", Toast.LENGTH_LONG).show()
+        val opened = runCatching {
+            phone?.store(ctx, s.user)?.let {
+                // since Android 14 the one who sends it has to say that a window may open
+                val o = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
+                ctx.startIntentSender(it, null, 0, 0, 0, o)
+            } != null
+        }.getOrDefault(false)
+        if (!opened) Toast.makeText(ctx, "The private space has no app store", Toast.LENGTH_LONG).show()
     }
-
-    private fun start(ctx: Context, sender: () -> IntentSender?): Boolean = runCatching {
-        sender()?.let { ctx.startIntentSender(it, null, 0, 0, 0) } != null
-    }.getOrDefault(false)
 }
 
 @RequiresApi(35)
@@ -122,9 +124,7 @@ private object Android15 : PrivatePhone {
         users(ctx).requestQuietModeEnabled(locked, user)
     }
 
-    override fun apps(ctx: Context, user: UserHandle) = AppRepository.appsOf(ctx, user, paused = false)
-
-    override fun settings(ctx: Context) = if (Build.VERSION.SDK_INT >= 36) la(ctx).privateSpaceSettingsIntent else null
+    override fun apps(ctx: Context, user: UserHandle) = AppRepository.appsOf(ctx, user, paused = false).map { it.copy(private = true) }
 
     override fun store(ctx: Context, user: UserHandle) = la(ctx).getAppMarketActivityIntent(null, user)
 }

@@ -66,11 +66,10 @@ object Phone {
         override fun lock(ctx: Context, user: UserHandle, locked: Boolean) { check(!broken); wanted = locked; if (!asks || locked) set(locked) }
         fun set(to: Boolean) { locked = to; ctx.sendBroadcast(Intent(if (to) "android.intent.action.PROFILE_UNAVAILABLE" else "android.intent.action.PROFILE_AVAILABLE")) }
         override fun apps(ctx: Context, user: UserHandle): List<AppEntry> { reads++; return apps }
-        override fun settings(ctx: Context) = if (broken) null else sender("private.settings")
         override fun store(ctx: Context, user: UserHandle) = if (broken) null else sender("private.store")
     }
 
-    fun privateSpace(vararg labels: String) = Private(labels.map { entry(it).copy(work = UserHandle.getUserHandleForUid(11 * 100_000)) }).also {
+    fun privateSpace(vararg labels: String) = Private(labels.map { entry(it).copy(work = UserHandle.getUserHandleForUid(11 * 100_000), private = true) }).also {
         PrivateSpace.phone = it; AppWatcher.start(ctx); PrivateSpace.refresh(ctx); pass(50)
     }
 
