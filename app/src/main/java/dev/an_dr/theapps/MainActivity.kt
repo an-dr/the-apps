@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity(), OpensApps {
 
     private val widgetAdder = WidgetAdder(this)
 
-    override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); Widgets.startListening(this) }
+    override fun onStart() { super.onStart(); visible = true; startedAt = android.os.SystemClock.uptimeMillis(); instance = java.lang.ref.WeakReference(this); Widgets.startListening(this); PrivateSpace.refresh(this) }
     override fun onPause() { super.onPause(); opener.onPause() }
     override fun onResume() { super.onResume(); opener.onResume() }
     override fun onStop() { super.onStop(); opener.onStop(); if (leaving) finish(); if (instance?.get() === this) visible = false; Widgets.stopListening(this) }

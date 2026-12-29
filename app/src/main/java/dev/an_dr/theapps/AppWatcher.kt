@@ -30,6 +30,12 @@ object AppWatcher {
     private var reload: Job? = null
     private var started = false
 
+    /** Another profile got locked, unlocked, added or removed. */
+    private val PRIVATE = setOf(
+        "android.intent.action.PROFILE_AVAILABLE", "android.intent.action.PROFILE_UNAVAILABLE", "android.intent.action.PROFILE_ACCESSIBLE",
+        "android.intent.action.PROFILE_INACCESSIBLE", "android.intent.action.PROFILE_ADDED", "android.intent.action.PROFILE_REMOVED"
+    )
+
     fun start(context: Context) {
         if (started) return
         started = true
@@ -38,7 +44,7 @@ object AppWatcher {
         fun changed() {
             // updates come in bursts: reload once they settle
             reload?.cancel()
-            reload = scope.launch { delay(600); Shortcuts.refresh(app); launch(Dispatchers.Default) { AppRepository.getApps(app, forceRefresh = true) } }
+            reload = scope.launch { delay(600); Shortcuts.refresh(app); PrivateSpace.refresh(app, again = true); launch(Dispatchers.Default) { AppRepository.getApps(app, forceRefresh = true) } }
         }
         fun forget(change: HomeLayout.() -> HomeLayout) {
             HomeStore.load(app)
@@ -50,7 +56,8 @@ object AppWatcher {
             override fun onPackageAdded(pkg: String, user: UserHandle) = changed()
             override fun onPackageChanged(pkg: String, user: UserHandle) = changed()
             override fun onPackageRemoved(pkg: String, user: UserHandle) {
-                forget { withoutApp(if (user == Process.myUserHandle()) pkg else pkg + WORK_SUFFIX) }
+                // a private copy has nothing to do with the ones that are shown elsewhere
+                if (user == Process.myUserHandle() || user != PrivateSpace.user(app)) forget { withoutApp(if (user == Process.myUserHandle()) pkg else pkg + WORK_SUFFIX) }
                 changed()
             }
             override fun onPackagesAvailable(pkgs: Array<out String>, user: UserHandle, replacing: Boolean) = changed()
@@ -63,9 +70,11 @@ object AppWatcher {
         ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
                 if (intent.action == Intent.ACTION_MANAGED_PROFILE_REMOVED) forget { withoutWork() }
-                changed()
+                // locking has to show at once
+                if (intent.action in PRIVATE) PrivateSpace.refresh(app) else changed()
             }
         }, IntentFilter().apply {
+            PRIVATE.forEach(::addAction)
             addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
             addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
             addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)

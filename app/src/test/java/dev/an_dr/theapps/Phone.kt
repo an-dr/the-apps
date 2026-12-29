@@ -55,9 +55,34 @@ object Phone {
         check(PictureBlur.on)
     }
 
+    /** A phone with a private space. Unlocking works at once unless [asks]. */
+    class Private(var apps: List<AppEntry> = emptyList(), var locked: Boolean = true, var hidden: Boolean = false, var exists: Boolean = true, var asks: Boolean = false) : PrivatePhone {
+        val user: UserHandle = UserHandle.getUserHandleForUid(11 * 100_000)
+        var reads = 0; var wanted: Boolean? = null; var broken = false
+        private fun sender(name: String) = android.app.PendingIntent.getActivity(ctx, 0, Intent(name), android.app.PendingIntent.FLAG_IMMUTABLE).intentSender
+        override fun user(ctx: Context) = user.takeIf { exists }
+        override fun locked(ctx: Context, user: UserHandle) = locked
+        override fun hidden(ctx: Context, user: UserHandle) = hidden
+        override fun lock(ctx: Context, user: UserHandle, locked: Boolean) { check(!broken); wanted = locked; if (!asks || locked) set(locked) }
+        fun set(to: Boolean) { locked = to; ctx.sendBroadcast(Intent(if (to) "android.intent.action.PROFILE_UNAVAILABLE" else "android.intent.action.PROFILE_AVAILABLE")) }
+        override fun apps(ctx: Context, user: UserHandle): List<AppEntry> { reads++; return apps }
+        override fun settings(ctx: Context) = if (broken) null else sender("private.settings")
+        override fun store(ctx: Context, user: UserHandle) = if (broken) null else sender("private.store")
+    }
+
+    fun privateSpace(vararg labels: String) = Private(labels.map { entry(it).copy(work = UserHandle.getUserHandleForUid(11 * 100_000)) }).also {
+        PrivateSpace.phone = it; AppWatcher.start(ctx); PrivateSpace.refresh(ctx); pass(50)
+    }
+
+    /** The Apps is the phone's home app. */
+    fun beHome() = handles(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), ActivityInfo().apply {
+        packageName = ctx.packageName; name = HomeActivity::class.java.name; applicationInfo = ctx.applicationInfo
+    })
+
     /** The app keeps its state in singletons for the life of the process; each test must start with a new one. */
     fun reset() {
         turn(0)
+        PrivateSpace.phone = PrivateSpace.phoneOf(); PrivateSpace.state = null
         ReflectionHelpers.setStaticField(dev.an_dr.theapps.data.StyleStore::class.java, "loaded", false)
         ReflectionHelpers.callInstanceMethod<Any>(dev.an_dr.theapps.data.StyleStore, "setBook", ReflectionHelpers.ClassParameter.from(dev.an_dr.theapps.data.StyleBook::class.java, dev.an_dr.theapps.data.StyleBook()))
         Weather.forecast = null; Weather.get = { throw java.io.IOException("no connection in tests") }

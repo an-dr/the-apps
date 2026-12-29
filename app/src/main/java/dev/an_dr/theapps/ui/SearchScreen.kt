@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.material3.Icon
@@ -91,6 +92,8 @@ fun SearchScreen(
     onLaunch: (AppEntry, Rect?) -> Unit,
     onMenu: (AppEntry, Rect?) -> Unit,
     onPlayStore: (query: String) -> Unit,
+    /** Opens the private space, or sets one up; null if the phone has no such thing. */
+    onPrivate: (() -> Unit)? = null,
     onClose: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -107,13 +110,15 @@ fun SearchScreen(
     }
     val typed = query.isNotBlank()
     val shown = if (typed) results else recent
-    val noMatch = typed && index != null && results.isEmpty()
+    // the only way in while it is hidden, so it is offered whether there is one or not
+    val toPrivate = onPrivate?.takeIf { query.trim().length >= 7 && "private space".startsWith(query.trim().lowercase()) }
+    val noMatch = toPrivate == null && typed && index != null && results.isEmpty()
 
     var firstBounds by remember { mutableStateOf<Rect?>(null) }
     val enter: () -> Unit = {
         if (typed) {
             val best = results.firstOrNull()
-            if (best != null) onLaunch(best, firstBounds) else if (noMatch) onPlayStore(query.trim())
+            if (best != null) onLaunch(best, firstBounds) else if (toPrivate != null) toPrivate() else if (noMatch) onPlayStore(query.trim())
         }
     }
 
@@ -162,20 +167,11 @@ fun SearchScreen(
                     onMenu = { onMenu(app, it) }
                 )
             }
+            if (toPrivate != null) item(key = "private", span = { GridItemSpan(maxLineSpan) }) {
+                WideRow(Icons.Rounded.Lock, "Private space: set up or open", toPrivate)
+            }
             if (typed) item(key = "store", span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onPlayStore(query.trim()) }
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                ) {
-                    Icon(Icons.Rounded.Shop, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Search Play Store for “${query.trim()}”", color = TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                WideRow(Icons.Rounded.Shop, "Search Play Store for “${query.trim()}”") { onPlayStore(query.trim()) }
             }
         }
 
@@ -193,7 +189,7 @@ fun SearchScreen(
             Spacer(Modifier.height(10.dp))
             SearchKeyboard(
                 enterLabel = if (noMatch) "Store" else "Open",
-                enterEnabled = typed && (results.isNotEmpty() || noMatch),
+                enterEnabled = typed && (results.isNotEmpty() || noMatch || toPrivate != null),
                 onKey = { c -> if (c != ' ' || (query.isNotEmpty() && !query.endsWith(' '))) query = (query + c).take(40) },
                 onBackspace = { query = query.dropLast(1) },
                 onEnter = enter,
@@ -201,6 +197,21 @@ fun SearchScreen(
             )
         }
     }
+}
+
+@Composable
+private fun WideRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) = Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier = Modifier
+        .fillMaxWidth()
+        .padding(top = 6.dp)
+        .clip(RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick)
+        .padding(horizontal = 12.dp, vertical = 12.dp)
+) {
+    Icon(icon, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+    Spacer(Modifier.width(12.dp))
+    Text(text, color = TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -273,7 +284,7 @@ private fun BlinkingCursor(text: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultCell(
+internal fun ResultCell(
     app: AppEntry,
     config: DrawerConfig,
     iconFor: (AppEntry) -> ImageBitmap,

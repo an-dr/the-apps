@@ -75,6 +75,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
@@ -370,6 +372,23 @@ fun DrawerScreen(
     var searchOpen by remember { mutableStateOf(false) }
     val searchScope = rememberCoroutineScope()
     val revealSearch: () -> Unit = { searchOpen = true }
+    // the private space: its page is open, or will be as soon as Android has unlocked it
+    val space = dev.an_dr.theapps.PrivateSpace.state
+    var privateOpen by remember { mutableStateOf(false) }
+    var privateAsked by remember { mutableStateOf(false) }
+    var privateMenu by remember { mutableStateOf<Pair<AppEntry, Rect?>?>(null) }
+    val openPrivate: () -> Unit = {
+        when {
+            space == null -> dev.an_dr.theapps.PrivateSpace.openSettings(context)
+            space.locked -> { privateAsked = true; dev.an_dr.theapps.PrivateSpace.lock(context, false) }
+            else -> privateOpen = true
+        }
+    }
+    LaunchedEffect(space?.locked) {
+        if (space == null || space.locked) { privateOpen = false; privateMenu = null }
+        else if (privateAsked) { privateOpen = true; searchOpen = false }
+        privateAsked = false
+    }
     LaunchedEffect(searchSignal) { if (searchSignal > 0) searchOpen = true }
     /** One of our own widgets being set up. */
     var settingUp by remember { mutableStateOf<Int?>(null) }
@@ -790,6 +809,8 @@ fun DrawerScreen(
                             }
                             Spacer(Modifier.width(4.dp))
                             if (!selectMode) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
+                            if (!selectMode && space != null && !(space.locked && space.hidden))
+                                barIcon(if (space.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (space.locked) "Unlock private space" else "Private space", openPrivate)
                             barIcon(Icons.Rounded.Shop, "Play Store") { openPlayStore("") }
                             Box {
                                 var barMenu by remember { mutableStateOf(false) }
@@ -975,7 +996,7 @@ fun DrawerScreen(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer { alpha = drawerAlpha }
-                        .then(if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier)
+                        .then(if (searchOpen || privateOpen) Modifier.clearAndSetSemantics {} else Modifier)
                 ) {
                 when (config.tabPosition) {
                     TabPosition.LEFT -> Row(Modifier.fillMaxSize()) { rail(); gridPane(Modifier.weight(1f).fillMaxHeight()) }
@@ -1001,7 +1022,26 @@ fun DrawerScreen(
                         },
                         onMenu = { app, r -> appMenuAnchor = r; appForMenu = app },
                         onPlayStore = openPlayStore,
+                        onPrivate = if (dev.an_dr.theapps.PrivateSpace.possible(context)) { { searchOpen = false; openPrivate() } } else null,
                         onClose = { searchOpen = false }
+                    )
+                }
+                AnimatedVisibility(
+                    visible = privateOpen,
+                    enter = if (config.inAppAnimations) fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 12 } else EnterTransition.None,
+                    // locked: gone at once
+                    exit = if (config.inAppAnimations && space?.locked == false) fadeOut(tween(120)) else ExitTransition.None
+                ) {
+                    PrivateScreen(
+                        apps = space?.apps,
+                        config = config,
+                        iconFor = iconFor,
+                        onLaunch = onLaunchApp,
+                        onMenu = { app, r -> privateMenu = app to r },
+                        onStore = { dev.an_dr.theapps.PrivateSpace.openStore(context) },
+                        onSettings = { dev.an_dr.theapps.PrivateSpace.openSettings(context) },
+                        onLock = { dev.an_dr.theapps.PrivateSpace.lock(context, true) },
+                        onClose = { privateOpen = false }
                     )
                 }
             }
@@ -1038,10 +1078,10 @@ fun DrawerScreen(
         }
     }
 
-    DrawerBack(active, selectMode, searchOpen, onDismiss = animatedDismiss, onLeaveEdit = exitSelect, onCloseSearch = { searchOpen = false })
+    DrawerBack(active, selectMode, searchOpen || privateOpen, onDismiss = animatedDismiss, onLeaveEdit = exitSelect, onCloseSearch = { searchOpen = false; privateOpen = false })
     LaunchedEffect(resetSignal) {
         if (resetSignal == 0) return@LaunchedEffect
-        exitSelect(); searchOpen = false; showSettings = false; showMovePicker = false; showAddCategory = false
+        exitSelect(); searchOpen = false; privateOpen = false; privateAsked = false; privateMenu = null; showSettings = false; showMovePicker = false; showAddCategory = false
         appForMenu = null; appToRename = null; homeWidgetsOf = null; groupMenuFor = null; categoryToManage = null; widgetPickerFor = null; openFolderId = null
         drag.reset(); draggingHome = false; pullPx = 0f; dismissPx = 0f
         swipeFlag[0] = false
@@ -1114,6 +1154,7 @@ fun DrawerScreen(
             onDismiss = { appForMenu = null }
         )
     }
+    privateMenu?.let { (app, at) -> PrivateAppMenu(app, iconFor(app), at, drawerBorder) { privateMenu = null } }
     homeWidgetsOf?.let { app ->
         AppWidgetsDialog(app, iconFor(app), drawerBorder, onPick = { homeWidgetsOf = null; onAddHomeWidget?.invoke(it) }, onDismiss = { homeWidgetsOf = null })
     }

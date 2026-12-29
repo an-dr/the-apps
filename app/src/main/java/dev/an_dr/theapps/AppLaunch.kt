@@ -42,7 +42,7 @@ private fun Activity.start(entry: AppEntry, opening: AppOpening) {
             getSystemService(LauncherApps::class.java)
                 .startMainActivity(ComponentName(entry.packageName, entry.activityName), entry.work, null, options)
         }.isSuccess
-        if (!opened) Toast.makeText(this, "Couldn't open the work app ${entry.label}", Toast.LENGTH_LONG).show()
+        if (!opened) Toast.makeText(this, "Couldn't open ${entry.label}", Toast.LENGTH_LONG).show()
         return
     }
     try {

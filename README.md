@@ -65,6 +65,7 @@ You need Android 8.0 or newer. To update by hand, install the newer APK over the
 - 🎨 **Styles:** 12 built in, from Monochrome to Glass and Terminal. Copy one, change it, and use it for icons, folders and widgets.
 - 🧩 **Its own widgets:** clock, weather, next events, quick controls and more, all in your style.
 - 🎬 **Animations that belong together:** apps open out of their icon, whatever its shape, and close back into it.
+- 🔒 **Private space:** a lock button in the drawer opens the apps of Android's private space, on a page of their own.
 - 🪟 **Split screen:** hold an app and choose **Open in split screen** to put it next to the one you were using.
 - 💾 **Backup:** export your setup to a file. It works on another phone too, but other apps' widgets have to be added again there.
 
@@ -77,6 +78,7 @@ Everything is in the app's settings, with a live preview. These parts need somet
 | Blur on the home screen               | Access to your wallpaper, through [Shizuku](https://shizuku.rikka.app/) or access to all files | Simply see-through                                  |
 | Weather widgets                       | Internet; the data comes from [Open-Meteo](https://open-meteo.com/)                            | No weather                                          |
 | Split screen                          | Accessibility or usage access, depending on the method you choose                              | Android decides, and often opens the app fullscreen |
+| Private space                         | Android 15, and The Apps as your default home app                                              | No lock button                                      |
 | Next events widget                    | Access to your calendar                                                                        | No events                                           |
 | Opening it with the assistant gesture | The Apps chosen as the phone's assistant app                                                   | Icon, tile or an automation app instead             |
 
