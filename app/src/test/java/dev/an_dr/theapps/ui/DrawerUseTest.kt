@@ -1,8 +1,6 @@
 package dev.an_dr.theapps.ui
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performTouchInput
 import dev.an_dr.theapps.HomeRole
 import dev.an_dr.theapps.Phone
@@ -67,8 +65,8 @@ class DrawerUseTest : DrawerTest() {
         p.asks = true; tapIcon("Unlock private space"); assertEquals(false, p.wanted); assertGone("Private space")
         p.set(false); settle(); assertShows("Private space"); assertShows("Bank"); assertShows("Diary")
         // nothing of the drawer shines through: below its two apps the page is as empty as the panel
-        val pic = ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].captureToImage().toPixelMap(); val row = (pic.height * 0.6f).toInt()
-        assertEquals(1, (pic.width / 4..pic.width * 3 / 4 step 5).map { pic[it, row] }.toSet().size)
+        val pic = ui.runOnUiThread<android.graphics.Bitmap> { val v = ui.activity.window.decorView; android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) } }
+        val row = (pic.height * 0.6f).toInt(); assertEquals(1, (pic.width / 4..pic.width * 3 / 4 step 5).map { pic.getPixel(it, row) }.toSet().size)
         tapIcon("Install private apps"); assertEquals("private.store", Phone.nextActivity()?.action); tapIcon("Private space settings"); assertEquals("private.settings", Phone.nextActivity()?.action)
         val before = config; tap("Diary"); assertEquals(listOf("Diary"), launched); assertEquals(before, config) // leaves no trace
         press(text("Bank")); assertShows("Uninstall"); assertGone("Add to home screen"); tap("App info"); assertGone("Uninstall")
