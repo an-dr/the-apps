@@ -778,7 +778,8 @@ fun DrawerScreen(
                                             else if (pullsBlocked()) Unit
                                             else if (total.y > deadZone) { dismissPx = (total.y - deadZone) * 0.6f; pullPx = 0f }
                                             else if (pullEnabledState.value && -total.y > deadZone) { pullPx = pulledUp(-total.y - deadZone); dismissPx = 0f }
-                                            if (onArea && !othersConsumed && (pullPx > 0f || dismissPx > 0f)) mine = true
+                                            // at once: a list too short to scroll would still take the finger as its own
+                                            if (onArea && !othersConsumed && !pullsBlocked() && (total.y > 0f || pullEnabledState.value)) mine = true
                                             if (mine) fin.consume()
                                         }
                                     }
