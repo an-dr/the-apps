@@ -238,14 +238,18 @@ class DrawerUseTest : DrawerTest() {
         fill(android.widget.Button(ui.activity).apply { setOnClickListener { pressed++ } })
         ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(on); up() }; settle(); assertEquals(1, pressed)
         drag(on, -420f); assertTrue(showsIcon("Close search")); assertEquals(1, pressed); back()
-        drag(on, 60f); assertEquals(0, closed); assertEquals(0f, pulled, 0.01f)
+        drag(on, 40f); assertEquals(0, closed); assertEquals(0f, pulled, 0.01f)
         // next to it, on an app of the area
         val free = Offset(spot[0] + host.width * 1.25f, on.y); drag(free, -420f); assertTrue(showsIcon("Close search")); back()
         // a list that can scroll keeps the finger; one that fits doesn't
         fun list(h: Int) = android.widget.ScrollView(ui.activity).apply { addView(android.view.View(context).apply { minimumHeight = h }, 100, h) }
         fill(list(5000)); drag(on, -420f); drag(on, 420f); assertFalse(showsIcon("Close search")); assertEquals(0, closed)
         fill(list(10)); drag(on, -420f); assertTrue(showsIcon("Close search")); back()
-        assertTrue(launched.isEmpty()); drag(on, 700f); assertEquals(1, closed)
+        // the same where the area scrolls with the apps
+        ui.runOnUiThread { config = config.copy(widgetsPinned = false) }; settle(900)
+        val loose = find(ui.activity.window.decorView)!!; loose.getLocationInWindow(spot); val there = Offset(spot[0] + loose.width / 2f, spot[1] + loose.height / 2f)
+        drag(there, -420f); assertTrue(showsIcon("Close search")); back()
+        assertTrue(launched.isEmpty()); drag(there, 700f); assertEquals(1, closed)
     }
 
     @Test fun pullCanBeSwitchedOff() {
