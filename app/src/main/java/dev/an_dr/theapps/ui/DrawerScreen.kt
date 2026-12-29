@@ -400,19 +400,30 @@ fun DrawerScreen(
     val density = LocalDensity.current
     val pullThreshold = with(density) { 72.dp.toPx() }
     // finger travel -> how far the drawer lifts; it stops a little past the point where release opens search
-    val pulledUp: (Float) -> Float = { (it * 0.6f).coerceIn(0f, pullThreshold * 1.4f) }
+    // (or, much further up, the private space: nearly half the screen, so that it never happens by accident)
+    val privateThreshold = with(density) { maxOf(pullThreshold * 1.4f, (LocalConfiguration.current.screenHeightDp.dp.toPx() * 0.45f - 24.dp.toPx()) * 0.6f) }
+    // where the user wants no trace of it, there is none here either
+    val pullPrivate = config.pullToPrivate && space != null && !(space.locked && space.hidden)
+    val privateAt = rememberUpdatedState(if (pullPrivate) privateThreshold else null)
+    val pulledUp: (Float) -> Float = { (it * 0.6f).coerceIn(0f, privateAt.value?.times(1.1f) ?: (pullThreshold * 1.4f)) }
+    val searchPull = rememberUpdatedState(config.pullToSearch)
     val pullHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     LaunchedEffect(Unit) {
         snapshotFlow { pullPx >= pullThreshold }.collect {
-            if (it) pullHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            if (it && searchPull.value) pullHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { privateAt.value?.let { pullPx >= it } == true }.collect {
+            if (it) pullHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         }
     }
     val dismissThreshold = with(density) { 110.dp.toPx() }
-    val pullEnabled = !searchOpen && !privateOpen && !selectMode && config.pullToSearch
+    val pullEnabled = !searchOpen && !privateOpen && !selectMode && (config.pullToSearch || pullPrivate)
     val pullEnabledState = rememberUpdatedState(pullEnabled)
     val dismissRef = remember { arrayOfNulls<() -> Unit>(1) }
     val releasePull: () -> Unit = {
-        if (pullPx >= pullThreshold) revealSearch()
+        if (pullPrivate && pullPx >= privateThreshold) openPrivate() else if (config.pullToSearch && pullPx >= pullThreshold) revealSearch()
         val from = pullPx
         searchScope.launch { animate(from, 0f, animationSpec = spring(stiffness = 600f)) { v, _ -> pullPx = v } }
     }
@@ -578,7 +589,7 @@ fun DrawerScreen(
         val padTop = bars.calculateTopPadding() + mTop
         val padBottom = bars.calculateBottomPadding() + mBottom
         val panelShape = RoundedCornerShape(config.cornerRadius.dp)
-        PullHint({ pullPx }, pullThreshold, Modifier.fillMaxSize().padding(start = padStart, end = padEnd, bottom = padBottom))
+        PullHint({ pullPx }, pullThreshold.takeIf { config.pullToSearch }, privateAt.value, Modifier.fillMaxSize().padding(start = padStart, end = padEnd, bottom = padBottom))
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -808,10 +819,10 @@ fun DrawerScreen(
                                 }
                             }
                             Spacer(Modifier.width(4.dp))
-                            if (!selectMode) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
-                            if (!selectMode && space != null && !(space.locked && space.hidden))
+                            if (!selectMode && config.searchButton) barIcon(Icons.Rounded.Search, "Search") { revealSearch() }
+                            if (!selectMode && config.privateButton && space != null && !(space.locked && space.hidden))
                                 barIcon(if (space.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (space.locked) "Unlock private space" else "Private space", openPrivate)
-                            barIcon(Icons.Rounded.Shop, "Play Store") { openPlayStore("") }
+                            if (config.storeButton) barIcon(Icons.Rounded.Shop, "Play Store") { openPlayStore("") }
                             Box {
                                 var barMenu by remember { mutableStateOf(false) }
                                 barIcon(Icons.Rounded.MoreVert, "More") { barMenu = true }
@@ -1349,11 +1360,14 @@ fun DrawerScreen(
 
 /** Shown in the gap that opens under the drawer while it is being pulled up. */
 @Composable
-private fun PullHint(pulled: () -> Float, threshold: Float, modifier: Modifier) {
+/** Where releasing opens the search, and further up the private space; null = not there. */
+private fun PullHint(pulled: () -> Float, searchAt: Float?, privateAt: Float?, modifier: Modifier) {
     val px = pulled()
     if (px <= 0.5f) return
-    val prog = (px / threshold).coerceIn(0f, 1f)
+    val prog = (px / (searchAt ?: privateAt ?: return)).coerceIn(0f, 1f)
     val ready = prog >= 1f
+    // on the way there it stays with the search: others may be looking
+    val toPrivate = privateAt != null && (searchAt == null || px >= privateAt)
     Box(modifier, contentAlignment = Alignment.BottomCenter) {
         Box(
             contentAlignment = Alignment.Center,
@@ -1367,9 +1381,9 @@ private fun PullHint(pulled: () -> Float, threshold: Float, modifier: Modifier) 
                     .background(CardBg)
                     .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
-                Icon(Icons.Rounded.Search, null, tint = if (ready) Accent else TextSecondary, modifier = Modifier.size(18.dp))
+                Icon(if (toPrivate) Icons.Rounded.Lock else Icons.Rounded.Search, null, tint = if (ready) Accent else TextSecondary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (ready) "Release to search" else "Pull up to search", color = TextPrimary, fontSize = 13.sp)
+                Text((if (ready) "Release" else "Pull up") + if (toPrivate) " for private space" else " to search", color = TextPrimary, fontSize = 13.sp)
             }
         }
     }

@@ -89,7 +89,9 @@ class SettingsTest : DrawerTest() {
     }
 
     @Test fun searchWidgetsAndAppsPages() {
-        settings("Search"); toggle("Drawer keyboard"); toggle("Pull up to search"); assertFalse(config.inAppKeyboard || config.pullToSearch)
+        settings("Search & buttons"); assertGone("Lock button"); toggle("Drawer keyboard"); toggle("Pull up to search"); assertFalse(config.inAppKeyboard || config.pullToSearch)
+        assertGone("The search now only opens from a search widget."); toggle("Search button"); toggle("Play Store button"); assertFalse(config.searchButton || config.storeButton); assertShows("The search now only opens from a search widget.")
+        Phone.privateSpace(); goTo("Search & buttons"); toggle("Lock button"); toggle("Pull up much further"); assertFalse(config.privateButton || config.pullToPrivate); assertShows("Only works while The Apps is your default home app.")
         goTo("Widgets & favourites"); choose("Area", "Band"); toggle("Pinned"); choose("Default position", "Below the apps"); choose("Default height", "4 rows")
         assertEquals(DashStyle.BAND, config.dashStyle); assertTrue(config.widgetsPinned && config.dashAtBottom); assertEquals(4, config.dashRows)
         goTo("Apps & groups"); toggle("Auto-group apps"); choose("Sort", "Manual"); assertEquals(SortMode.MANUAL, config.sortMode)

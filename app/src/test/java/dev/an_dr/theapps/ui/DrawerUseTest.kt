@@ -190,6 +190,32 @@ class DrawerUseTest : DrawerTest() {
         back(); assertFalse(showsIcon("Close search"))
     }
 
+    @Test fun pullingMuchFurtherOpensThePrivateSpace() {
+        val p = Phone.privateSpace("Diary"); config = config.copy(tabPosition = TabPosition.BOTTOM); open()
+        fun up(dp: Float, back: Float = 0f): String {
+            var hint = ""; val at = centre(icon("Social")); val root = ui.onAllNodes(androidx.compose.ui.test.isRoot())[0]
+            root.performTouchInput { down(at); glide(at, at - Offset(0f, dp * 2), 30); if (back > 0f) glide(at - Offset(0f, dp * 2), at - Offset(0f, (dp - back) * 2), 20) }
+            ui.waitForIdle(); hint = screenText(); root.performTouchInput { up() }; settle(900); return hint
+        }
+        // as far as before it is the search, and nothing tells of the other one
+        assertTrue(up(300f).let { "Release to search" in it && "for private" !in it }); assertTrue(showsIcon("Close search")); back(); assertEquals(null, p.wanted)
+        assertTrue("Release for private space" in up(480f)); assertEquals(false, p.wanted); assertShows("Diary"); assertFalse(showsIcon("Close search")); back()
+        // back down a bit: the search again
+        assertTrue("Release to search" in up(480f, back = 180f)); assertTrue(showsIcon("Close search")); back()
+        // each can be switched off
+        config = config.copy(pullToSearch = false); settle(); assertTrue("Pull up for private space" in up(200f)); assertFalse(showsIcon("Close search")); assertGone("Diary")
+        up(480f); assertShows("Diary"); back()
+        config = config.copy(pullToSearch = true, pullToPrivate = false); settle(); assertTrue("Release to search" in up(480f)); assertTrue(showsIcon("Close search")); back()
+        // hidden: no trace
+        config = config.copy(pullToPrivate = true); p.hidden = true; p.set(true); settle(); assertTrue("Release to search" in up(480f)); assertTrue(showsIcon("Close search")); back(); assertGone("Diary")
+    }
+
+    @Test fun theButtonsCanBeSwitchedOff() {
+        Phone.privateSpace("Diary"); open(); for (b in listOf("Search", "Unlock private space", "Play Store")) assertTrue(showsIcon(b))
+        config = config.copy(searchButton = false, privateButton = false, storeButton = false); settle(); for (b in listOf("Search", "Unlock private space", "Play Store")) assertFalse(showsIcon(b))
+        assertTrue(showsIcon("More"))
+    }
+
     @Test fun pullCanBeSwitchedOff() {
         config = config.copy(pullToSearch = false); open()
         swipe(icon("Radio"), Offset(0f, -420f), 20)
