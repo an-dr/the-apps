@@ -94,30 +94,55 @@ internal object WidgetPlates {
 
     /** Some points of that, to see whether a widget has changed more than its text. */
     private class Sample(val w: Int, val h: Int, val points: IntArray) {
-        fun like(o: Sample) = w == o.w && h == o.h && points.indices.count { a -> abs((points[a] ushr 24) - (o.points[a] ushr 24)) > 40 || !alike(points[a], o.points[a], 12) } <= points.size * 0.12f
+        fun like(o: Sample) = same(o, 40, 12, 0.12f)
+        /** Nothing moves on it, other than something small like the seconds of a clock. */
+        fun still(o: Sample) = same(o, 6, 6, 0.03f)
+        private fun same(o: Sample, alpha: Int, colour: Int, but: Float) =
+            w == o.w && h == o.h && points.indices.count { a -> abs((points[a] ushr 24) - (o.points[a] ushr 24)) > alpha || !alike(points[a], o.points[a], colour) } <= points.size * but
     }
+    private fun sample(b: Bitmap) = Sample(b.width, b.height, IntArray(1024) { b.getPixel((it % 32 * 2 + 1) * b.width / 64, (it / 32 * 2 + 1) * b.height / 64) })
+    private fun drawnAlone(view: View) = alone(view)?.let { b -> sample(b).also { b.recycle() } }
+    private fun pressed(v: View): Boolean = v.isPressed || (v is android.view.ViewGroup && (0 until v.childCount).any { pressed(v.getChildAt(it)) })
     private val drawn = HashMap<Int, Sample>()
 
     /**
      * Looks at widget [id], which has to be on the screen with nothing over it. If its background [isVeiled], or the
      * wallpaper picture is behind it, the screen doesn't show what the widget itself looks like: it is seen without that
      * for a moment, but only if it has changed.
+     *
+     * A picture counts only if the widget was still before and after it: a touch leaves a circle of another colour that
+     * grows and fades, which would be taken for a background. What was found before stays until then.
      */
     suspend fun look(id: Int, view: View, isVeiled: Boolean) {
-        val now = alone(view)?.let { b -> Sample(b.width, b.height, IntArray(1024) { b.getPixel((it % 32 * 2 + 1) * b.width / 64, (it / 32 * 2 + 1) * b.height / 64) }).also { b.recycle() } }
+        var now = drawnAlone(view)
         if (id in found && (now == null || drawn[id]?.like(now) == true)) return
-        val hidden = isVeiled || id in edges || dev.an_dr.theapps.PictureBlur.on
-        try {
-            if (hidden) { bare[id] = true; delay(150) }
-            val b = picture(view) ?: return
-            if (hidden) bare.remove(id) // no need to wait for the thinking
+        for (left in TRIES downTo 0) {
+            if (left < TRIES) { delay(400); now = drawnAlone(view) }
+            val hidden = isVeiled || id in edges || dev.an_dr.theapps.PictureBlur.on
+            val first = picture(view) ?: return
+            val before = sample(first); first.recycle()
+            delay(200)
+            var b = picture(view) ?: return
+            // some widgets never rest: those are taken as they are in the end
+            if (left > 0 && (pressed(view) || !sample(b).still(before))) { b.recycle(); continue }
+            if (hidden) {
+                b.recycle()
+                b = try { bare[id] = true; delay(150); picture(view) } finally { bare.remove(id) } ?: return
+                if (left > 0) {
+                    delay(150)
+                    val after = picture(view)?.let { a -> sample(a).also { a.recycle() } }
+                    if (pressed(view) || after?.still(before) == false) { b.recycle(); continue }
+                }
+            }
             found[id] = withContext(Dispatchers.Default) {
                 val all = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
                 shapeOf(b.width, b.height, all).also { b.recycle() }
             }
-            if (now != null) drawn[id] = now else drawn.remove(id)
-        } finally { bare.remove(id) }
+            now?.let { drawn[id] = it } ?: drawn.remove(id)
+            return
+        }
     }
+    private const val TRIES = 5
 
     private suspend fun picture(view: View): Bitmap? {
         val window = chain(view.context).filterIsInstance<Activity>().firstOrNull()?.window ?: return null
