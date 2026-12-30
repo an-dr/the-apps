@@ -611,6 +611,27 @@ class HomeScreenTest : ScreenTest() {
         change { config = config.copy(folderView = config.folderView!!.copy(blur = 0)) }; assertTrue(glass().none { it.at.width > size.width / 2 })
     }
 
+    @Test fun aTouchIsNotTakenForABackground() {
+        val copy = WidgetPlates.copy; val alone = WidgetPlates.alone; WidgetPlates.found.clear(); val seen = mutableListOf<Boolean>(); var back = 20
+        // which of the next pictures have the circle of a touch in them, and how far it is
+        val circles = ArrayDeque<Float>()
+        WidgetPlates.copy = { _, at, done -> done(widgetPicture(at.width(), at.height(), 255, back).also { b ->
+            val r = circles.removeFirstOrNull() ?: 0f; seen += r > 0f
+            if (r > 0f) android.graphics.Canvas(b).drawCircle(b.width * 0.4f, b.height * 0.6f, b.width * r, android.graphics.Paint().apply { color = android.graphics.Color.rgb(back + 30, back + 30, back + 30) })
+        }) }
+        WidgetPlates.alone = { v -> widgetPicture(v.width, v.height, 255, back) }
+        try {
+            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); layout = layout.withBlur(5, dev.an_dr.theapps.data.WidgetBlur(outline = 1f))
+            fun look(c: Int) { for (i in 1..60) { if (WidgetPlates.found[5]?.colours?.firstOrNull()?.let { alike(it, android.graphics.Color.rgb(c, c, c), 3) } == true && WidgetPlates.bare.isEmpty()) break; Thread.sleep(20); go(400) }; assertEquals(1, WidgetPlates.found[5]!!.colours.size); assertTrue(alike(WidgetPlates.found[5]!!.colours[0], android.graphics.Color.rgb(c, c, c), 3)) }
+            circles += listOf(0.2f, 0.35f); open(); look(20); assertEquals(listOf(true, true), seen.take(2)); assertTrue(seen.size > 3)
+            for (i in 1..40) { if (5 in WidgetPlates.edges) break; Thread.sleep(20); go(400) }; assertTrue(5 in WidgetPlates.edges)
+            // it starts just when the widget is shown as it is
+            seen.clear(); back = 90; circles += listOf(0f, 0f, 0.3f, 0.45f); ui.runOnUiThread { WidgetPlates.changed(5) }; look(90); assertTrue(seen.size >= 8)
+            // one that never rests is taken as it is in the end
+            seen.clear(); back = 150; repeat(200) { circles += if (it % 2 == 0) 0f else 0.1f }; ui.runOnUiThread { WidgetPlates.changed(5) }; look(150)
+        } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
+    }
+
     @Test fun otherAppsWidgetsCanFollowTheStyle() {
         val s = dev.an_dr.theapps.data.BuiltInStyles.first { it.id == "glass" }; val own = dev.an_dr.theapps.data.WidgetBlur(radius = 5, solid = 70)
         assertEquals(own, own.with(s)); own.copy(styled = true).with(s).run { assertEquals(24, radius); assertEquals(16, solid); assertEquals(0.6f, outline, 0f) }
