@@ -437,7 +437,7 @@ fun SwipePreview(config: DrawerConfig, apps: List<AppEntry>) {
                 PreviewIcons(apps.drop(page * 9).ifEmpty { apps }, 3 + page, iconFor)
             }
         }
-        Canvas(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 14.dp).fillMaxWidth().height(12.dp)) {
+        if (!config.pageBarHides) Canvas(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 14.dp).fillMaxWidth().height(12.dp)) {
             pageBar(config.pageLook, 2, ramp(phase.value, 0.15f, 0.4f) - ramp(phase.value, 0.65f, 0.9f), 0f, false)
         }
     }
