@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.core.view.drawToBitmap
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.window.PopupProperties
 import dev.an_dr.theapps.data.BlurArea
 import dev.an_dr.theapps.data.WidgetBlur
@@ -94,7 +95,9 @@ internal object WidgetPlates {
 
     /** Some points of that, to see whether a widget has changed more than its text. */
     private class Sample(val w: Int, val h: Int, val points: IntArray) {
-        fun like(o: Sample) = same(o, 40, 12, 0.12f)
+        fun like(o: Sample) = same(o, 40, 12, 0.12f) && points.indices.count { abs((points[it] ushr 24) - (o.points[it] ushr 24)) > 40 } <= points.size * 0.05f
+        /** Something else is there where the widget itself ([alone]) has nothing: the sheet of an app that opens, say. */
+        fun covered(alone: Sample) = w == alone.w && h == alone.h && points.indices.count { (alone.points[it] ushr 24) < 8 && (points[it] ushr 24) > 60 } > points.size * 0.02f
         /** Nothing moves on it, other than something small like the seconds of a clock. */
         fun still(o: Sample) = same(o, 6, 6, 0.03f)
         private fun same(o: Sample, alpha: Int, colour: Int, but: Float) =
@@ -134,6 +137,7 @@ internal object WidgetPlates {
                     if (pressed(view) || after?.still(before) == false) { b.recycle(); continue }
                 }
             }
+            if (left > 0 && now?.let { sample(b).covered(it) } == true) { b.recycle(); continue }
             found[id] = withContext(Dispatchers.Default) {
                 val all = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
                 shapeOf(b.width, b.height, all).also { b.recycle() }
@@ -165,14 +169,16 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
     val rest by rememberUpdatedState(atRest)
     val needed = look || (blur.radius > 0 && blur.area == BlurArea.BACKGROUND) || blur.solid < 100 || blur.outline > 0f
     val solid by rememberUpdatedState(blur.solid)
-    if (needed) LaunchedEffect(id) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // Out of sight, the window keeps its last picture: often the sheet of the app that was opened, over everything
+    if (needed) LaunchedEffect(id, owner) { owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
         snapshotFlow { rest() to WidgetPlates.version(id) }.collectLatest { (still, _) ->
             if (!still) return@collectLatest
             // widgets draw late, and some change all the time
             delay(if (WidgetPlates.found[id] == null) 300 else 1200)
             view()?.let { WidgetPlates.look(id, it, solid < 100) }
         }
-    }
+    } }
     val plate = WidgetPlates.found[id]
     val veil = remember(plate, blur.solid) { Veil.of(plate, blur.solid / 100f) }
     val on = blur.radius > 0 && (blur.area == BlurArea.ALL || (plate != null && (plate.through || veil != null)))

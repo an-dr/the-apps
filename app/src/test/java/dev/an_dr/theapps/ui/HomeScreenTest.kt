@@ -632,6 +632,23 @@ class HomeScreenTest : ScreenTest() {
         } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
     }
 
+    @Test fun theSheetOfAnOpeningAppIsNotTakenForABackground() {
+        val copy = WidgetPlates.copy; val alone = WidgetPlates.alone; WidgetPlates.found.clear(); var looks = 0; var sheets = 0; var back = 20
+        WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), 255, back).also { if (sheets-- > 0) it.eraseColor(android.graphics.Color.rgb(back, back, back)) }) }
+        WidgetPlates.alone = { v -> widgetPicture(v.width, v.height, 255, back) }
+        try {
+            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); layout = layout.withBlur(5, dev.an_dr.theapps.data.WidgetBlur(outline = 1f))
+            fun look(c: Int) {
+                for (i in 1..60) { if (WidgetPlates.found[5]?.colours?.firstOrNull()?.let { alike(it, android.graphics.Color.rgb(c, c, c), 3) } == true && WidgetPlates.bare.isEmpty()) break; Thread.sleep(20); go(400) }
+                val o = WidgetPlates.found[5]!!.outline; assertEquals(0, o.alphaAt(3, o.height / 2)); assertEquals(255, o.alphaAt(o.width / 2, o.height / 2))
+            }
+            sheets = 4; open(); look(20); assertTrue(looks >= 6)
+            // nor is it looked at while another app is in front
+            ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); go(1500); looks = 0; back = 90; ui.runOnUiThread { WidgetPlates.changed(5) }; go(4000); assertEquals(0, looks)
+            ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); look(90); assertTrue(looks > 0)
+        } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
+    }
+
     @Test fun otherAppsWidgetsCanFollowTheStyle() {
         val s = dev.an_dr.theapps.data.BuiltInStyles.first { it.id == "glass" }; val own = dev.an_dr.theapps.data.WidgetBlur(radius = 5, solid = 70)
         assertEquals(own, own.with(s)); own.copy(styled = true).with(s).run { assertEquals(24, radius); assertEquals(16, solid); assertEquals(0.6f, outline, 0f) }
