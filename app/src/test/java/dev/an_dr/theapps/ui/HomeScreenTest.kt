@@ -126,7 +126,7 @@ class HomeScreenTest : ScreenTest() {
         drag(onBar(1), Offset(0f, -900f)); assertTrue(slide.open); assertTrue(launched.isEmpty())
     }
 
-    @Test fun aHiddenPageIndicatorWorksAllTheSame() {
+    @Test fun thePageIndicatorHidesByItself() {
         three(); config = config.copy(pageBarHides = true); open()
         /** How many bright points there are where the indicator is. */
         fun seen(): Int {
@@ -134,8 +134,13 @@ class HomeScreenTest : ScreenTest() {
             ui.runOnUiThread { val v = ui.activity.window.decorView; val p = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(p)); for (x in b.left.toInt() until b.right.toInt()) if (android.graphics.Color.alpha(p.getPixel(x, b.center.y.toInt())) > 60 && android.graphics.Color.red(p.getPixel(x, b.center.y.toInt())) > 60) n++ }
             return n
         }
-        assertEquals(0, seen()); screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(2)) }; go(); assertTrue(here("Bank")); assertTrue(seen() > 100)
-        screen().performTouchInput { up() }; go(2000); assertEquals(0, seen()); touch { click(onBar(1)) }; assertTrue(here("Radio"))
+        go(2500); assertEquals(0, seen())
+        // it comes with a swipe, stays as long as the finger does something, and goes a moment later
+        val mid = Offset(size.width / 2, size.height / 2); drag(mid, Offset(-500f, 0f)); assertTrue(here("Radio")); assertTrue(seen() > 100); go(2500); assertEquals(0, seen())
+        screen().performTouchInput { down(onBar(1)) }; go(3000); assertTrue(seen() > 100); screen().performTouchInput { up() }; go(3000); assertEquals(0, seen()); assertGone("Name of page 3")
+        if (shows("Name of page 2")) { pressInDialog("Cancel"); go(2500) }
+        screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(2)) }; go(); assertTrue(here("Bank")); assertTrue(seen() > 100)
+        screen().performTouchInput { up() }; go(2500); assertEquals(0, seen()); touch { click(onBar(1)) }; assertTrue(here("Radio"))
         go(2000); hold(onBar(1)); assertShows("Name of page 2"); pressInDialog("Cancel"); change { config = config.copy(pageBarHides = false) }; go(); assertTrue(seen() > 100)
     }
 

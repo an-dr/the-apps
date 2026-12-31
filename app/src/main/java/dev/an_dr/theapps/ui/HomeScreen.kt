@@ -95,6 +95,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
@@ -656,6 +657,14 @@ fun HomeScreen(
     /** It says which page it is at, and does so for a moment after it was let go. */
     var barTells by remember { mutableStateOf(false) }
     LaunchedEffect(barTells, barHeld) { if (barTells && !barHeld) { delay(700); barTells = false } }
+    /** With auto-hide: pages move or the indicator is touched, or did so a moment ago. */
+    var barUsed by remember { mutableStateOf(true) }
+    LaunchedEffect(config.pageBarHides) {
+        if (config.pageBarHides) snapshotFlow { pager.position to barHeld }.collectLatest { (_, held) ->
+            barUsed = true
+            if (!held) { delay(1200); barUsed = false }
+        }
+    }
     var naming by remember { mutableStateOf<Int?>(null) }
     fun goTo(page: Int) { barTells = true; scope.launch { pager.animateScrollToPage(page, stiffness = 600f) } }
 
@@ -1057,7 +1066,7 @@ fun HomeScreen(
             if (pageCount > 1) {
                 val upwards = turn != Turn.NONE
                 val thick = animateFloatAsState(if (barHeld) 1f else 0f, label = "bar")
-                val seen = animateFloatAsState(if (!config.pageBarHides || barHeld || barTells) 1f else 0f, label = "bar seen")
+                val seen = animateFloatAsState(if (!config.pageBarHides || barUsed) 1f else 0f, label = "bar seen")
                 val b = geo.bar
                 // it goes along with the finger, without composing anything
                 Canvas(

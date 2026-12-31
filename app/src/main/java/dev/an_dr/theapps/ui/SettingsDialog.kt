@@ -142,7 +142,7 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.PANEL -> when (c.background) { BackgroundMode.NONE -> "Nothing behind it"; BackgroundMode.DIM -> "Dimmed behind"; BackgroundMode.BLUR -> "Blurred and dimmed behind" }
     SettingsPage.MOTION -> if (c.animation != OpenAnimation.NONE && c.inAppAnimations) "On" else if (c.animation == OpenAnimation.NONE && !c.inAppAnimations) "Off" else "Partly on"
     SettingsPage.OPENING -> if (c.inAppAnimations) openingName(c.appOpening) else "Animations are off"
-    SettingsPage.HOME_SWIPE -> "${prettyEnum(c.pageLook)}${if (c.pageBarHides) " (hidden)" else ""}, ${if (c.inAppAnimations) "swipes: ${swipeName(c.pageTransition).lowercase()}" else "animations are off"}"
+    SettingsPage.HOME_SWIPE -> "${prettyEnum(c.pageLook)}${if (c.pageBarHides) " (auto-hide)" else ""}, ${if (c.inAppAnimations) "swipes: ${swipeName(c.pageTransition).lowercase()}" else "animations are off"}"
     SettingsPage.TAPS -> StyleStore.book.opens.size.let { if (it == 0) "The usual apps" else if (it == 1) "1 choice of your own" else "$it choices of your own" }
     SettingsPage.SPLIT -> splitName(c.splitMethod)
     SettingsPage.WALLPAPER -> when (dev.an_dr.theapps.PictureBlur.state) {
@@ -543,7 +543,7 @@ private fun OpeningPage(c: DrawerConfig, homeOn: Boolean, set: (DrawerConfig) ->
 private fun SwipePage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Page indicator") {
         PageLookRow(c.pageLook) { set(c.copy(pageLook = it)) }
-        ToggleRow("Hide until touched", "It works in its place all the same", c.pageBarHides) { set(c.copy(pageBarHides = it)) }
+        ToggleRow("Auto-hide", "Shown while you swipe or touch it, then fades out. Its place still works", c.pageBarHides) { set(c.copy(pageBarHides = it)) }
         Hint("Tap it to go to a page or slide along it. Hold it on the current page to give that a name.")
     }
     if (!c.inAppAnimations) AnimationsOff(c, set) else Card("Swiping between pages") {
