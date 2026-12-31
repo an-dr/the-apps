@@ -114,7 +114,7 @@ class ScreenshotsTest : DrawerTest() {
         open(); shoot("drawer"); tap("Trip"); shoot("folder-open"); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(); tapIcon("More"); tap("Settings"); shoot("settings")
         page("Icons"); shoot("icons"); tapIcon("Back")
         page("Colours"); tap("Accent"); shoot("colours-fixed"); tap("Wallpaper"); shoot("colours-wallpaper"); tap("Custom"); shoot("colours-custom"); tapIcon("Back")
-        page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Page swipes"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); config = config.copy(marginsLandscape = dev.an_dr.theapps.data.Margins(60, 16, 8), dash = listOf(dev.an_dr.theapps.data.DashItem("w", "all", widgetId = 9, w = 4), dev.an_dr.theapps.data.DashItem("a", "all", appKey = apps[0].key(), y = 1)), widgetsPinned = true); settle(900); topText("Side margin in landscape").performScrollTo(); shoot("panel")
+        page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Pages"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); config = config.copy(marginsLandscape = dev.an_dr.theapps.data.Margins(60, 16, 8), dash = listOf(dev.an_dr.theapps.data.DashItem("w", "all", widgetId = 9, w = 4), dev.an_dr.theapps.data.DashItem("a", "all", appKey = apps[0].key(), y = 1)), widgetsPinned = true); settle(900); topText("Side margin in landscape").performScrollTo(); shoot("panel")
     }
 
     @Test fun homeScreen() = home("home")
