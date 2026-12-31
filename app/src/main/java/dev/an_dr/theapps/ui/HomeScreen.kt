@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Settings
@@ -93,7 +94,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -148,6 +153,14 @@ private class HomeGeometry(private val upGrid: Rect, private val upDock: Rect, v
     fun box(i: HomeItem): Rect = if (i.page == DOCK) rect(i) else held.now(held.portrait(rect(i)).let {
         Rect(maxOf(it.left, upGrid.left + inset), it.top, minOf(it.right, upGrid.right - inset), it.bottom)
     })
+
+    /** The page indicator, between grid and dock: in line with the outermost icons of the dock. */
+    private val upBar = ((slot - icon) / 2).coerceAtLeast(0f).let { Rect(upDock.left + it, upDock.top - 7 * gap, upDock.right - it, upDock.top) }
+    val bar = held.now(upBar)
+    /** How far along the indicator, from 0 to 1: from the left, or from the bottom with the phone on its side. */
+    fun alongBar(p: Offset) = (if (held.turn == Turn.NONE) (p.x - bar.left) / bar.width else (bar.bottom - p.y) / bar.height).coerceIn(0f, 1f)
+    /** A little more than what is seen of it. */
+    fun onBar(p: Offset) = held.portrait(p).y.let { it > upBar.top - 1.5f * gap && it < upBar.bottom + 2 * gap }
 
     fun hit(p: Offset, page: Int): HomeItem? =
         layout.items.firstOrNull { (it.page == page || it.page == DOCK) && rect(it).contains(p) }
@@ -362,7 +375,7 @@ fun HomeScreen(
             HomeGeometry(Rect(start, top + less, start + across, bottom - less), dock, shown, held, config.iconSize.dp.toPx(), 4.dp.toPx())
         }
     }
-    /** Between the grid and the dock: the page dots. */
+    /** Between the grid and the dock: where the page indicator starts. */
     val dotsAt = held.upright.height - navBottom - with(density) { (8 + config.iconSize + 28 + 17).dp.toPx() }
     // On its side, the phone has the dock next to the pages. They end there, so none passes over it.
     val pagesIn = if (turn == Turn.NONE) null else with(density) { dotsAt - 6.dp.toPx() }.let { end ->
@@ -638,6 +651,14 @@ fun HomeScreen(
     BackHandler { if (resizing != null) resizing = null else scope.launch { pager.animateScrollToPage(0) } }
 
     // ---- gestures
+    /** A finger is on the page indicator. */
+    var barHeld by remember { mutableStateOf(false) }
+    /** It says which page it is at, and does so for a moment after it was let go. */
+    var barTells by remember { mutableStateOf(false) }
+    LaunchedEffect(barTells, barHeld) { if (barTells && !barHeld) { delay(700); barTells = false } }
+    var naming by remember { mutableStateOf<Int?>(null) }
+    fun goTo(page: Int) { barTells = true; scope.launch { pager.animateScrollToPage(page, stiffness = 600f) } }
+
     val gestures = Modifier.pointerInput(Unit) {
         val handle = 26.dp.toPx()
         awaitEachGesture {
@@ -700,7 +721,26 @@ fun HomeScreen(
                 resizing = null
             }
 
-            val hit = geoNow.hit(start, pager.currentPage)
+            // the page indicator: the page there, if the finger is on it
+            val here = pager.currentPage
+            val onBar = if (currentPageCount > 1 && drag == null && geoNow.onBar(start)) pageAlong(geoNow.alongBar(start), currentPageCount) else null
+            if (onBar != null) { down.consume(); barHeld = true }
+            fun goesAlong(by: Offset) = if (geoNow.held.turn == Turn.NONE) abs(by.x) > abs(by.y) else abs(by.y) > abs(by.x)
+            /** Page by page, as the finger gets to them. */
+            suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.travel(from: Int, begun: Boolean): Boolean {
+                var last = from; var slides = begun
+                fun to(p: Offset) {
+                    val page = pageAlong(geoNow.alongBar(p), currentPageCount, last)
+                    if (page != last) { last = page; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); goTo(page) }
+                }
+                val finished = follow { p, _, _ ->
+                    if ((p - start).getDistance() > viewConfiguration.touchSlop) slides = true
+                    if (slides) to(p)
+                }
+                return finished && !slides
+            }
+
+            val hit = if (onBar != null) null else geoNow.hit(start, pager.currentPage)
             val scrollsItself = hit != null && hit.isWidget && widgetViews[hit.widgetId]?.scrollsVertically() == true
             if (hit != null && !hit.isWidget) pressed = hit.id
             var moved: Offset? = null
@@ -715,7 +755,21 @@ fun HomeScreen(
             pressed = null
 
             val m = moved
+            if (!longPress && (m == null || !goesAlong(m))) barHeld = false
             when {
+                lifted && onBar != null -> goTo(onBar)
+                onBar != null && m != null && goesAlong(m) -> try {
+                    barTells = true
+                    val page = pageAlong(geoNow.alongBar(start + m), currentPageCount)
+                    if (page != here) goTo(page)
+                    travel(page, true)
+                } finally { barHeld = false }
+                onBar != null && longPress -> try {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (onBar != here) goTo(onBar) else barTells = true
+                    if (travel(onBar, false) && onBar == here) { barTells = false; naming = here }
+                } finally { barHeld = false }
+
                 lifted -> if (hit != null && !hit.isWidget) open(hit, start)
 
                 // up: the drawer comes with the finger; it can be pushed back before letting go
@@ -1000,21 +1054,32 @@ fun HomeScreen(
                     )
                 }
             } }
-            val dots: @Composable () -> Unit = {
-                repeat(pageCount) {
-                    // they go along with the finger, without composing anything
-                    val dot = { (1f - abs(it - pager.position)).coerceAtLeast(0f) }
-                    Box(Modifier.layout { m, _ ->
-                        val long = (6 + 12 * dot()).dp.roundToPx(); val short = 6.dp.roundToPx()
-                        val p = m.measure(if (turn == Turn.NONE) androidx.compose.ui.unit.Constraints.fixed(long, short) else androidx.compose.ui.unit.Constraints.fixed(short, long))
-                        layout(p.width, p.height) { p.place(0, 0) }
-                    }.drawBehind { drawRoundRect(Color.White, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension / 2), alpha = 0.4f + 0.55f * dot()) })
-                }
-            }
-            if (pageCount > 1) when (turn) {
-                Turn.NONE -> Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, dotsAt.roundToInt()) }) { dots() }
-                Turn.LEFT -> Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.align(Alignment.CenterStart).offset { IntOffset(dotsAt.roundToInt(), 0) }) { dots() }
-                Turn.RIGHT -> Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.align(Alignment.CenterEnd).offset { IntOffset(-dotsAt.roundToInt(), 0) }) { dots() }
+            if (pageCount > 1) {
+                val upwards = turn != Turn.NONE
+                val thick = animateFloatAsState(if (barHeld) 1f else 0f, label = "bar")
+                val b = geo.bar
+                // it goes along with the finger, without composing anything
+                Canvas(
+                    Modifier.offset { IntOffset(b.left.roundToInt(), b.top.roundToInt()) }.size(with(density) { b.width.toDp() }, with(density) { b.height.toDp() }).semantics {
+                        contentDescription = "Pages"
+                        stateDescription = pageName(shown.pageNames, pager.currentPage)
+                        progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(pager.currentPage.toFloat(), 0f..(pageCount - 1).toFloat(), (pageCount - 2).coerceAtLeast(0))
+                        setProgress { to -> goTo(to.roundToInt().coerceIn(0, currentPageCount - 1)); true }
+                    }
+                ) { pageBar(config.pageLook, pageCount, pager.position, thick.value, upwards) }
+                val tells = animateFloatAsState(if (barTells) 1f else 0f, label = "page name")
+                if (barTells || tells.value > 0f) Text(
+                    pageName(shown.pageNames, pager.currentPage), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.layout { m, c ->
+                        val away = 8.dp.roundToPx()
+                        val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = (c.maxWidth * 0.6f).roundToInt()))
+                        layout(c.maxWidth, c.maxHeight) {
+                            val at = (pager.position + 0.5f) / pageCount
+                            if (!upwards) p.place((b.left + at * b.width - p.width / 2).roundToInt().coerceIn(away, maxOf(away, c.maxWidth - p.width - away)), b.top.roundToInt() - p.height - away)
+                            else p.place(if (turn == Turn.LEFT) b.left.roundToInt() - p.width - away else b.right.roundToInt() + away, (b.bottom - at * b.height - p.height / 2).roundToInt().coerceIn(away, maxOf(away, c.maxHeight - p.height - away)))
+                        }
+                    }.graphicsLayer { alpha = tells.value }.background(Color(0xE6101820), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp)
+                )
             }
             (target as? DropTarget.Cell)?.takeIf { it.page == DOCK }?.let { t ->
                 drag?.let { LandingSpot(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
@@ -1102,9 +1167,11 @@ fun HomeScreen(
                 }
             }
         }
+        naming?.let { page -> PageNameDialog(page, layout.nameOf(page), { onLayoutNow(layoutNow.named(page, it)) }) { naming = null } }
         screenMenu?.let { at ->
             HomePopup(at, { screenMenu = null }) {
                 if (!layout.locked) HomeMenuItem(Icons.Rounded.Widgets, "Add widget") { screenMenu = null; picking = true }
+                if (layout.pages > 1) HomeMenuItem(Icons.Rounded.Edit, "Name this page") { screenMenu = null; naming = pager.currentPage }
                 HomeMenuItem(Icons.Rounded.Wallpaper, "Wallpaper") {
                     screenMenu = null
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }

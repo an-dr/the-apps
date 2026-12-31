@@ -76,6 +76,8 @@ data class HomeLayout(
     val seeded: Boolean = false,
     /** By widget, for those of other apps; the app's own have it in their style. */
     val widgetBlurs: Map<Int, WidgetBlur> = emptyMap(),
+    /** By page, empty for those without one; may be shorter than there are pages. */
+    val pageNames: List<String> = emptyList(),
     val items: List<HomeItem> = emptyList()
 ) {
     val pages: Int get() = maxOf(1, (items.maxOfOrNull { it.page } ?: 0) + 1)
@@ -217,8 +219,12 @@ data class HomeLayout(
     /** Removes empty pages. */
     fun compact(): HomeLayout {
         val used = items.map { it.page }.filter { it >= 0 }.distinct().sorted()
-        return copy(items = items.map { if (it.page < 0) it else it.copy(page = used.indexOf(it.page)) })
+        return copy(items = items.map { if (it.page < 0) it else it.copy(page = used.indexOf(it.page)) }, pageNames = trimmed(used.map(::nameOf)))
     }
+
+    fun nameOf(page: Int): String = pageNames.getOrElse(page) { "" }
+    fun named(page: Int, name: String) = copy(pageNames = trimmed(List(maxOf(page + 1, pageNames.size)) { if (it == page) name else nameOf(it) }))
+    private fun trimmed(names: List<String>) = names.dropLastWhile { it.isEmpty() }
 
     /** Changes the grid; whatever no longer fits is shrunk and moved to free cells. */
     fun regrid(cols: Int = this.cols, rows: Int = this.rows, dockSlots: Int = this.dockSlots): HomeLayout {

@@ -107,7 +107,7 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     APPS("Drawer", "Apps & groups", Icons.Rounded.Apps),
     HOME("Home screen", "Use as home screen", Icons.Rounded.Home),
     HOME_LAYOUT("Home screen", "Grid & dock", Icons.Rounded.GridOn),
-    HOME_SWIPE("Home screen", "Page swipes", Icons.Rounded.Swipe),
+    HOME_SWIPE("Home screen", "Pages", Icons.Rounded.Swipe),
     HOME_ICONS("Home screen", "Home icons", Icons.Rounded.Category),
     HOME_FOLDERS("Home screen", "Home folders", Icons.Rounded.Folder),
     STYLES("Look", "Styles", Icons.Rounded.Style),
@@ -142,7 +142,7 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.PANEL -> when (c.background) { BackgroundMode.NONE -> "Nothing behind it"; BackgroundMode.DIM -> "Dimmed behind"; BackgroundMode.BLUR -> "Blurred and dimmed behind" }
     SettingsPage.MOTION -> if (c.animation != OpenAnimation.NONE && c.inAppAnimations) "On" else if (c.animation == OpenAnimation.NONE && !c.inAppAnimations) "Off" else "Partly on"
     SettingsPage.OPENING -> if (c.inAppAnimations) openingName(c.appOpening) else "Animations are off"
-    SettingsPage.HOME_SWIPE -> if (c.inAppAnimations) swipeName(c.pageTransition) else "Animations are off"
+    SettingsPage.HOME_SWIPE -> "${prettyEnum(c.pageLook)}, ${if (c.inAppAnimations) "swipes: ${swipeName(c.pageTransition).lowercase()}" else "animations are off"}"
     SettingsPage.TAPS -> StyleStore.book.opens.size.let { if (it == 0) "The usual apps" else if (it == 1) "1 choice of your own" else "$it choices of your own" }
     SettingsPage.SPLIT -> splitName(c.splitMethod)
     SettingsPage.WALLPAPER -> when (dev.an_dr.theapps.PictureBlur.state) {
@@ -541,8 +541,11 @@ private fun OpeningPage(c: DrawerConfig, homeOn: Boolean, set: (DrawerConfig) ->
 
 @Composable
 private fun SwipePage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
-    if (!c.inAppAnimations) return AnimationsOff(c, set)
-    Card("Swiping between pages") {
+    Card("Page indicator") {
+        PageLookRow(c.pageLook) { set(c.copy(pageLook = it)) }
+        Hint("Tap it to go to a page or slide along it. Hold it on the current page to give that a name.")
+    }
+    if (!c.inAppAnimations) AnimationsOff(c, set) else Card("Swiping between pages") {
         MenuSelect("Style", PageTransition.entries, c.pageTransition, ::swipeName) { set(c.copy(pageTransition = it)) }
     }
 }

@@ -114,7 +114,7 @@ class ScreenshotsTest : DrawerTest() {
         open(); shoot("drawer"); tap("Trip"); shoot("folder-open"); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(); tapIcon("More"); tap("Settings"); shoot("settings")
         page("Icons"); shoot("icons"); tapIcon("Back")
         page("Colours"); tap("Accent"); shoot("colours-fixed"); tap("Wallpaper"); shoot("colours-wallpaper"); tap("Custom"); shoot("colours-custom"); tapIcon("Back")
-        page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Page swipes"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); config = config.copy(marginsLandscape = dev.an_dr.theapps.data.Margins(60, 16, 8), dash = listOf(dev.an_dr.theapps.data.DashItem("w", "all", widgetId = 9, w = 4), dev.an_dr.theapps.data.DashItem("a", "all", appKey = apps[0].key(), y = 1)), widgetsPinned = true); settle(900); topText("Side margin in landscape").performScrollTo(); shoot("panel")
+        page("Folders"); shoot("folders"); tapIcon("Back"); page("Opening apps"); shoot("opening"); tapIcon("Back"); page("Pages"); shoot("swipes"); tapIcon("Back"); page("Layout"); shoot("layout"); tapIcon("Back"); page("Panel & background"); config = config.copy(marginsLandscape = dev.an_dr.theapps.data.Margins(60, 16, 8), dash = listOf(dev.an_dr.theapps.data.DashItem("w", "all", widgetId = 9, w = 4), dev.an_dr.theapps.data.DashItem("a", "all", appKey = apps[0].key(), y = 1)), widgetsPinned = true); settle(900); topText("Side margin in landscape").performScrollTo(); shoot("panel")
     }
 
     @Test fun homeScreen() = home("home")
@@ -288,6 +288,15 @@ class ScreenshotsTest : DrawerTest() {
         for ((k, n) in listOf(0, 1).withIndex()) { val at = centre(icon(labels[n])); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; repeat(3) { settle(30); shoot("tile-sheet-$k$it") }; settle(3000) }
         c = config.copy(plateType = dev.an_dr.theapps.data.PlateType.NONE, iconContent = dev.an_dr.theapps.data.IconContent.FULL); settle(1500)
         val at = centre(icon(labels[0])); ui.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(at); up() }; repeat(3) { settle(30); shoot("tile-sheet-2$it") }
+    }
+
+    @Test fun pageIndicators() {
+        val all = labels.mapIndexed { i, n -> app(i, n) }; var c by androidx.compose.runtime.mutableStateOf(config.copy(iconSize = 60))
+        val layout = HomeLayout(pageNames = listOf("Home", "Music", "Work"), items = (0..3).flatMap { p -> all.take(4).mapIndexed { i, a -> HomeItem("$p$i", page = p, x = i, y = 4, appKey = a.key()) } } + all.take(5).mapIndexed { i, a -> HomeItem("d$i", page = HomeLayout.DOCK, x = i, appKey = a.key()) })
+        ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) } }
+        settle(1500); byHand(); val root = ui.onAllNodes(androidx.compose.ui.test.isRoot())[0]; val b = icon("Pages").fetchSemanticsNode().boundsInRoot
+        for (l in dev.an_dr.theapps.data.PageLook.entries) { ui.runOnUiThread { c = c.copy(pageLook = l) }; settle(600); shoot("outlines-pages-$l") }
+        root.performTouchInput { down(b.center); advanceEventTime(700); move() }; settle(900); shoot("outlines-pages-held"); root.performTouchInput { up() }
     }
 
     /** Halfway between two pages, in each style. */

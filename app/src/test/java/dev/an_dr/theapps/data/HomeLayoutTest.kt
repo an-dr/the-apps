@@ -122,4 +122,11 @@ class HomeLayoutTest {
         assertEquals(3, l.items.size)
         assertValid(l)
     }
+
+    @Test fun pageNamesStayWithTheirPages() {
+        val l = HomeLayout(items = listOf(HomeItem("a", page = 0), HomeItem("b", page = 1), HomeItem("c", page = 2))).named(2, "Work").named(0, "Home")
+        assertEquals(listOf("Home", "", "Work"), l.pageNames); assertEquals("", l.nameOf(7))
+        assertEquals(listOf("Home", "Work"), l.copy(items = l.items.filter { it.id != "b" }).compact().pageNames)
+        assertEquals(listOf("Home"), l.named(2, "").pageNames)
+    }
 }

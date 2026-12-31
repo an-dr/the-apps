@@ -61,7 +61,7 @@ You need Android 8.0 or newer. To update by hand, install the newer APK over the
 ## ✨ And more
 
 - 🔍 **Fast search:** pull the drawer up and type a name or initials, on a keyboard built into the drawer.
-- 🏠 **A home screen of its own:** pages, a dock, icons and folders in any size, and widgets that stack.
+- 🏠 **A home screen of its own:** pages, a dock, icons and folders in any size, and widgets that stack. Slide along the page indicator to travel, hold it to name a page.
 - 🎨 **Styles:** 12 built in, from Monochrome to Glass and Terminal. Copy one, change it, and use it for icons, folders and widgets.
 - 🧩 **Its own widgets:** clock, weather, next events, quick controls and more, all in your style.
 - 🎬 **Animations that belong together:** apps open out of their icon, whatever its shape, and close back into it.
