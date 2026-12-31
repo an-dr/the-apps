@@ -108,6 +108,40 @@ class HomeScreenTest : ScreenTest() {
         drag(mid, Offset(-500f, 0f)); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(900); assertTrue(centre(icon("Maps")).x > 0)
     }
 
+    private fun three() { layout = layout.copy(items = layout.items + item("Radio", 0, page = 1) + item("Bank", 0, page = 2)) }
+    private fun here(n: String) = centre(icon(n)).x in 0f..size.width
+    /** In the middle of a page's part of the indicator. */
+    private fun onBar(page: Int, of: Int = 3): Offset = icon("Pages").fetchSemanticsNode().boundsInRoot.let { b -> if (b.width > b.height) Offset(b.left + b.width * (page + 0.5f) / of, b.center.y) else Offset(b.center.x, b.bottom - b.height * (page + 0.5f) / of) }
+
+    @Test fun thePageIndicatorTravels() {
+        three(); open(); for (l in dev.an_dr.theapps.data.PageLook.entries) { change { config = config.copy(pageLook = l) }
+            touch { click(onBar(2)) }; assertTrue(here("Bank")); touch { click(onBar(0)) }; assertTrue(here("Maps")) }
+        // page by page, as far as the finger goes
+        screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(1)) }; go(); assertTrue(here("Radio")); assertShows("Page 2")
+        screen().performTouchInput { glide(onBar(1), onBar(2)) }; go(); assertTrue(here("Bank")); screen().performTouchInput { up() }; go(1500); assertTrue(here("Bank")); assertGone("Page 3")
+        // held on another page: goes there, and on with the finger, without asking for a name
+        screen().performTouchInput { down(onBar(0)); advanceEventTime(700); move() }; go(); assertTrue(here("Maps"))
+        screen().performTouchInput { glide(onBar(0), onBar(1)); up() }; go(1500); assertTrue(here("Radio")); assertGone("Name of page 2")
+        // up from it still opens the drawer
+        drag(onBar(1), Offset(0f, -900f)); assertTrue(slide.open); assertTrue(launched.isEmpty())
+    }
+
+    @Test fun pagesHaveNames() {
+        three(); open(); touch { click(onBar(1)) }; go(1500); hold(onBar(1)); assertShows("Name of page 2"); typeInDialog(" Music "); pressInDialog("Save"); go()
+        assertEquals(listOf("", "Music"), layout.pageNames); hold(onBar(1)); pressInDialog("Cancel"); go(); assertEquals(listOf("", "Music"), layout.pageNames)
+        screen().performTouchInput { down(onBar(1)); advanceEventTime(700); move() }; go(); assertShows("Music"); screen().performTouchInput { glide(onBar(1), onBar(0)); up() }; go(1500); assertTrue(here("Maps"))
+        hold(Offset(size.width / 2, size.height * 0.5f)); topText("Name this page").performTouchInput { click() }; go(); typeInDialog("Main"); pressInDialog("Save"); go(); assertEquals(listOf("Main", "Music"), layout.pageNames)
+        icon("Pages").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2f) }; go(1500); assertTrue(here("Bank"))
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun thePageIndicatorGoesUpInLandscape() {
+        for (t in listOf(1, 3)) {
+            Phone.turn(t); if (t == 1) { three(); open() } else { go(1500) }
+            assertTrue(onBar(2).y < onBar(0).y); touch { click(onBar(2)) }; assertTrue(here("Bank"))
+            screen().performTouchInput { down(onBar(2)); glide(onBar(2), onBar(0)) }; go(); assertTrue(here("Maps")); assertShows("Page 1"); screen().performTouchInput { up() }; go(1500); assertFalse(slide.open)
+        }
+    }
+
     @Test fun dragMovesAnIcon() {
         open(); val maps = centre(icon("Maps")); val dx = cellW()
         carry(maps, maps + Offset(dx * 2, dx * 2))

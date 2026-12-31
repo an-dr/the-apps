@@ -74,6 +74,7 @@ data class DrawerConfig(
     /** An app left by swiping home shrinks into its icon. */
     val closeIntoIcon: Boolean = true,
     val pageTransition: PageTransition = PageTransition.SHRINK,
+    val pageLook: PageLook = PageLook.SEGMENTS,
     /** Work apps in the drawer and search. */
     val showWork: Boolean = true,
     /** Group for work apps that weren't moved by hand; null = the same rules as for personal apps. */
@@ -334,6 +335,10 @@ enum class AppOpening {
 /** What the home screen does behind an opening app. */
 @Serializable
 enum class LaunchBackdrop { ZOOM, SINK, STILL }
+
+/** The indicator of the home screen's pages. */
+@Serializable
+enum class PageLook { SEGMENTS, LINE, DOTS }
 
 /** Swiping between home screen pages. */
 @Serializable

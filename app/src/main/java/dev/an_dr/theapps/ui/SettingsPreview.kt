@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -435,6 +436,9 @@ fun SwipePreview(config: DrawerConfig, apps: List<AppEntry>) {
             Box(Modifier.fillMaxSize().graphicsLayer { pageTransition(style, offset()); translationX = style.position(offset()) * size.width }) {
                 PreviewIcons(apps.drop(page * 9).ifEmpty { apps }, 3 + page, iconFor)
             }
+        }
+        Canvas(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 14.dp).fillMaxWidth().height(12.dp)) {
+            pageBar(config.pageLook, 2, ramp(phase.value, 0.15f, 0.4f) - ramp(phase.value, 0.65f, 0.9f), 0f, false)
         }
     }
 }
