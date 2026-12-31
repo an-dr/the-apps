@@ -1057,6 +1057,7 @@ fun HomeScreen(
             if (pageCount > 1) {
                 val upwards = turn != Turn.NONE
                 val thick = animateFloatAsState(if (barHeld) 1f else 0f, label = "bar")
+                val seen = animateFloatAsState(if (!config.pageBarHides || barHeld || barTells) 1f else 0f, label = "bar seen")
                 val b = geo.bar
                 // it goes along with the finger, without composing anything
                 Canvas(
@@ -1065,8 +1066,8 @@ fun HomeScreen(
                         stateDescription = pageName(shown.pageNames, pager.currentPage)
                         progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(pager.currentPage.toFloat(), 0f..(pageCount - 1).toFloat(), (pageCount - 2).coerceAtLeast(0))
                         setProgress { to -> goTo(to.roundToInt().coerceIn(0, currentPageCount - 1)); true }
-                    }
-                ) { pageBar(config.pageLook, pageCount, pager.position, thick.value, upwards) }
+                    }.graphicsLayer { alpha = seen.value }
+                ) { if (seen.value > 0f) pageBar(config.pageLook, pageCount, pager.position, thick.value, upwards) }
                 val tells = animateFloatAsState(if (barTells) 1f else 0f, label = "page name")
                 if (barTells || tells.value > 0f) Text(
                     pageName(shown.pageNames, pager.currentPage), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

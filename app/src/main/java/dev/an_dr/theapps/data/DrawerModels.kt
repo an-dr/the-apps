@@ -75,6 +75,8 @@ data class DrawerConfig(
     val closeIntoIcon: Boolean = true,
     val pageTransition: PageTransition = PageTransition.SHRINK,
     val pageLook: PageLook = PageLook.SEGMENTS,
+    /** The page indicator is only seen while it is used; it can be touched all the same. */
+    val pageBarHides: Boolean = false,
     /** Work apps in the drawer and search. */
     val showWork: Boolean = true,
     /** Group for work apps that weren't moved by hand; null = the same rules as for personal apps. */
