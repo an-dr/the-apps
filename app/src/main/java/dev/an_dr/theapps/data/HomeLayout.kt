@@ -80,9 +80,13 @@ data class HomeLayout(
     val pageNames: List<String> = emptyList(),
     /** There are at least this many pages, with or without something on them. */
     val keptPages: Int = 1,
+    /** The page that Home and Back go to; there can be others on both sides of it. */
+    val homePage: Int = 0,
     val items: List<HomeItem> = emptyList()
 ) {
     val pages: Int get() = maxOf(1, keptPages, (items.maxOfOrNull { it.page } ?: 0) + 1)
+
+    val home: Int get() = homePage.coerceIn(0, pages - 1)
 
     operator fun get(id: String): HomeItem? = items.firstOrNull { it.id == id }
 
@@ -110,7 +114,7 @@ data class HomeLayout(
             .minByOrNull { (cx, cy) -> (cx - x) * (cx - x) + (cy - y) * (cy - y) }
 
     /** Adds [item] in the first free spot from [fromPage] on, on a new page if there is none. */
-    fun add(item: HomeItem, fromPage: Int = 0): HomeLayout {
+    fun add(item: HomeItem, fromPage: Int = home): HomeLayout {
         val w = item.w.coerceIn(1, cols)
         val h = item.h.coerceIn(1, rows)
         for (p in fromPage.coerceIn(0, pages) until pages) {
@@ -223,9 +227,16 @@ data class HomeLayout(
 
     fun isEmpty(page: Int) = items.none { it.page == page }
 
-    /** Takes an empty page away; those after it move up. */
-    fun withoutPage(page: Int): HomeLayout = if (pages < 2 || page !in 0 until pages || !isEmpty(page)) this else copy(
-        items = items.map { if (it.page > page) it.copy(page = it.page - 1) else it }, keptPages = pages - 1, pageNames = trimmed(pageNames.filterIndexed { i, _ -> i != page })
+    /** Takes a page away with all that is on it; those after it move up. The last one stays. */
+    fun withoutPage(page: Int): HomeLayout = if (pages < 2 || page !in 0 until pages) this else copy(
+        items = items.filter { it.page != page }.map { if (it.page > page) it.copy(page = it.page - 1) else it }, keptPages = pages - 1,
+        pageNames = trimmed(pageNames.filterIndexed { i, _ -> i != page }), homePage = (if (home > page) home - 1 else home).coerceAtMost(pages - 2)
+    )
+
+    /** A new empty page that is number [at]; the one that was there and those after it move on. */
+    fun withPage(at: Int): HomeLayout = copy(
+        items = items.map { if (it.page >= at) it.copy(page = it.page + 1) else it }, keptPages = pages + 1,
+        pageNames = trimmed(List(pages + 1) { if (it == at) "" else nameOf(if (it > at) it - 1 else it) }), homePage = if (home >= at) home + 1 else home
     )
 
     fun nameOf(page: Int): String = pageNames.getOrElse(page) { "" }

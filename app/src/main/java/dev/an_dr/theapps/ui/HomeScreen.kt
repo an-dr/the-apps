@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.DropdownMenu
@@ -336,11 +337,17 @@ fun HomeScreen(
     val widgetViews = remember { mutableMapOf<Int, AppWidgetHostView>() }
 
     val shown = preview ?: layout
-    // a drag can open one new page, unless there is an empty one at the end already
-    val pageCount = if (drag == null) maxOf(shown.pages, layout.pages) else layout.pages + if (layout.isEmpty(layout.pages - 1)) 0 else 1
+    val pageCount = maxOf(shown.pages, layout.pages)
     val currentPageCount by rememberUpdatedState(pageCount)
-    val pager = androidx.compose.runtime.saveable.rememberSaveable(saver = HomePages.saver { currentPageCount }) { HomePages(0) { currentPageCount } }
+    val pager = androidx.compose.runtime.saveable.rememberSaveable(saver = HomePages.saver { currentPageCount }) { HomePages(layout.home) { currentPageCount } }
     LaunchedEffect(pageCount) { pager.fit() }
+    /** 0: the home screen, 1: the overview of its pages. Read where things are placed and drawn only. */
+    val over = remember { Animatable(0f) }
+    var overview by remember { mutableStateOf(false) }
+    val overSeen by remember { androidx.compose.runtime.derivedStateOf { over.value > 0f } }
+    /** Number of a page that stays with it when others come and go, so that its widgets needn't be built again. */
+    val pageIds = remember { ArrayList<Int>() }
+    while (pageIds.size < pageCount) pageIds += (pageIds.maxOrNull() ?: -1) + 1
     androidx.compose.runtime.SideEffect { slide.pagesMoving = { pager.currentPageOffsetFraction != 0f } }
 
     val topNow = WindowInsets.systemBars.getTop(density)
@@ -386,9 +393,10 @@ fun HomeScreen(
     val pageWidth = pagesIn?.width ?: screen.width.toFloat()
     val pageWidthNow by rememberUpdatedState(pageWidth)
     val pageStyle = if (config.inAppAnimations) config.pageTransition else dev.an_dr.theapps.data.PageTransition.SLIDE
+    val overviewPlace = remember(geo, screen, pageWidth) { with(density) { OverviewPlace(geo.grid.inflate(4.dp.toPx()), Size(screen.width.toFloat(), screen.height.toFloat()), pageWidth, 18.dp.toPx()) } }
     val pageShift = { page: Int -> pageStyle.position(page - pager.position) * pageWidth }
     /** What of the screen is left for something at [at] on [page], in its own coordinates; null while no page is moving. */
-    val cutAt = { page: Int, at: Offset -> if (pagesIn == null || page < 0 || pager.currentPageOffsetFraction == 0f) null else pagesIn.translate(-at.x - pageShift(page), -at.y) }
+    val cutAt = { page: Int, at: Offset -> if (pagesIn == null || page < 0 || over.value > 0f || pager.currentPageOffsetFraction == 0f) null else pagesIn.translate(-at.x - pageShift(page), -at.y) }
     /** Where the apps of a folder are in its closed icon [box]; null for those that aren't shown. */
     fun spotsIn(item: HomeItem, box: Rect): List<Rect?> {
         val n = item.folderApps.mapNotNull(appOf).size
@@ -463,6 +471,22 @@ fun HomeScreen(
     fun remove(item: HomeItem) {
         item.widgetIds.forEach { Widgets.delete(ctx, it) }
         commit(layoutNow.remove(item.id))
+    }
+    fun showOverview(show: Boolean) {
+        overview = show
+        scope.launch { if (animateNow) over.animateTo(if (show) 1f else 0f, restingSpring(1f, 500f)) else over.snapTo(if (show) 1f else 0f) }
+    }
+    fun addPage(at: Int) {
+        pageIds.add(at, (pageIds.maxOrNull() ?: -1) + 1)
+        if (at <= pager.currentPage) pager.shift(1)
+        commit(layoutNow.withPage(at))
+        scope.launch { withFrameNanos {}; withFrameNanos {}; pager.animateScrollToPage(at) } // once it is there
+    }
+    fun deletePage(page: Int) {
+        layoutNow.items.filter { it.page == page }.forEach { i -> i.widgetIds.forEach { Widgets.delete(ctx, it) } }
+        if (page < pageIds.size) pageIds.removeAt(page)
+        if (page < pager.currentPage) pager.shift(-1)
+        commit(layoutNow.withoutPage(page))
     }
     fun launchFrom(app: AppEntry, id: String, from: Rect? = iconBounds[id]?.inWindow) {
         icons.start = layoutNow.items.firstOrNull { it.id == id && it.isApp }?.let { StartTile.of(app, it.shape, configNow, tileIcons[id].takeIf { _ -> it.isTile || it.shape != null }, from) }
@@ -638,7 +662,8 @@ fun HomeScreen(
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
         openFolder = null; resizing = null; appMenu = null; widgetMenu = null; folderMenu = null; screenMenu = null; picking = false; widgetsOf = null; settingUp = null
-        pager.animateScrollToPage(0)
+        if (overview) showOverview(false)
+        pager.animateScrollToPage(layoutNow.home)
     }
     // a folder that dissolved (one app left) must not count as open any more
     LaunchedEffect(layout) { if (openFolder != null && layout[openFolder!!]?.isFolder != true) openFolder = null }
@@ -650,7 +675,7 @@ fun HomeScreen(
         if (new != null && new.page != pager.currentPage) pager.animateScrollToPage(new.page)
     }
     // Back never leaves the home screen
-    BackHandler { if (resizing != null) resizing = null else scope.launch { pager.animateScrollToPage(0) } }
+    BackHandler { if (overview) showOverview(false) else if (resizing != null) resizing = null else scope.launch { pager.animateScrollToPage(layoutNow.home) } }
 
     // ---- gestures
     /** A finger is on the page indicator. */
@@ -667,9 +692,28 @@ fun HomeScreen(
         }
     }
     var naming by remember { mutableStateOf<Int?>(null) }
+    var deleting by remember { mutableStateOf<Int?>(null) }
     fun goTo(page: Int) { barTells = true; scope.launch { pager.animateScrollToPage(page, stiffness = 600f) } }
 
-    val gestures = Modifier.pointerInput(Unit) {
+    /** The one finger that began is busy with something: a second one changes nothing. */
+    val busy = remember { booleanArrayOf(false) }
+    fun pinched(to: Float) { scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { over.snapTo(to.coerceIn(0f, 1f)) } }
+    val pinches = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            while (true) {
+                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                if (ev.changes.none { it.pressed }) return@awaitEachGesture
+                if (ev.twoFingers() && !busy[0] && drag == null && slide.shown == 0f) {
+                    resizing = null
+                    pinch(ev) { pinched((1f - it) / 0.45f) }
+                    showOverview(over.value > 0.3f)
+                    return@awaitEachGesture
+                }
+            }
+        }
+    }
+    val gestures = pinches.pointerInput(Unit) {
         val handle = 26.dp.toPx()
         awaitEachGesture {
             // Initial pass: we see touches before the widgets do; consuming one cancels it for them
@@ -680,16 +724,19 @@ fun HomeScreen(
             if (start.y > size.height - navNow) return@awaitEachGesture
 
             // Follow the finger until it lifts, keeping the events to ourselves. False = the system took the gesture away.
-            suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.follow(onMove: (Offset, Offset, Long) -> Unit): Boolean {
-                while (true) {
+            suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.follow(onMove: (Offset, Offset, Long) -> Unit): Boolean = try {
+                busy[0] = true
+                var done: Boolean? = null
+                while (done == null) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
-                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: return false
-                    val cancelled = ch.isConsumed
+                    val ch = ev.changes.firstOrNull { it.id == down.id }
+                    val cancelled = ch == null || ch.isConsumed
                     ev.changes.forEach { it.consume() }
-                    if (!ch.pressed) return !cancelled
-                    onMove(ch.position, ch.position - ch.previousPosition, ch.uptimeMillis)
+                    if (ch == null || !ch.pressed) done = !cancelled
+                    else onMove(ch.position, ch.position - ch.previousPosition, ch.uptimeMillis)
                 }
-            }
+                done
+            } finally { busy[0] = false }
 
             resizing?.let { id ->
                 val item = layoutNow[id]
@@ -755,14 +802,18 @@ fun HomeScreen(
             if (hit != null && !hit.isWidget) pressed = hit.id
             var moved: Offset? = null
             var lifted = false
+            var second = false
             val longPress = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
-                    val ch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    if (ev.twoFingers()) { second = true; break }
+                    val ch = ev.changes.firstOrNull { it.id == down.id }
                     if (ch == null || !ch.pressed) { lifted = ch != null && !ch.isConsumed; break }
                     if ((ch.position - start).getDistance() > viewConfiguration.touchSlop) { moved = ch.position - start; break }
                 }
             } == null
             pressed = null
+            if (second) { barHeld = false; return@awaitEachGesture } // a pinch
 
             val m = moved
             if (!longPress && (m == null || !goesAlong(m))) barHeld = false
@@ -931,7 +982,7 @@ fun HomeScreen(
                 },
                 { if (inAir) null else iconInCells[item.id]?.let { c -> cutAt(item.page, geo.rect(item).topLeft + c.topLeft) }?.let { Seen(null, it) } }
             ) {
-                val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.position)
+                val away = if (item.page < 0 || inAir) 0f else abs(item.page - pager.position) - if (over.value > 0f) 1f else 0f
                 // not behind an icon on its way: Android moves that one, and it would show the wrong part of the wallpaper
                 if (away >= 1f || (!inAir && drag?.item?.id == item.id)) 0f else (if (item.id == seeThrough || item.id == closingInto) 0f else if (item.id == clearing) cleared else morphs.shows(item.id)) * fade.value * behindDrawer(slide.level)
             }
@@ -1001,7 +1052,7 @@ fun HomeScreen(
             // our own widgets have corners of their own
             if (item.isWidget) Box(Modifier.fillMaxSize().padding(4.dp).then(if (item.stack.size > 1 || item.widgetIds.all { it < 0 }) Modifier else Modifier.clip(RoundedCornerShape(20.dp)))) {
                 val strength = {
-                    val away = abs(item.page - pager.position)
+                    val away = abs(item.page - pager.position) - if (over.value > 0f) 1f else 0f
                     if (away >= 1f || drag?.item?.id == item.id || closingInto == item.id) 0f else (if (clearing == item.id) cleared else 1f) * fade.value * behindDrawer(slide.level)
                 }
                 val pull = { if (turning == item.id) turned.value else 0f }
@@ -1015,7 +1066,7 @@ fun HomeScreen(
                     else BlurredWidget(
                         id, layout.blurOf(id).with(widgetStyle), look = blurring == id, view = { widgetViews[id] },
                         atRest = {
-                            pager.currentPage == item.page && pager.currentPageOffsetFraction == 0f && slide.level == 0f && zoom.value == 1f && fade.value == 1f && grow.value == 1f &&
+                            over.value == 0f && pager.currentPage == item.page && pager.currentPageOffsetFraction == 0f && slide.level == 0f && zoom.value == 1f && fade.value == 1f && grow.value == 1f &&
                                 drag == null && landing == null && resizing == null && turning == null && closingInto == null && item.widgetId == id && !at.isRunning
                         },
                         seen = { full -> seenOf(item, id, full) }, strength = strength
@@ -1037,28 +1088,43 @@ fun HomeScreen(
                   alpha = fade.value * (1f - 1.5f * l).coerceAtLeast(0f)
                   // while it fades or shrinks it is one picture; else every name and icon would be drawn anew at each size
                   compositingStrategy = if (scaleX != 1f || alpha < 1f) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
-              }
+              }.drawBehind { if (over.value > 0f) drawRect(Color.Black, alpha = 0.45f * over.value) }
           ) {
             Box(Modifier.fillMaxSize().semantics {
                 horizontalScrollAxisRange = androidx.compose.ui.semantics.ScrollAxisRange({ pager.position }, { (currentPageCount - 1).toFloat() })
                 scrollBy { x, _ -> scope.launch { pager.animateScrollToPage(pager.currentPage + if (x > 0) 1 else -1) }; true }
             }.drawWithContent {
-                val cut = pagesIn?.takeIf { pager.currentPageOffsetFraction != 0f }
+                val cut = pagesIn?.takeIf { over.value == 0f && pager.currentPageOffsetFraction != 0f }
                 if (cut == null) drawContent() else clipRect(cut.left, cut.top, cut.right, cut.bottom) { this@drawWithContent.drawContent() }
-            }) { for (page in 0 until pageCount) key(page) { // all of them: asking for the current one here would compose the whole screen anew in mid swipe
+            }) { for (page in 0 until pageCount) key(pageIds[page]) { // all of them: asking for the current one here would compose the whole screen anew in mid swipe
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val offset = page - pager.position
+                    val o = over.value
+                    if (o > 0f) { // on the way to its card in the overview
+                        val s = overviewPlace.scale(o); val c = overviewPlace.card(offset, o).center
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = s; scaleY = s
+                        translationX = c.x - s * overviewPlace.area.center.x; translationY = c.y - s * overviewPlace.area.center.y
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                        return@graphicsLayer
+                    }
                     pageTransition(pageStyle, offset)
                     // whole pixels, or small text would tremble
                     translationX = pageShift(page).roundToInt().toFloat()
                     if (pageStyle != dev.an_dr.theapps.data.PageTransition.SLIDE && offset != 0f && abs(offset) < 1f) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                }.drawBehind {
+                    val o = over.value
+                    if (o > 0f) overviewPlace.area.let { a ->
+                        val round = androidx.compose.ui.geometry.CornerRadius(CARD.toPx() / overviewPlace.scale(1f))
+                        drawRoundRect(Color.White, a.topLeft, a.size, round, alpha = 0.12f * o)
+                        drawRoundRect(Color.White, a.topLeft, a.size, round, alpha = (if (page == layout.home) 0.9f else 0.3f) * o, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx() / overviewPlace.scale(1f)))
+                    }
                 }) {
                     // where the item will land
                     val t = target
                     val d = drag
                     if (d != null && t is DropTarget.Cell && t.page == page) LandingSpot(geo.box(d.item.copy(page = page, x = t.x, y = t.y)))
                     shown.items.filter { it.page == page }.forEach { key(it.id) { placed(it) } }
-                    if (page == 0 && layout.items.none { it.page >= 0 } && drag == null) Text(
+                    if (page == layout.home && layout.items.none { it.page >= 0 } && drag == null) Text(
                         "Swipe up for your apps, then hold and drag one here\nHold an empty spot to add widgets",
                         style = label.copy(fontSize = 15.sp, lineHeight = 22.sp), modifier = Modifier.align(Alignment.Center)
                     )
@@ -1076,7 +1142,7 @@ fun HomeScreen(
                         stateDescription = pageName(shown.pageNames, pager.currentPage)
                         progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(pager.currentPage.toFloat(), 0f..(pageCount - 1).toFloat(), (pageCount - 2).coerceAtLeast(0))
                         setProgress { to -> goTo(to.roundToInt().coerceIn(0, currentPageCount - 1)); true }
-                    }.graphicsLayer { alpha = seen.value }
+                    }.graphicsLayer { alpha = seen.value * (1f - over.value) }
                 ) { if (seen.value > 0f) pageBar(config.pageLook, pageCount, pager.position, thick.value, upwards) }
                 val tells = animateFloatAsState(if (barTells) 1f else 0f, label = "page name")
                 if (barTells || tells.value > 0f) Text(
@@ -1095,7 +1161,7 @@ fun HomeScreen(
             (target as? DropTarget.Cell)?.takeIf { it.page == DOCK }?.let { t ->
                 drag?.let { LandingSpot(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
             }
-            shown.items.filter { it.page == DOCK }.forEach { key(it.id) { placed(it) } }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - over.value }) { shown.items.filter { it.page == DOCK }.forEach { key(it.id) { placed(it) } } }
 
             MorphLayer(morphs, iconFor) { done -> morphs = morphs - done }
             // resize frame around an item
@@ -1135,6 +1201,16 @@ fun HomeScreen(
                 }
             }
         }
+
+        if (screen != IntSize.Zero && (overview || overSeen)) HomeOverview(
+            overviewPlace, { over.value }, pager, layout,
+            onDrag = { scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pager.stop() }; pager.drag(it) },
+            onDragEnd = { v -> scope.launch { pager.animateScrollToPage((pager.position + v * 0.15f).roundToInt(), v, 500f) } },
+            onPinch = { pinched(1f - (it - 1f) / 0.8f) }, onPinchEnd = { showOverview(over.value > 0.7f) },
+            onOpen = { page -> showOverview(false); scope.launch { pager.animateScrollToPage(page, stiffness = 500f) } }, onClose = { showOverview(false) },
+            onName = { naming = it }, onHome = { commit(layoutNow.copy(homePage = it)) }, onDelete = { if (layoutNow.isEmpty(it)) deletePage(it) else deleting = it }, onAdd = ::addPage
+        )
+        deleting?.let { page -> PageDeleteDialog(layout, page, { deletePage(page) }) { deleting = null } }
 
         // ---- menus, folder, dialogs
         appMenu?.let { item ->
@@ -1183,9 +1259,7 @@ fun HomeScreen(
             HomePopup(at, { screenMenu = null }) {
                 if (!layout.locked) HomeMenuItem(Icons.Rounded.Widgets, "Add widget") { screenMenu = null; picking = true }
                 if (layout.pages > 1) HomeMenuItem(Icons.Rounded.Edit, "Name this page") { screenMenu = null; naming = pager.currentPage }
-                if (!layout.locked && layout.pages > 1 && layout.isEmpty(pager.currentPage)) HomeMenuItem(Icons.Rounded.Close, "Remove this page") {
-                    screenMenu = null; onLayout(layout.withoutPage(pager.currentPage))
-                }
+                HomeMenuItem(Icons.Rounded.ViewCarousel, "All pages") { screenMenu = null; showOverview(true) }
                 HomeMenuItem(Icons.Rounded.Wallpaper, "Wallpaper") {
                     screenMenu = null
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }

@@ -57,7 +57,7 @@ class WidgetAdder(private val activity: Activity) {
         private const val REQ_CONFIG = 7102
 
         /** Puts a widget that was just set up on the home screen, on [page] or the next one with room. */
-        fun toHome(ctx: android.content.Context, info: AppWidgetProviderInfo, id: Int, page: Int = 0) {
+        fun toHome(ctx: android.content.Context, info: AppWidgetProviderInfo, id: Int, page: Int = HomeStore.layout.home) {
             HomeStore.load(ctx)
             val l = HomeStore.layout
             HomeStore.set(ctx, l.add(HomeItem("w$id", w = columns(info, l.cols), h = rows(info, l.rows), widgetId = id), fromPage = page))
