@@ -78,8 +78,6 @@ data class DrawerConfig(
     val pageNameLook: PageNameLook = PageNameLook.STRIP,
     /** How long names stay after a swipe, in milliseconds. */
     val pageNamesStay: Int = 800,
-    /** Pages without a name show their number. */
-    val pageNumbers: Boolean = false,
     /** The page indicator is only seen while pages move or it is touched, and for a moment after; it can be touched all the same. */
     val pageBarHides: Boolean = false,
     /** Work apps in the drawer and search. */

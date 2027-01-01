@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -157,7 +158,8 @@ internal fun HomeOverview(
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 if (home) Icon(Icons.Rounded.Home, "Home page", tint = Color.White, modifier = Modifier.size(18.dp))
-                Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (layout.nameOf(page).isEmpty()) Icon(Icons.Rounded.Edit, "Give $name a name", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                else Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.by(page) { card, s -> Offset(card.center.x - s.width / 2, card.bottom + below) }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (!home) RoundButton(Icons.Rounded.Home, "Make $name the home page") { onHome(page) }

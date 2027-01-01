@@ -551,7 +551,6 @@ private fun SwipePage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         PageNameLookRow(c.pageNameLook) { set(c.copy(pageNameLook = it)) }
         if (c.pageNameLook != PageNameLook.NONE) {
             MenuSelect("Stay after a swipe", listOf(300, 800, 1500), c.pageNamesStay, { "${it / 1000f} s" }) { set(c.copy(pageNamesStay = it)) }
-            ToggleRow("Numbers for pages without a name", "Like \"Page 2\"; otherwise nothing is shown for them", c.pageNumbers) { set(c.copy(pageNumbers = it)) }
         }
     }
     if (!c.inAppAnimations) AnimationsOff(c, set) else Card("Swiping between pages") {
