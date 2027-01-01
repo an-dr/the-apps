@@ -118,7 +118,7 @@ class HomeScreenTest : ScreenTest() {
             touch { click(onBar(2)) }; assertTrue(here("Bank")); touch { click(onBar(0)) }; assertTrue(here("Maps")) }
         // page by page, as far as the finger goes
         screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(1)) }; go(); assertTrue(here("Radio")); assertShows("Page 2")
-        screen().performTouchInput { glide(onBar(1), onBar(2)) }; go(); assertTrue(here("Bank")); screen().performTouchInput { up() }; go(1500); assertTrue(here("Bank")); assertGone("Page 3")
+        screen().performTouchInput { glide(onBar(1), onBar(2)) }; go(); assertTrue(here("Bank")); screen().performTouchInput { up() }; go(2500); assertTrue(here("Bank")); assertGone("Page 3")
         // held on another page: goes there, and on with the finger, without asking for a name
         screen().performTouchInput { down(onBar(0)); advanceEventTime(700); move() }; go(); assertTrue(here("Maps"))
         screen().performTouchInput { glide(onBar(0), onBar(1)); up() }; go(1500); assertTrue(here("Radio")); assertGone("Name of page 2")
@@ -142,6 +142,22 @@ class HomeScreenTest : ScreenTest() {
         screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(2)) }; go(); assertTrue(here("Bank")); assertTrue(seen() > 100)
         screen().performTouchInput { up() }; go(2500); assertEquals(0, seen()); touch { click(onBar(1)) }; assertTrue(here("Radio"))
         go(2000); hold(onBar(1)); assertShows("Name of page 2"); pressInDialog("Cancel"); change { config = config.copy(pageBarHides = false) }; go(); assertTrue(seen() > 100)
+    }
+
+    /** Swipes half a page and holds on. */
+    private fun half(back: Boolean = false) { val c = Offset(size.width * (if (back) 0.2f else 0.8f), size.height / 2); screen().performTouchInput { down(c); glide(c, c + Offset(size.width * (if (back) 0.5f else -0.5f), 0f)) }; go() }
+    private fun box(t: String) = text(t).fetchSemanticsNode().boundsInRoot
+
+    @Test fun namesShowWhileSwiping() {
+        three(); layout = layout.named(0, "Main").named(1, "Music"); open(); assertGone("Main"); go(3000)
+        half(); assertTrue(box("Main").center.x < box("Music").center.x); assertTrue(box("Main").bottom < size.height * 0.2f); assertGone("Page 3"); go(4000); assertShows("Music") // as long as it is held
+        screen().performTouchInput { up() }; go(600); assertTrue(here("Radio")); assertShows("Music"); go(2500); assertGone("Music")
+        change { config = config.copy(pageNumbers = true, pageNameLook = dev.an_dr.theapps.data.PageNameLook.CORNER) }; half(); assertShows("Page 3"); assertTrue(box("Page 3").left > box("Music").right); screen().performTouchInput { up() }; go(3500)
+        change { config = config.copy(pageNameLook = dev.an_dr.theapps.data.PageNameLook.INDICATOR) }; half(true)
+        for ((i, n) in listOf("Main", "Music", "Page 3").withIndex()) { assertEquals(onBar(i).x, box(n).center.x, 3f); assertTrue(box(n).bottom < onBar(i).y) }; screen().performTouchInput { up() }; go(3500)
+        // none: only for a finger on the indicator
+        change { config = config.copy(pageNameLook = dev.an_dr.theapps.data.PageNameLook.NONE) }; half(); assertGone("Music"); screen().performTouchInput { up() }; go(3500)
+        screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(1)) }; go(); assertShows("Music"); screen().performTouchInput { up() }; go(3500); assertGone("Music")
     }
 
     private fun pinch(from: Float, to: Float) {

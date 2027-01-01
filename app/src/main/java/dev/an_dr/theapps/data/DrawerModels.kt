@@ -75,6 +75,11 @@ data class DrawerConfig(
     val closeIntoIcon: Boolean = true,
     val pageTransition: PageTransition = PageTransition.SHRINK,
     val pageLook: PageLook = PageLook.SEGMENTS,
+    val pageNameLook: PageNameLook = PageNameLook.STRIP,
+    /** How long names stay after a swipe, in milliseconds. */
+    val pageNamesStay: Int = 800,
+    /** Pages without a name show their number. */
+    val pageNumbers: Boolean = false,
     /** The page indicator is only seen while pages move or it is touched, and for a moment after; it can be touched all the same. */
     val pageBarHides: Boolean = false,
     /** Work apps in the drawer and search. */
@@ -341,6 +346,10 @@ enum class LaunchBackdrop { ZOOM, SINK, STILL }
 /** The indicator of the home screen's pages. */
 @Serializable
 enum class PageLook { SEGMENTS, LINE, DOTS }
+
+/** Names of pages while swiping: passing at the top, on the page itself, above the indicator, or on all of it. */
+@Serializable
+enum class PageNameLook { STRIP, CORNER, PILL, INDICATOR, NONE }
 
 /** Swiping between home screen pages. */
 @Serializable

@@ -163,7 +163,10 @@ class SettingsTest : DrawerTest() {
         dev.an_dr.theapps.HomeRole.setEnabled(Phone.ctx, true); settings("Opening apps")
         choose("App", "Slide up"); assertEquals(AppOpening.SLIDE, config.appOpening); choose("Home screen behind it", "Sinks back"); assertEquals(LaunchBackdrop.SINK, config.launchBackdrop)
         toggle("Shrink into the icon"); assertFalse(config.closeIntoIcon)
-        goTo("Pages"); for (l in dev.an_dr.theapps.data.PageLook.entries) { tap(prettyEnum(l)); assertEquals(l, config.pageLook) }; toggle("Auto-hide"); assertTrue(config.pageBarHides); for (t in PageTransition.entries) { choose("Style", prettyEnum(t)); assertEquals(t, config.pageTransition) }
+        goTo("Pages"); for (l in dev.an_dr.theapps.data.PageLook.entries) { tap(prettyEnum(l)); assertEquals(l, config.pageLook) }; toggle("Auto-hide"); assertTrue(config.pageBarHides)
+        for (l in dev.an_dr.theapps.data.PageNameLook.entries) { tap(prettyEnum(l)); assertEquals(l, config.pageNameLook); settle(900) }; assertFalse(shows("Stay after a swipe"))
+        tap("Strip"); choose("Stay after a swipe", "1.5 s"); assertEquals(1500, config.pageNamesStay); toggle("Numbers for pages without a name"); assertTrue(config.pageNumbers)
+        for (t in PageTransition.entries) { choose("Style", prettyEnum(t)); assertEquals(t, config.pageTransition) }
         config = config.copy(inAppAnimations = false); settle(); toggle("Turn animations on"); assertTrue(config.inAppAnimations)
         config = config.copy(inAppAnimations = false); goTo("Opening apps"); toggle("Turn animations on"); assertTrue(config.inAppAnimations)
         // what the preview draws: starts at the icon or off screen, always ends as the whole screen

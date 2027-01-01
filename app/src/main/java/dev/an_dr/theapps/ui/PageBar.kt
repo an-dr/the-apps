@@ -6,13 +6,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import dev.an_dr.theapps.data.DrawerConfig
 import kotlin.math.roundToInt
@@ -22,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.an_dr.theapps.data.PageLook
@@ -95,17 +95,26 @@ internal fun DrawScope.pageBar(look: PageLook, count: Int, position: Float, held
 
 /** The looks as pictures of themselves. */
 @Composable
-internal fun PageLookRow(chosen: PageLook, onChoose: (PageLook) -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    PageLook.entries.forEach { l ->
-        val shape = RoundedCornerShape(14.dp)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f).clip(shape).background(Color.White.copy(alpha = 0.06f))
-                .border(if (l == chosen) 2.dp else 1.dp, if (l == chosen) Accent else TextSecondary.copy(alpha = 0.25f), shape)
-                .clickable { onChoose(l) }.semantics { selected = l == chosen }.padding(horizontal = 12.dp, vertical = 12.dp)
-        ) {
-            Canvas(Modifier.fillMaxWidth().height(14.dp)) { pageBar(l, 3, 1f, 0f, false) }
-            Text(prettyEnum(l), color = if (l == chosen) TextPrimary else TextSecondary, fontSize = 13.sp, maxLines = 1)
+internal fun PageLookRow(chosen: PageLook, onChoose: (PageLook) -> Unit) = PictureRow(PageLook.entries, chosen, onChoose, 14.dp) { pageBar(it, 3, 1f, 0f, false) }
+
+/** One of several, each shown by a picture of it; three in a row. */
+@Composable
+internal fun <T : Enum<T>> PictureRow(all: List<T>, chosen: T, onChoose: (T) -> Unit, height: Dp, picture: DrawScope.(T) -> Unit) = Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    all.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { l ->
+                val shape = RoundedCornerShape(14.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f).clip(shape).background(Color.White.copy(alpha = 0.06f))
+                        .border(if (l == chosen) 2.dp else 1.dp, if (l == chosen) Accent else TextSecondary.copy(alpha = 0.25f), shape)
+                        .clickable { onChoose(l) }.semantics { selected = l == chosen }.padding(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    Canvas(Modifier.fillMaxWidth().height(height)) { picture(l) }
+                    Text(prettyEnum(l), color = if (l == chosen) TextPrimary else TextSecondary, fontSize = 13.sp, maxLines = 1)
+                }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -122,11 +131,11 @@ internal fun PageNameDialog(page: Int, name: String, onName: (String) -> Unit, o
     )
 }
 
-/** The indicator on the home screen, and the name of the page while it is used. */
+/** The indicator on the home screen. */
 @Composable
 internal fun PageBarLayer(
     config: DrawerConfig, names: List<String>, pageCount: Int, pager: HomePages, b: Rect, turn: Turn, over: () -> Float,
-    barHeld: Boolean, barTells: Boolean, barUsed: Boolean, goTo: (Int) -> Unit
+    barHeld: Boolean, barUsed: Boolean, goTo: (Int) -> Unit
 ) {
     val upwards = turn != Turn.NONE
     val thick = animateFloatAsState(if (barHeld) 1f else 0f, label = "bar")
@@ -140,17 +149,4 @@ internal fun PageBarLayer(
             setProgress { to -> goTo(to.roundToInt().coerceIn(0, pageCount - 1)); true }
         }.graphicsLayer { alpha = seen.value * (1f - over()) }
     ) { if (seen.value > 0f) pageBar(config.pageLook, pageCount, pager.position, thick.value, upwards) }
-    val tells = animateFloatAsState(if (barTells) 1f else 0f, label = "page name")
-    if (barTells || tells.value > 0f) Text(
-        pageName(names, pager.currentPage), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.layout { m, c ->
-            val away = 8.dp.roundToPx()
-            val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = (c.maxWidth * 0.6f).roundToInt()))
-            layout(c.maxWidth, c.maxHeight) {
-                val at = (pager.position + 0.5f) / pageCount
-                if (!upwards) p.place((b.left + at * b.width - p.width / 2).roundToInt().coerceIn(away, maxOf(away, c.maxWidth - p.width - away)), b.top.roundToInt() - p.height - away)
-                else p.place(if (turn == Turn.LEFT) b.left.roundToInt() - p.width - away else b.right.roundToInt() + away, (b.bottom - at * b.height - p.height / 2).roundToInt().coerceIn(away, maxOf(away, c.maxHeight - p.height - away)))
-            }
-        }.graphicsLayer { alpha = tells.value }.background(Color(0xE6101820), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp)
-    )
 }
