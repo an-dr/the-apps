@@ -117,6 +117,7 @@ internal fun HomeOverview(
     }
     val full = place.card(0f, 1f)
     val (w, h) = with(LocalDensity.current) { full.width.toDp() to full.height.toDp() }
+    val below = with(LocalDensity.current) { 10.dp.toPx() }
     val quiet = remember { MutableInteractionSource() }
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = (over() * 2f - 1f).coerceAtLeast(0f) }.pointerInput(Unit) {
@@ -146,7 +147,7 @@ internal fun HomeOverview(
                 if (home) Icon(Icons.Rounded.Home, "Home page", tint = Color.White, modifier = Modifier.size(18.dp))
                 Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(Modifier.by(page) { card, s -> Offset(card.center.x - s.width / 2, card.bottom + 10.dp.toPx()) }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.by(page) { card, s -> Offset(card.center.x - s.width / 2, card.bottom + below) }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (!home) RoundButton(Icons.Rounded.Home, "Make $name the home page") { onHome(page) }
                 if (layout.pages > 1 && !layout.locked) RoundButton(Icons.Rounded.Delete, "Delete $name") { onDelete(page) }
             }
