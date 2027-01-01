@@ -144,13 +144,58 @@ class HomeScreenTest : ScreenTest() {
         go(2000); hold(onBar(1)); assertShows("Name of page 2"); pressInDialog("Cancel"); change { config = config.copy(pageBarHides = false) }; go(); assertTrue(seen() > 100)
     }
 
-    @Test fun emptyPagesStay() {
+    private fun pinch(from: Float, to: Float) {
+        val c = Offset(size.width / 2, size.height / 2)
+        screen().performTouchInput { down(0, c - Offset(from, 0f)); down(1, c + Offset(from, 0f)); for (i in 1..12) { val d = from + (to - from) * i / 12; updatePointerTo(0, c - Offset(d, 0f)); updatePointerTo(1, c + Offset(d, 0f)); move() }; up(0); up(1) }; go(1500)
+    }
+    private val overviewOpen get() = showsIcon("Add a page after") || showsIcon("Open Page 1")
+
+    @Test fun pinchingShowsAllPages() {
+        three(); layout = layout.kept().named(0, "Main"); open(); pinch(330f, 300f); assertFalse(overviewOpen); pinch(330f, 120f); assertTrue(showsIcon("Open Main"))
+        assertTrue(launched.isEmpty() && !slide.open && notifications == 0)
+        // the name is above its page, at the right; the page itself is there, only smaller
+        val card = icon("Open Main").fetchSemanticsNode().boundsInRoot; val name = text("Main").fetchSemanticsNode().boundsInRoot
+        assertTrue("$card $name", name.bottom <= card.top && name.right in card.center.x..card.right); assertTrue(card.contains(centre(icon("Maps")))); assertTrue(card.width < size.width * 0.7f)
+        // along the pages, into one of them
+        drag(card.center, Offset(-card.width * 0.9f, 0f)); assertTrue(icon("Open Page 2").fetchSemanticsNode().boundsInRoot.contains(Offset(size.width / 2, size.height / 2)))
+        touch { click(centre(icon("Open Page 2"))) }; go(1500); assertFalse(overviewOpen); assertTrue(here("Radio")); assertTrue(launched.isEmpty())
+        // out again: by pinching, Back, a touch beside the pages, Home
+        pinch(330f, 120f); pinch(120f, 330f); assertFalse(overviewOpen)
+        pinch(330f, 120f); ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(1500); assertFalse(overviewOpen)
+        pinch(330f, 120f); touch { click(Offset(size.width / 2, size.height * 0.06f)) }; go(1500); assertFalse(overviewOpen)
+        pinch(330f, 120f); change { homePresses++ }; go(1500); assertFalse(overviewOpen); assertTrue(here("Maps"))
+    }
+
+    @Test fun pagesOnBothSidesOfTheHomePage() {
+        open(); hold(Offset(size.width / 2, size.height * 0.5f)); topText("All pages").performTouchInput { click() }; go(1500); assertFalse(showsIcon("Delete Page 1")); assertTrue(showsIcon("Home page"))
+        fun add(where: String) { val b = icon(where).fetchSemanticsNode().boundsInRoot; touch { click(Offset(b.center.x.coerceIn(20f, size.width - 20f), b.center.y)) }; go(1500) }
+        add("Add a page before"); assertEquals(2, layout.pages); assertEquals(1, layout.home); assertEquals(1, layout["Maps"]!!.page)
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(1500); assertFalse(here("Maps"))
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(1500); assertTrue(here("Maps"))
+        pinch(330f, 120f); add("Add a page after"); assertEquals(3, layout.pages); touch { click(centre(icon("Make Page 3 the home page"))) }; assertEquals(2, layout.home)
+        touch { click(centre(text("Page 3"))) }; typeInDialog("Work"); pressInDialog("Save"); go(); assertEquals("Work", layout.nameOf(2))
+        // an empty one goes at once
+        touch { click(centre(icon("Delete Work"))) }; go(1500); assertEquals(2, layout.pages); assertEquals(1, layout.home); assertTrue(layout.pageNames.isEmpty())
+    }
+
+    @Test fun deletingAPageHasToBeConfirmed() {
+        three(); layout = layout.kept().copy(items = layout.items + HomeItem("w", 1, 0, 2, 2, 2, widgetId = 5)); open(); pinch(330f, 120f)
+        touch { click(centre(icon("Delete Page 1"))) }; assertShows("Delete \"Page 1\"?"); assertShows("2 apps", true); assertFalse(shows("I understand", true)); pressInDialog("Cancel"); go(); assertEquals(3, layout.pages)
+        drag(Offset(size.width / 2, size.height / 2), Offset(-400f, 0f)); touch { click(centre(icon("Delete Page 2"))) }; assertShows("1 app, 1 widget", true)
+        runCatching { pressInDialog("Delete") }; go(); assertEquals(3, layout.pages)
+        pressInDialog("I understand that the widget and its settings will be deleted"); pressInDialog("Delete"); go(1500)
+        assertEquals(2, layout.pages); assertNull(layout["w"]); assertNull(layout["Radio"]); assertEquals(1, layout["Bank"]!!.page)
+        change { layout = layout.copy(locked = true) }; assertFalse(showsIcon("Delete Page 1")); assertFalse(showsIcon("Add a page after"))
+    }
+
+    @Test @org.robolectric.annotation.Config(qualifiers = LAND) fun overviewInLandscape() {
+        Phone.turn(1); three(); open(); pinch(330f, 120f); val b = icon("Open Page 1").fetchSemanticsNode().boundsInRoot; assertTrue("$b", b.contains(centre(icon("Maps"))) && b.top > 80f && b.bottom < size.height - 100f)
+        touch { click(b.center) }; go(1500); assertFalse(overviewOpen)
+    }
+
+    @Test fun anEmptyPageStays() {
         three(); layout = layout.kept(); open(); touch { click(onBar(2)) }; go(1500)
         carry(centre(icon("Bank")), Offset(size.width / 2, 50f)); assertNull(layout["Bank"]); assertEquals(3, layout.pages)
-        val mid = Offset(size.width / 2, size.height * 0.5f); touch { click(onBar(1)) }; go(1500); hold(mid); assertShows("Name this page"); assertGone("Remove this page"); change { homePresses++ }; go(1500)
-        if (shows("Name this page")) { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(1500) }
-        touch { click(onBar(2)) }; go(1500); hold(mid); topText("Remove this page").performTouchInput { click() }; go(1500)
-        assertEquals(2, layout.pages); assertTrue(here("Radio"))
     }
 
     @Test fun pagesHaveNames() {
@@ -222,7 +267,11 @@ class HomeScreenTest : ScreenTest() {
 
     @Test fun dragToTheDock() { open(); val dock = centre(icon("Clock")); carry(centre(icon("Maps")), dock + Offset(size.width * 0.4f, 0f)); assertEquals(HomeLayout.DOCK, layout["Maps"]!!.page) }
 
-    @Test fun restingAtTheEdgeOpensANewPage() { open(); carry(centre(icon("Maps")), Offset(size.width - 6f, size.height / 2), rest = 1600); assertEquals(1, layout["Maps"]!!.page); assertEquals(2, layout.pages) }
+    @Test fun restingAtTheEdgeGoesToTheNextPage() {
+        three(); layout = layout.kept(); open(); val edge = Offset(size.width - 6f, size.height / 2)
+        carry(centre(icon("Maps")), edge, rest = 1000); assertEquals(1, layout["Maps"]!!.page); go(1500)
+        carry(centre(icon("Maps")), edge, rest = 3000); assertEquals(3, layout.pages) // new ones are made in the overview only
+    }
 
     @Test fun menuOfAnIcon() {
         open(); hold(centre(icon("Maps"))); assertShows("App info")

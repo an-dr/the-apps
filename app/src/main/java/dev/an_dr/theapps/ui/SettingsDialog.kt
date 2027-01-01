@@ -544,7 +544,7 @@ private fun SwipePage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
     Card("Page indicator") {
         PageLookRow(c.pageLook) { set(c.copy(pageLook = it)) }
         ToggleRow("Auto-hide", "Shown while you swipe or touch it, then fades out. Its place still works", c.pageBarHides) { set(c.copy(pageBarHides = it)) }
-        Hint("Tap it to go to a page or slide along it. Hold it on the current page to give that a name.")
+        Hint("Tap it to go to a page or slide along it. Hold it on the current page to give that a name. Pinch the home screen to see all pages: add, delete and name them there, and choose the home page.")
     }
     if (!c.inAppAnimations) AnimationsOff(c, set) else Card("Swiping between pages") {
         MenuSelect("Style", PageTransition.entries, c.pageTransition, ::swipeName) { set(c.copy(pageTransition = it)) }

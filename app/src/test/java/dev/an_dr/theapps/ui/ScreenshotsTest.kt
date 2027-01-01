@@ -296,7 +296,11 @@ class ScreenshotsTest : DrawerTest() {
         ui.setContent { Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF35506B))) { HomeScreen(all, c, layout, {}, 0, 1, DrawerSlide(), { _, _ -> }, {}, {}, { _, _, _ -> }) } }
         settle(1500); byHand(); val root = ui.onAllNodes(androidx.compose.ui.test.isRoot())[0]; val b = icon("Pages").fetchSemanticsNode().boundsInRoot
         for (l in dev.an_dr.theapps.data.PageLook.entries) { ui.runOnUiThread { c = c.copy(pageLook = l) }; settle(600); shoot("outlines-pages-$l") }
-        root.performTouchInput { down(b.center); advanceEventTime(700); move() }; settle(900); shoot("outlines-pages-held"); root.performTouchInput { up() }
+        root.performTouchInput { down(b.center); advanceEventTime(700); move() }; settle(900); shoot("outlines-pages-held"); root.performTouchInput { up() }; settle(1500)
+        val m = androidx.compose.ui.geometry.Offset(400f, 900f); val x = androidx.compose.ui.geometry.Offset(1f, 0f)
+        if (shows("Cancel")) { pressInDialog("Cancel"); settle(900) }
+        root.performTouchInput { down(0, m - x * 330f); down(1, m + x * 330f); for (i in 1..12) { updatePointerTo(0, m - x * (330f - i * 17f)); updatePointerTo(1, m + x * (330f - i * 17f)); move() }; up(0); up(1) }; settle(1500); shoot("outlines-overview")
+        icon("Delete Music").performClick(); settle(600); shoot("outlines-delete")
     }
 
     /** Halfway between two pages, in each style. */

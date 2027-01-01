@@ -49,6 +49,9 @@ class HomePages(start: Int, private val count: () -> Int) {
     /** The finger is down again: whatever is still moving stops here. */
     suspend fun stop() = mutex.mutate(androidx.compose.foundation.MutatePriority.UserInput) {}
 
+    /** Pages came or went before this one: it is still the same, with another number. */
+    fun shift(by: Int) { position = (position + by).coerceAtLeast(0f) }
+
     /** The last page may be gone. */
     fun fit() { if (position > last) position = last }
 
