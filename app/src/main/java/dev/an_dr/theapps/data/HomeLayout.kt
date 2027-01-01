@@ -57,6 +57,10 @@ data class WidgetBlur(val radius: Int = 0, val area: BlurArea = BlurArea.BACKGRO
 data class PictureFit(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f)
 
 /** The whole home screen. Every change returns a new layout, or null when it can't be done. */
+/** How the home screen is held: always the same way, as Android's auto-rotate says, or with the phone whatever that says. */
+@Serializable
+enum class HomeOrientation { PORTRAIT, LANDSCAPE, AUTO, ALWAYS }
+
 @Serializable
 data class HomeLayout(
     val cols: Int = 4,
@@ -65,8 +69,8 @@ data class HomeLayout(
     val showLabels: Boolean = true,
     /** Nothing can be moved, resized or removed by accident. */
     val locked: Boolean = false,
-    /** The home screen turns with the phone; everything on it keeps its place. */
-    val turns: Boolean = true,
+    /** When it turns, everything on it keeps its place on the phone. */
+    val orientation: HomeOrientation = HomeOrientation.PORTRAIT,
     /** Blur of the wallpaper behind icons and folders whose fill lets it through, in dp. */
     val iconBlur: Int = 0,
     val pictureFit: PictureFit = PictureFit(),

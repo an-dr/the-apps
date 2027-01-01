@@ -193,8 +193,10 @@ class ActivitiesTest {
     }
 
     @Test fun turnsWithThePhoneIfAllowed() {
-        val a = home(HomeLayout(seeded = true)).get(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER, a.requestedOrientation)
-        HomeStore.set(a, HomeStore.layout.copy(turns = false)); go(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.requestedOrientation)
+        val a = home(HomeLayout(seeded = true)).get(); assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.requestedOrientation)
+        for ((o, want) in listOf("LANDSCAPE" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, "AUTO" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER, "ALWAYS" to android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR)) {
+            HomeStore.set(a, HomeStore.layout.copy(orientation = dev.an_dr.theapps.data.HomeOrientation.valueOf(o))); go(); assertEquals(o, want, a.requestedOrientation)
+        }
     }
 
     @Test fun theWaitingDrawerLeavesTheDockAlone() {

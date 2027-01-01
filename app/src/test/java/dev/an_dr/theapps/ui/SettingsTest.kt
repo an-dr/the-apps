@@ -231,6 +231,7 @@ class SettingsTest : DrawerTest() {
         settings("Use as home screen"); toggle("The Apps home screen"); assertTrue(HomeRole.isEnabled(Phone.ctx)); settle(1500)
         tap("Try it"); assertEquals("dev.an_dr.theapps.HomeActivity", Phone.nextActivity()?.component?.className)
         tap("Use as home")
+        goTo("Orientation"); for (o in dev.an_dr.theapps.data.HomeOrientation.entries.reversed()) { tap(prettyEnum(o)); assertEquals(o, HomeStore.layout.orientation) }; assertShows("It stays upright", true)
         goTo("Grid & dock"); choose("Columns", "5"); choose("Rows", "7"); choose("Dock icons", "4"); toggle("App names"); toggle("Lock layout")
         assertEquals(HomeLayout(5, 7, 4, showLabels = false, locked = true), HomeStore.layout)
     }

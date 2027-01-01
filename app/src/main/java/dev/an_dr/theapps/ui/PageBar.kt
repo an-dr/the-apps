@@ -97,10 +97,10 @@ internal fun DrawScope.pageBar(look: PageLook, count: Int, position: Float, held
 @Composable
 internal fun PageLookRow(chosen: PageLook, onChoose: (PageLook) -> Unit) = PictureRow(PageLook.entries, chosen, onChoose, 14.dp) { pageBar(it, 3, 1f, 0f, false) }
 
-/** One of several, each shown by a picture of it; three in a row. */
+/** One of several, each shown by a picture of it. */
 @Composable
-internal fun <T : Enum<T>> PictureRow(all: List<T>, chosen: T, onChoose: (T) -> Unit, height: Dp, picture: DrawScope.(T) -> Unit) = Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    all.chunked(3).forEach { row ->
+internal fun <T : Enum<T>> PictureRow(all: List<T>, chosen: T, onChoose: (T) -> Unit, height: Dp, columns: Int = 3, picture: DrawScope.(T) -> Unit) = Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    all.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { l ->
                 val shape = RoundedCornerShape(14.dp)
@@ -114,7 +114,7 @@ internal fun <T : Enum<T>> PictureRow(all: List<T>, chosen: T, onChoose: (T) -> 
                     Text(prettyEnum(l), color = if (l == chosen) TextPrimary else TextSecondary, fontSize = 13.sp, maxLines = 1)
                 }
             }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

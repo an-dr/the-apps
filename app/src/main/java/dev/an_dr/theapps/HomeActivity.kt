@@ -50,6 +50,7 @@ import dev.an_dr.theapps.ui.SettingsPage
 import dev.an_dr.theapps.data.DrawerConfig
 import dev.an_dr.theapps.data.HomeItem
 import dev.an_dr.theapps.data.HomeLayout
+import dev.an_dr.theapps.data.HomeOrientation
 import dev.an_dr.theapps.data.HomeStore
 import dev.an_dr.theapps.data.styled
 import dev.an_dr.theapps.ui.HomeIcons
@@ -82,6 +83,15 @@ class HomeActivity : ComponentActivity(), OpensApps {
     private val widgetAdder = WidgetAdder(this)
     private val main = Handler(Looper.getMainLooper())
     private val markHealthy = Runnable { HomeRole.startedFine(this) }
+    private fun hold(o: HomeOrientation) {
+        requestedOrientation = when (o) {
+            HomeOrientation.PORTRAIT -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            HomeOrientation.LANDSCAPE -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            HomeOrientation.AUTO -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER
+            HomeOrientation.ALWAYS -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!HomeRole.guardStart(this)) {
@@ -100,6 +110,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         HomeStore.load(this)
+        hold(HomeStore.layout.orientation) // before anything is drawn
         StyleStore.load(this)
         Shortcuts.refresh(this)
         reloadConfig()
@@ -123,9 +134,7 @@ class HomeActivity : ComponentActivity(), OpensApps {
                 val blurSupported = PictureBlur.on
                 var settings by remember { mutableStateOf(false) }
                 val layout = HomeStore.layout
-                LaunchedEffect(layout.turns) {
-                    requestedOrientation = if (layout.turns) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                }
+                LaunchedEffect(layout.orientation) { hold(layout.orientation) }
                 LaunchedEffect(Smoothness.on) { if (Smoothness.on) watchFrames() else Smoothness.rest(this@HomeActivity) }
                 val blur = config.background == BackgroundMode.BLUR
                 Box(Modifier.fillMaxSize()) {

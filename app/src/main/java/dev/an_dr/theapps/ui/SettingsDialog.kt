@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Widgets
@@ -61,6 +62,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.an_dr.theapps.data.HomeOrientation
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +114,7 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     APPS("Drawer", "Apps & groups", Icons.Rounded.Apps),
     HOME("Home screen", "Use as home screen", Icons.Rounded.Home),
     HOME_LAYOUT("Home screen", "Grid & dock", Icons.Rounded.GridOn),
+    HOME_TURN("Home screen", "Orientation", Icons.Rounded.ScreenRotation),
     HOME_SWIPE("Home screen", "Pages", Icons.Rounded.Swipe),
     HOME_ICONS("Home screen", "Home icons", Icons.Rounded.Category),
     HOME_FOLDERS("Home screen", "Home folders", Icons.Rounded.Folder),
@@ -123,7 +130,7 @@ enum class SettingsPage(val section: String, val title: String, val icon: ImageV
     BACKUP("System", "Backup", Icons.Rounded.SaveAlt);
 
     /** Useless until the home screen is switched on. */
-    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE || this == WALLPAPER
+    val needsHome: Boolean get() = this == HOME_LAYOUT || this == HOME_TURN || this == HOME_ICONS || this == HOME_FOLDERS || this == HOME_SWIPE || this == WALLPAPER
 }
 
 /** What the main list says under a page's name: its current state, not a description. */
@@ -136,6 +143,7 @@ private fun summary(p: SettingsPage, c: DrawerConfig, home: HomeLayout, homeOn: 
     SettingsPage.APPS -> listOfNotNull(if (c.autoGroup) "Grouped by type" else "Grouped by hand", if (hidden > 0) "$hidden hidden" else null).joinToString(", ")
     SettingsPage.HOME -> if (homeOn) "On" else "Off"
     SettingsPage.HOME_LAYOUT -> "${home.cols} × ${home.rows}, ${home.dockSlots} in the dock${if (home.locked) ", locked" else ""}"
+    SettingsPage.HOME_TURN -> orientationName(home.orientation)
     SettingsPage.HOME_ICONS -> "${StyleStore.book.of(StyleUse.HOME_ICONS)?.name ?: "Own"} style, ${if (home.icons == null) "sizes as in the drawer" else "own sizes"}"
     SettingsPage.HOME_FOLDERS -> "${StyleStore.book.of(StyleUse.HOME_FOLDERS)?.name ?: "Own"} style, ${if (home.icons == null) "layout as in the drawer" else "own layout"}"
     SettingsPage.STYLES -> StyleStore.book.uses.values.distinct().mapNotNull { StyleStore.book.find(it)?.name }.joinToString()
@@ -218,6 +226,7 @@ fun SettingsDialog(
                         SettingsPage.APPS -> AppsPage(config, onConfigChange, allApps)
                         SettingsPage.HOME -> HomeCard { homeOn = it }
                         SettingsPage.HOME_LAYOUT -> Card("Grid and dock") { HomeLayoutControls(home) { HomeStore.set(context, it) } }
+                        SettingsPage.HOME_TURN -> OrientationPage(home) { HomeStore.set(context, it) }
                         SettingsPage.HOME_ICONS -> { StyleChoice(StyleUse.HOME_ICONS, config, allApps, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> IconSizes(c, set) } }
                         SettingsPage.HOME_FOLDERS -> { StyleChoice(StyleUse.HOME_FOLDERS, config, allApps, openStyle); HomeLook(config, home, { HomeStore.set(context, it) }) { c, set -> FoldersPage(c, set) } }
                         SettingsPage.STYLES -> StylesPage(config, allApps, homeOn, openStyle)
@@ -436,6 +445,41 @@ private fun HomeCard(onEnabled: (Boolean) -> Unit) {
     }
 }
 
+private fun orientationName(o: HomeOrientation) = when (o) {
+    HomeOrientation.PORTRAIT -> "Always portrait"
+    HomeOrientation.LANDSCAPE -> "Always landscape"
+    HomeOrientation.AUTO -> "Follows Android's auto-rotate"
+    HomeOrientation.ALWAYS -> "Always turns with the phone"
+}
+
+@Composable
+private fun OrientationPage(home: HomeLayout, set: (HomeLayout) -> Unit) = Card("Orientation of the home screen") {
+    PictureRow(HomeOrientation.entries, home.orientation, { set(home.copy(orientation = it)) }, 44.dp, columns = 2) { o ->
+        fun phone(wide: Boolean, x: Float, alpha: Float) {
+            val (w, h) = (if (wide) 42.dp to 22.dp else 22.dp to 42.dp).let { it.first.toPx() to it.second.toPx() }
+            val at = Offset(x - w / 2, size.height / 2 - h / 2)
+            drawRoundRect(Color.White, at, Size(w, h), CornerRadius(5.dp.toPx()), style = Stroke(1.8.dp.toPx()), alpha = alpha)
+            // the dock: along the lower edge, or the one on the side
+            if (wide) drawRoundRect(Color.White, at + Offset(w - 7.dp.toPx(), h * 0.2f), Size(3.dp.toPx(), h * 0.6f), CornerRadius(1.5.dp.toPx()), alpha = alpha)
+            else drawRoundRect(Color.White, at + Offset(w * 0.2f, h - 7.dp.toPx()), Size(w * 0.6f, 3.dp.toPx()), CornerRadius(1.5.dp.toPx()), alpha = alpha)
+        }
+        val mid = size.width / 2
+        when (o) {
+            HomeOrientation.PORTRAIT -> phone(false, mid, 0.9f)
+            HomeOrientation.LANDSCAPE -> phone(true, mid, 0.9f)
+            // it may not turn, or does
+            HomeOrientation.AUTO -> { phone(false, mid - 24.dp.toPx(), 0.9f); phone(true, mid + 16.dp.toPx(), 0.4f) }
+            HomeOrientation.ALWAYS -> { phone(false, mid - 24.dp.toPx(), 0.9f); phone(true, mid + 16.dp.toPx(), 0.9f) }
+        }
+    }
+    Hint(when (home.orientation) {
+        HomeOrientation.PORTRAIT -> "It stays upright however you hold the phone."
+        HomeOrientation.LANDSCAPE -> "It is always sideways, to either side."
+        HomeOrientation.AUTO -> "It turns with the phone while auto-rotate is on in Android's quick settings."
+        HomeOrientation.ALWAYS -> "It turns with the phone even when auto-rotate is off in Android."
+    } + " The drawer on top of it does the same. Icons and widgets keep their place on the phone.")
+}
+
 /** Grid and labels of the home screen; also shown on the home screen itself. */
 @Composable
 internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
@@ -443,7 +487,6 @@ internal fun HomeLayoutControls(l: HomeLayout, set: (HomeLayout) -> Unit) {
     MenuSelect("Rows", (4..8).toList(), l.rows, { "$it" }) { set(l.regrid(rows = it)) }
     MenuSelect("Dock icons", (3..6).toList(), l.dockSlots, { "$it" }) { set(l.regrid(dockSlots = it)) }
     ToggleRow("App names", null, l.showLabels) { set(l.copy(showLabels = it)) }
-    ToggleRow("Turn with the phone", "Icons and widgets keep their place on the phone. Needs Android's auto-rotate", l.turns) { set(l.copy(turns = it)) }
     ToggleRow("Lock layout", "Nothing moves or gets removed by accident", l.locked) { set(l.copy(locked = it)) }
 }
 
