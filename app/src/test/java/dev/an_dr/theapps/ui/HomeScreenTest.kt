@@ -117,7 +117,7 @@ class HomeScreenTest : ScreenTest() {
         three(); open(); for (l in dev.an_dr.theapps.data.PageLook.entries) { change { config = config.copy(pageLook = l) }
             touch { click(onBar(2)) }; assertTrue(here("Bank")); touch { click(onBar(0)) }; assertTrue(here("Maps")) }
         // page by page, as far as the finger goes
-        screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(1)) }; go(); assertTrue(here("Radio")); assertShows("Page 2")
+        screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(1)) }; go(); assertTrue(here("Radio")); assertGone("Page 2")
         screen().performTouchInput { glide(onBar(1), onBar(2)) }; go(); assertTrue(here("Bank")); screen().performTouchInput { up() }; go(2500); assertTrue(here("Bank")); assertGone("Page 3")
         // held on another page: goes there, and on with the finger, without asking for a name
         screen().performTouchInput { down(onBar(0)); advanceEventTime(700); move() }; go(); assertTrue(here("Maps"))
@@ -152,9 +152,9 @@ class HomeScreenTest : ScreenTest() {
         three(); layout = layout.named(0, "Main").named(1, "Music"); open(); assertGone("Main"); go(3000)
         half(); assertTrue(box("Main").center.x < box("Music").center.x); assertTrue(box("Main").bottom < size.height * 0.2f); assertGone("Page 3"); go(4000); assertShows("Music") // as long as it is held
         screen().performTouchInput { up() }; go(600); assertTrue(here("Radio")); assertShows("Music"); go(2500); assertGone("Music")
-        change { config = config.copy(pageNumbers = true, pageNameLook = dev.an_dr.theapps.data.PageNameLook.CORNER) }; half(); assertShows("Page 3"); assertTrue(box("Page 3").left > box("Music").right); screen().performTouchInput { up() }; go(3500)
+        change { config = config.copy(pageNameLook = dev.an_dr.theapps.data.PageNameLook.CORNER); layout = layout.named(2, "Work") }; half(); assertTrue(box("Work").left > box("Music").right); screen().performTouchInput { up() }; go(3500)
         change { config = config.copy(pageNameLook = dev.an_dr.theapps.data.PageNameLook.INDICATOR) }; half(true)
-        for ((i, n) in listOf("Main", "Music", "Page 3").withIndex()) { assertEquals(onBar(i).x, box(n).center.x, 3f); assertTrue(box(n).bottom < onBar(i).y) }; screen().performTouchInput { up() }; go(3500)
+        for ((i, n) in listOf("Main", "Music", "Work").withIndex()) { assertEquals(onBar(i).x, box(n).center.x, 3f); assertTrue(box(n).bottom < onBar(i).y) }; screen().performTouchInput { up() }; go(3500)
         // none: only for a finger on the indicator
         change { config = config.copy(pageNameLook = dev.an_dr.theapps.data.PageNameLook.NONE) }; half(); assertGone("Music"); screen().performTouchInput { up() }; go(3500)
         screen().performTouchInput { down(onBar(0)); glide(onBar(0), onBar(1)) }; go(); assertShows("Music"); screen().performTouchInput { up() }; go(3500); assertGone("Music")
@@ -189,7 +189,7 @@ class HomeScreenTest : ScreenTest() {
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(1500); assertFalse(here("Maps"))
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(1500); assertTrue(here("Maps"))
         pinch(330f, 120f); add("Add a page after"); assertEquals(3, layout.pages); touch { click(centre(icon("Make Page 3 the home page"))) }; assertEquals(2, layout.home)
-        touch { click(centre(text("Page 3"))) }; typeInDialog("Work"); pressInDialog("Save"); go(); assertEquals("Work", layout.nameOf(2))
+        touch { click(centre(icon("Give Page 3 a name"))) }; typeInDialog("Work"); pressInDialog("Save"); go(); assertEquals("Work", layout.nameOf(2))
         // an empty one goes at once
         touch { click(centre(icon("Delete Work"))) }; go(1500); assertEquals(2, layout.pages); assertEquals(1, layout.home); assertTrue(layout.pageNames.isEmpty())
     }
@@ -226,7 +226,7 @@ class HomeScreenTest : ScreenTest() {
         for (t in listOf(1, 3)) {
             Phone.turn(t); if (t == 1) { three(); open() } else { go(1500) }
             assertTrue(onBar(2).y < onBar(0).y); touch { click(onBar(2)) }; assertTrue(here("Bank"))
-            screen().performTouchInput { down(onBar(2)); glide(onBar(2), onBar(0)) }; go(); assertTrue(here("Maps")); assertShows("Page 1"); screen().performTouchInput { up() }; go(1500); assertFalse(slide.open)
+            screen().performTouchInput { down(onBar(2)); glide(onBar(2), onBar(0)) }; go(); assertTrue(here("Maps")); assertGone("Page 1"); screen().performTouchInput { up() }; go(1500); assertFalse(slide.open)
         }
     }
 
@@ -755,6 +755,23 @@ class HomeScreenTest : ScreenTest() {
             seen.clear(); back = 90; circles += listOf(0f, 0f, 0.3f, 0.45f); ui.runOnUiThread { WidgetPlates.changed(5) }; look(90); assertTrue(seen.size >= 8)
             // one that never rests is taken as it is in the end
             seen.clear(); back = 150; repeat(200) { circles += if (it % 2 == 0) 0f else 0.1f }; ui.runOnUiThread { WidgetPlates.changed(5) }; look(150)
+        } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
+    }
+
+    @Test fun anotherSizeKeepsTheCorners() {
+        val copy = WidgetPlates.copy; val alone = WidgetPlates.alone; WidgetPlates.found.clear(); var looks = 0
+        WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), 255, 20)) }; WidgetPlates.alone = { v -> widgetPicture(v.width, v.height, 255, 20) }
+        try {
+            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); layout = layout.withBlur(5, dev.an_dr.theapps.data.WidgetBlur(outline = 1f)); open()
+            fun rest() { for (i in 1..60) { if (WidgetPlates.found[5] != null && 5 !in WidgetPlates.rough && WidgetPlates.bare.isEmpty()) break; Thread.sleep(20); go(400) }; assertFalse(5 in WidgetPlates.rough) }
+            fun resize(w: Int) = ui.runOnUiThread { layout = layout.copy(items = layout.items.map { if (it.widgetId == 5) it.copy(w = w) else it }) }
+            rest(); go(4000); val first = WidgetPlates.found[5]!!; val w0 = layout.items.first { it.widgetId == 5 }.w
+            // at once: as wide as the widget is now, with the corners it had
+            resize(w0 - 1); go(100); val small = WidgetPlates.found[5]!!; assertTrue(small.outline.width < first.outline.width); assertTrue(5 in WidgetPlates.rough)
+            fun corner(s: WidgetShape) = (0 until 60).first { s.outline.alphaAt(it, it) > 127 }
+            assertEquals(corner(first).toFloat(), corner(small).toFloat(), 1f)
+            // looked at soon, without the app changing it; and back again without looking
+            rest(); go(4000); looks = 0; resize(w0); go(100); assertTrue(first === WidgetPlates.found[5]); go(4000); assertEquals(0, looks)
         } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
     }
 

@@ -52,7 +52,7 @@ internal data class PageNamePlace(val bar: Rect, val area: Rect, val top: Float,
 internal fun PageNamesOverHome(config: DrawerConfig, names: List<String>, count: Int, pager: HomePages, told: Boolean, place: PageNamePlace, shift: (Float) -> Float) {
     val toldNow by rememberUpdatedState(told)
     var shown by remember { mutableStateOf(false) }
-    /** Used by its indicator: then every page says which one it is. */
+    /** Used by its indicator. */
     var byBar by remember { mutableStateOf(false) }
     LaunchedEffect(config.pageNamesStay) {
         snapshotFlow { pager.position to toldNow }.drop(1).collectLatest { (_, told) ->
@@ -62,11 +62,11 @@ internal fun PageNamesOverHome(config: DrawerConfig, names: List<String>, count:
             delay(config.pageNamesStay.toLong()); shown = false; delay(200); byBar = false
         }
     }
-    // without names the indicator still tells where the finger is on it
+    // without names while swiping, the indicator still tells them to a finger on it
     val look = if (config.pageNameLook == PageNameLook.NONE && byBar) PageNameLook.PILL else config.pageNameLook
     val seen = animateFloatAsState(if (shown) 1f else 0f, label = "page names")
     if (look != PageNameLook.NONE && (shown || seen.value > 0f))
-        PageNames(look, List(count) { if (config.pageNumbers || byBar) pageName(names, it) else names.getOrElse(it) { "" } }, { pager.position }, { seen.value }, place, shift)
+        PageNames(look, List(count) { names.getOrElse(it) { "" } }, { pager.position }, { seen.value }, place, shift)
 }
 
 /** [shift]: how far a page that is so many pages from the middle is moved. */

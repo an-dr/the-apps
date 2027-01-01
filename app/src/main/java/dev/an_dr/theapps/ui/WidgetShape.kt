@@ -1,6 +1,7 @@
 package dev.an_dr.theapps.ui
 
 import android.graphics.Bitmap
+import kotlin.math.roundToInt
 import kotlin.math.abs
 
 /**
@@ -129,4 +130,27 @@ internal fun edgeOf(mask: Bitmap, width: Float): Bitmap {
     for (y in h - 1 downTo 0) for (x in w - 1 downTo 0) { val i = y * w + x; if (far[i] > 1f) { step(i, x, 1, i + 1, 1f); step(i, x, 0, i + w, 1f); step(i, x, 1, i + w + 1, 1.41f); step(i, x, -1, i + w - 1, 1.41f) } }
     for (i in m.indices) m[i] = (m[i] * (width + 1f - far[i]).coerceIn(0f, 1f)).toInt() shl 24
     return Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).apply { setPixels(m, 0, w, 0, 0, w, h) }
+}
+
+/** The same for another size: corners and edges stay as they are, only the middle gets longer or shorter. */
+internal fun WidgetShape.fitted(w: Int, h: Int): WidgetShape {
+    val (ow, oh) = outline.width to outline.height
+    val corner = minOf(minOf(w, ow), minOf(h, oh)) / 2f
+    fun Bitmap.fit(smooth: Boolean): Bitmap {
+        val (sx, sy) = width / ow.toFloat() to height / oh.toFloat()
+        val to = Bitmap.createBitmap((w * sx).roundToInt().coerceAtLeast(1), (h * sy).roundToInt().coerceAtLeast(1), config ?: Bitmap.Config.ARGB_8888)
+        fun cuts(length: Int, by: Float) = (corner * by).roundToInt().coerceIn(0, length / 2).let { intArrayOf(0, it, length - it, length) }
+        val fx = cuts(width, sx); val fy = cuts(height, sy); val tx = cuts(to.width, sx); val ty = cuts(to.height, sy)
+        val c = android.graphics.Canvas(to); val p = android.graphics.Paint().apply { isFilterBitmap = smooth; isAntiAlias = false }
+        for (y in 0..2) for (x in 0..2) {
+            // where there was no middle, the line next to it is what gets longer
+            val from = android.graphics.Rect(fx[x], fy[y], fx[x + 1], fy[y + 1])
+            if (from.width() == 0) { from.left = (from.left - 1).coerceAtLeast(0); from.right = from.left + 1 }
+            if (from.height() == 0) { from.top = (from.top - 1).coerceAtLeast(0); from.bottom = from.top + 1 }
+            val at = android.graphics.Rect(tx[x], ty[y], tx[x + 1], ty[y + 1])
+            if (!at.isEmpty) c.drawBitmap(this, from, at, p)
+        }
+        return to
+    }
+    return WidgetShape(outline.fit(true), behind.fit(true), through, colours, ground?.fit(false), cell)
 }
