@@ -39,6 +39,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -443,6 +444,16 @@ fun SwipePreview(config: DrawerConfig, apps: List<AppEntry>) {
             alpha = if (!config.pageBarHides) 1f else ramp(t, 0.12f, 0.17f) * (1f - ramp(t, 0.5f, 0.56f)) + ramp(t, 0.62f, 0.67f) * (1f - ramp(t, 0.96f, 1f))
         }) {
             pageBar(config.pageLook, 2, ramp(phase.value, 0.15f, 0.4f) - ramp(phase.value, 0.65f, 0.9f), 0f, false)
+        }
+        if (config.pageNameLook != dev.an_dr.theapps.data.PageNameLook.NONE) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+            val stay = config.pageNamesStay / 3600f
+            val place = with(LocalDensity.current) { PageNamePlace(Rect(12.dp.toPx(), h - 26.dp.toPx(), w - 12.dp.toPx(), h - 14.dp.toPx()), Rect(0f, 0f, w, h), 6.dp.toPx(), Turn.NONE) }
+            PageNames(config.pageNameLook, listOf("Home", "Music"), { ramp(phase.value, 0.15f, 0.4f) - ramp(phase.value, 0.65f, 0.9f) }, {
+                val t = phase.value
+                // after the second swipe the picture begins anew
+                maxOf(ramp(t, 0.14f, 0.18f) * (1f - ramp(t, 0.4f + stay, 0.44f + stay)), ramp(t, 0.64f, 0.68f), 1f - ramp(t, (stay - 0.1f).coerceAtLeast(0f), (stay - 0.06f).coerceAtLeast(0.01f)))
+            }, place, { style.position(it) * w }, small = true)
         }
     }
 }

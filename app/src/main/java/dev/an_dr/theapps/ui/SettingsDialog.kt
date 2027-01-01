@@ -89,6 +89,7 @@ import dev.an_dr.theapps.data.IconShape
 import dev.an_dr.theapps.data.AppOpening
 import dev.an_dr.theapps.data.LaunchBackdrop
 import dev.an_dr.theapps.data.OpenAnimation
+import dev.an_dr.theapps.data.PageNameLook
 import dev.an_dr.theapps.data.PageTransition
 import dev.an_dr.theapps.data.PlateType
 import dev.an_dr.theapps.data.SortMode
@@ -545,6 +546,13 @@ private fun SwipePage(c: DrawerConfig, set: (DrawerConfig) -> Unit) {
         PageLookRow(c.pageLook) { set(c.copy(pageLook = it)) }
         ToggleRow("Auto-hide", "Shown while you swipe or touch it, then fades out. Its place still works", c.pageBarHides) { set(c.copy(pageBarHides = it)) }
         Hint("Tap it to go to a page or slide along it. Hold it on the current page to give that a name. Pinch the home screen to see all pages: add, delete and name them there, and choose the home page.")
+    }
+    Card("Page names while swiping") {
+        PageNameLookRow(c.pageNameLook) { set(c.copy(pageNameLook = it)) }
+        if (c.pageNameLook != PageNameLook.NONE) {
+            MenuSelect("Stay after a swipe", listOf(300, 800, 1500), c.pageNamesStay, { "${it / 1000f} s" }) { set(c.copy(pageNamesStay = it)) }
+            ToggleRow("Numbers for pages without a name", "Like \"Page 2\"; otherwise nothing is shown for them", c.pageNumbers) { set(c.copy(pageNumbers = it)) }
+        }
     }
     if (!c.inAppAnimations) AnimationsOff(c, set) else Card("Swiping between pages") {
         MenuSelect("Style", PageTransition.entries, c.pageTransition, ::swipeName) { set(c.copy(pageTransition = it)) }

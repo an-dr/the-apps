@@ -680,15 +680,15 @@ fun HomeScreen(
     // ---- gestures
     /** A finger is on the page indicator. */
     var barHeld by remember { mutableStateOf(false) }
-    /** It says which page it is at, and does so for a moment after it was let go. */
+    /** It was used to go somewhere, so the names of the pages are shown. */
     var barTells by remember { mutableStateOf(false) }
-    LaunchedEffect(barTells, barHeld) { if (barTells && !barHeld) { delay(700); barTells = false } }
+    LaunchedEffect(barTells, barHeld) { if (barTells && !barHeld) { delay(100); barTells = false } }
     /** With auto-hide: pages move or the indicator is touched, or did so a moment ago. */
     var barUsed by remember { mutableStateOf(true) }
-    LaunchedEffect(config.pageBarHides) {
+    LaunchedEffect(config.pageBarHides, config.pageNamesStay) {
         if (config.pageBarHides) snapshotFlow { pager.position to barHeld }.collectLatest { (_, held) ->
             barUsed = true
-            if (!held) { delay(1200); barUsed = false }
+            if (!held) { delay(maxOf(1200, config.pageNamesStay).toLong()); barUsed = false }
         }
     }
     var naming by remember { mutableStateOf<Int?>(null) }
@@ -1116,7 +1116,11 @@ fun HomeScreen(
                     )
                 }
             } }
-            if (pageCount > 1) PageBarLayer(config, shown.pageNames, pageCount, pager, geo.bar, turn, { over.value }, barHeld, barTells, barUsed) { goTo(it) }
+            if (pageCount > 1) PageBarLayer(config, shown.pageNames, pageCount, pager, geo.bar, turn, { over.value }, barHeld, barUsed) { goTo(it) }
+            if (pageCount > 1 && !overSeen) PageNamesOverHome(
+                config, shown.pageNames, pageCount, pager, barTells,
+                PageNamePlace(geo.bar, pagesIn ?: Rect(0f, 0f, screen.width.toFloat(), screen.height.toFloat()), topNow + with(density) { 6.dp.toPx() }, turn)
+            ) { pageStyle.position(it) * pageWidth }
             (target as? DropTarget.Cell)?.takeIf { it.page == DOCK }?.let { t ->
                 drag?.let { LandingSpot(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
             }
