@@ -336,7 +336,8 @@ fun HomeScreen(
     val widgetViews = remember { mutableMapOf<Int, AppWidgetHostView>() }
 
     val shown = preview ?: layout
-    val pageCount = maxOf(shown.pages, layout.pages) + if (drag != null) 1 else 0
+    // a drag can open one new page, unless there is an empty one at the end already
+    val pageCount = if (drag == null) maxOf(shown.pages, layout.pages) else layout.pages + if (layout.isEmpty(layout.pages - 1)) 0 else 1
     val currentPageCount by rememberUpdatedState(pageCount)
     val pager = androidx.compose.runtime.saveable.rememberSaveable(saver = HomePages.saver { currentPageCount }) { HomePages(0) { currentPageCount } }
     LaunchedEffect(pageCount) { pager.fit() }
