@@ -126,7 +126,7 @@ internal object WidgetPlates {
         if (near(was, size)) return
         if (id !in rough) known[id] = (listOf(Known(was, shape, drawn[id])) + known[id].orEmpty().filterNot { near(it.size, was) }).take(3)
         val k = known[id]?.firstOrNull { near(it.size, size) }
-        found[id] = if (k != null) k.shape else shape?.fitted(size.width, size.height)
+        found[id] = if (k != null) k.shape else (if (id in rough) known[id]?.firstOrNull()?.shape else shape)?.fitted(size.width, size.height) // always from one that was seen
         k?.sample?.let { drawn[id] = it } ?: drawn.remove(id)
         sizes[id] = size
         if (k == null) rough += id else rough -= id

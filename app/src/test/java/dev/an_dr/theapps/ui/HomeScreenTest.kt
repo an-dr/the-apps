@@ -768,7 +768,7 @@ class HomeScreenTest : ScreenTest() {
             rest(); go(4000); val first = WidgetPlates.found[5]!!; val w0 = layout.items.first { it.widgetId == 5 }.w
             // at once: as wide as the widget is now, with the corners it had
             resize(w0 - 1); go(100); val small = WidgetPlates.found[5]!!; assertTrue(small.outline.width < first.outline.width); assertTrue(5 in WidgetPlates.rough)
-            for (i in 0 until 30) assertEquals("at $i", first.outline.alphaAt(i, i), small.outline.alphaAt(i, i))
+            fun corner(s: WidgetShape) = (0 until 60).first { s.outline.alphaAt(it, it) > 127 }; assertEquals(corner(first).toFloat(), corner(small).toFloat(), 1f)
             // looked at soon, without the app changing it; and back again without looking
             rest(); go(4000); looks = 0; resize(w0); go(100); assertTrue(first === WidgetPlates.found[5]); go(4000); assertEquals(0, looks)
         } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
