@@ -457,7 +457,7 @@ fun HomeScreen(
     }
 
     fun commit(l: HomeLayout?) {
-        if (l == null) Toast.makeText(ctx, "No room there", Toast.LENGTH_SHORT).show() else onLayoutNow(l.compact())
+        if (l == null) Toast.makeText(ctx, "No room there", Toast.LENGTH_SHORT).show() else onLayoutNow(l)
     }
     fun remove(item: HomeItem) {
         item.widgetIds.forEach { Widgets.delete(ctx, it) }
@@ -1158,7 +1158,7 @@ fun HomeScreen(
                 onRemove = if (layout.locked) null else { {
                     resizing = null
                     Widgets.delete(ctx, item.widgetId)
-                    onLayout(layout.dropFront(item.id).compact())
+                    onLayout(layout.dropFront(item.id))
                 } },
                 onSetup = { resizing = null; settingUp = item.widgetId },
                 onBlur = if (android.os.Build.VERSION.SDK_INT < 31) null else { { resizing = null; blurring = item.widgetId } },
@@ -1182,6 +1182,9 @@ fun HomeScreen(
             HomePopup(at, { screenMenu = null }) {
                 if (!layout.locked) HomeMenuItem(Icons.Rounded.Widgets, "Add widget") { screenMenu = null; picking = true }
                 if (layout.pages > 1) HomeMenuItem(Icons.Rounded.Edit, "Name this page") { screenMenu = null; naming = pager.currentPage }
+                if (!layout.locked && layout.pages > 1 && layout.isEmpty(pager.currentPage)) HomeMenuItem(Icons.Rounded.Close, "Remove this page") {
+                    screenMenu = null; onLayout(layout.withoutPage(pager.currentPage))
+                }
                 HomeMenuItem(Icons.Rounded.Wallpaper, "Wallpaper") {
                     screenMenu = null
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")) }

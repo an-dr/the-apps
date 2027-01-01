@@ -49,7 +49,7 @@ object AppWatcher {
         fun forget(change: HomeLayout.() -> HomeLayout) {
             HomeStore.load(app)
             val new = HomeStore.layout.change()
-            if (new != HomeStore.layout) HomeStore.set(app, new.compact())
+            if (new != HomeStore.layout) HomeStore.set(app, new)
         }
 
         app.getSystemService(LauncherApps::class.java).registerCallback(object : LauncherApps.Callback() {

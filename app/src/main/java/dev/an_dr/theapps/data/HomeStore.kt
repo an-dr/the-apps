@@ -25,13 +25,14 @@ object HomeStore {
         loaded = true
         val f = file(ctx)
         if (!f.exists()) return
-        runCatching { layout = json.decodeFromString(HomeLayout.serializer(), f.readText()) }
+        runCatching { layout = json.decodeFromString(HomeLayout.serializer(), f.readText()).kept() }
             // keep an unreadable file for rescue instead of overwriting it with an empty home
             .onFailure { runCatching { f.copyTo(File(ctx.filesDir, "home_layout.broken.json"), overwrite = true) } }
     }
 
-    fun set(ctx: Context, new: HomeLayout) {
+    fun set(ctx: Context, to: HomeLayout) {
         val old = layout
+        val new = to.kept()
         layout = new
         loaded = true
         dev.an_dr.theapps.Shortcuts.release(ctx, old, new)

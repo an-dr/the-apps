@@ -111,9 +111,11 @@ class HomeLayoutTest {
         assertNull(apart.dropFront("w")["w"]); assertEquals(l, l.unstack("a", "n"))
     }
 
-    @Test fun compactDropsEmptyPagesAndKeepsDock() {
-        val l = empty.copy(items = listOf(app("a", page = 1), app("b", page = 3), app("d", page = HomeLayout.DOCK))).compact()
-        assertEquals(listOf(0, 1, -1), l.items.map { it.page })
+    @Test fun emptyPagesStayUntilTheyAreRemoved() {
+        val l = empty.copy(items = listOf(app("a", page = 1), app("b", page = 3), app("d", page = HomeLayout.DOCK))).kept()
+        val less = l.copy(items = l.items.filter { it.id != "b" }); assertEquals(4, less.pages); assertEquals(3, less.withoutPage(3).pages)
+        assertEquals(listOf(0, 2, -1), l.withoutPage(0).items.map { it.page }); assertEquals(3, l.withoutPage(0).pages)
+        assertEquals(l, l.withoutPage(1)); assertEquals(l, l.withoutPage(9)); assertEquals(1, empty.withoutPage(0).pages)
     }
 
     @Test fun regridKeepsEverythingValid() {
@@ -126,7 +128,7 @@ class HomeLayoutTest {
     @Test fun pageNamesStayWithTheirPages() {
         val l = HomeLayout(items = listOf(HomeItem("a", page = 0), HomeItem("b", page = 1), HomeItem("c", page = 2))).named(2, "Work").named(0, "Home")
         assertEquals(listOf("Home", "", "Work"), l.pageNames); assertEquals("", l.nameOf(7))
-        assertEquals(listOf("Home", "Work"), l.copy(items = l.items.filter { it.id != "b" }).compact().pageNames)
+        assertEquals(listOf("Home", "Work"), l.copy(items = l.items.filter { it.id != "b" }).withoutPage(1).pageNames)
         assertEquals(listOf("Home"), l.named(2, "").pageNames)
     }
 }
