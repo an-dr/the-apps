@@ -59,7 +59,7 @@ class HomeScreenTest : ScreenTest() {
             val scope = rememberCoroutineScope()
             SideEffect { slide.scope = scope }
             HomeScreen(
-                apps, config, layout, { layout = it }, homePresses, returns, slide,
+                apps, config, layout, { layout = it.kept() }, homePresses, returns, slide,
                 { a, _ -> launched += a.label }, { notifications++ }, { settingsOpened++ }, { i, p, s -> widget = i to p; stackedOn = s }, icons
             )
         }
@@ -144,6 +144,15 @@ class HomeScreenTest : ScreenTest() {
         go(2000); hold(onBar(1)); assertShows("Name of page 2"); pressInDialog("Cancel"); change { config = config.copy(pageBarHides = false) }; go(); assertTrue(seen() > 100)
     }
 
+    @Test fun emptyPagesStay() {
+        three(); layout = layout.kept(); open(); touch { click(onBar(2)) }; go(1500)
+        carry(centre(icon("Bank")), Offset(size.width / 2, 50f)); assertNull(layout["Bank"]); assertEquals(3, layout.pages)
+        val mid = Offset(size.width / 2, size.height * 0.5f); touch { click(onBar(1)) }; go(1500); hold(mid); assertShows("Name this page"); assertGone("Remove this page"); change { homePresses++ }; go(1500)
+        if (shows("Name this page")) { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; go(1500) }
+        touch { click(onBar(2)) }; go(1500); hold(mid); topText("Remove this page").performTouchInput { click() }; go(1500)
+        assertEquals(2, layout.pages); assertTrue(here("Radio"))
+    }
+
     @Test fun pagesHaveNames() {
         three(); open(); touch { click(onBar(1)) }; go(1500); hold(onBar(1)); assertShows("Name of page 2"); typeInDialog(" Music "); pressInDialog("Save"); go()
         assertEquals(listOf("", "Music"), layout.pageNames); hold(onBar(1)); pressInDialog("Cancel"); go(); assertEquals(listOf("", "Music"), layout.pageNames)
@@ -213,7 +222,7 @@ class HomeScreenTest : ScreenTest() {
 
     @Test fun dragToTheDock() { open(); val dock = centre(icon("Clock")); carry(centre(icon("Maps")), dock + Offset(size.width * 0.4f, 0f)); assertEquals(HomeLayout.DOCK, layout["Maps"]!!.page) }
 
-    @Test fun restingAtTheEdgeOpensANewPage() { open(); carry(centre(icon("Maps")), Offset(size.width - 6f, size.height / 2), rest = 1600); assertEquals(1, layout["Maps"]!!.page) }
+    @Test fun restingAtTheEdgeOpensANewPage() { open(); carry(centre(icon("Maps")), Offset(size.width - 6f, size.height / 2), rest = 1600); assertEquals(1, layout["Maps"]!!.page); assertEquals(2, layout.pages) }
 
     @Test fun menuOfAnIcon() {
         open(); hold(centre(icon("Maps"))); assertShows("App info")
@@ -434,7 +443,7 @@ class HomeScreenTest : ScreenTest() {
             val c = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply { orientation = if (wide) android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT }
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides c) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(if (wide) 800.dp else 400.dp, if (wide) 400.dp else 800.dp)) {
-                    HomeScreen(apps, config, layout, { layout = it }, homePresses, returns, slide, { a, _ -> launched += a.label }, {}, {}, { _, _, _ -> }, icons)
+                    HomeScreen(apps, config, layout, { layout = it.kept() }, homePresses, returns, slide, { a, _ -> launched += a.label }, {}, {}, { _, _, _ -> }, icons)
                 }
             }
         }

@@ -78,9 +78,11 @@ data class HomeLayout(
     val widgetBlurs: Map<Int, WidgetBlur> = emptyMap(),
     /** By page, empty for those without one; may be shorter than there are pages. */
     val pageNames: List<String> = emptyList(),
+    /** There are at least this many pages, with or without something on them. */
+    val keptPages: Int = 1,
     val items: List<HomeItem> = emptyList()
 ) {
-    val pages: Int get() = maxOf(1, (items.maxOfOrNull { it.page } ?: 0) + 1)
+    val pages: Int get() = maxOf(1, keptPages, (items.maxOfOrNull { it.page } ?: 0) + 1)
 
     operator fun get(id: String): HomeItem? = items.firstOrNull { it.id == id }
 
@@ -216,11 +218,15 @@ data class HomeLayout(
         if (it.folderApps.size == 1) it.copy(appKey = it.folderApps.single(), folderApps = emptyList(), folderName = "") else it
     })
 
-    /** Removes empty pages. */
-    fun compact(): HomeLayout {
-        val used = items.map { it.page }.filter { it >= 0 }.distinct().sorted()
-        return copy(items = items.map { if (it.page < 0) it else it.copy(page = used.indexOf(it.page)) }, pageNames = trimmed(used.map(::nameOf)))
-    }
+    /** Its pages stay from now on, also when they become empty. */
+    fun kept(): HomeLayout = if (keptPages == pages) this else copy(keptPages = pages)
+
+    fun isEmpty(page: Int) = items.none { it.page == page }
+
+    /** Takes an empty page away; those after it move up. */
+    fun withoutPage(page: Int): HomeLayout = if (pages < 2 || page !in 0 until pages || !isEmpty(page)) this else copy(
+        items = items.map { if (it.page > page) it.copy(page = it.page - 1) else it }, keptPages = pages - 1, pageNames = trimmed(pageNames.filterIndexed { i, _ -> i != page })
+    )
 
     fun nameOf(page: Int): String = pageNames.getOrElse(page) { "" }
     fun named(page: Int, name: String) = copy(pageNames = trimmed(List(maxOf(page + 1, pageNames.size)) { if (it == page) name else nameOf(it) }))
