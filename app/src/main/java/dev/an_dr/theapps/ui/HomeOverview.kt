@@ -100,6 +100,18 @@ internal suspend fun AwaitPointerEventScope.pinch(first: PointerEvent, onChange:
     }
 }
 
+/** Two fingers, on the home screen and before anything on it gets to know: see [pinch]. */
+internal fun Modifier.pinchIn(may: () -> Boolean, onStart: () -> Unit, onChange: (Float) -> Unit, onEnd: () -> Unit) = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        while (true) {
+            val ev = awaitPointerEvent(PointerEventPass.Initial)
+            if (ev.changes.none { it.pressed }) return@awaitEachGesture
+            if (ev.twoFingers() && may()) { onStart(); pinch(ev, onChange); onEnd(); return@awaitEachGesture }
+        }
+    }
+}
+
 /** What belongs to the pages in the overview: names, buttons, and a place at both ends for a new one. */
 @Composable
 internal fun HomeOverview(

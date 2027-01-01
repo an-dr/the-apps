@@ -698,21 +698,7 @@ fun HomeScreen(
     /** The one finger that began is busy with something: a second one changes nothing. */
     val busy = remember { booleanArrayOf(false) }
     fun pinched(to: Float) { scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { over.snapTo(to.coerceIn(0f, 1f)) } }
-    val pinches = Modifier.pointerInput(Unit) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            while (true) {
-                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                if (ev.changes.none { it.pressed }) return@awaitEachGesture
-                if (ev.twoFingers() && !busy[0] && drag == null && slide.shown == 0f) {
-                    resizing = null
-                    pinch(ev) { pinched((1f - it) / 0.45f) }
-                    showOverview(over.value > 0.3f)
-                    return@awaitEachGesture
-                }
-            }
-        }
-    }
+    val pinches = Modifier.pinchIn({ !busy[0] && drag == null && slide.shown == 0f }, { resizing = null }, { pinched((1f - it) / 0.45f) }) { showOverview(over.value > 0.3f) }
     val gestures = pinches.pointerInput(Unit) {
         val handle = 26.dp.toPx()
         awaitEachGesture {
@@ -1130,34 +1116,7 @@ fun HomeScreen(
                     )
                 }
             } }
-            if (pageCount > 1) {
-                val upwards = turn != Turn.NONE
-                val thick = animateFloatAsState(if (barHeld) 1f else 0f, label = "bar")
-                val seen = animateFloatAsState(if (!config.pageBarHides || barUsed) 1f else 0f, label = "bar seen")
-                val b = geo.bar
-                // it goes along with the finger, without composing anything
-                Canvas(
-                    Modifier.offset { IntOffset(b.left.roundToInt(), b.top.roundToInt()) }.size(with(density) { b.width.toDp() }, with(density) { b.height.toDp() }).semantics {
-                        contentDescription = "Pages"
-                        stateDescription = pageName(shown.pageNames, pager.currentPage)
-                        progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(pager.currentPage.toFloat(), 0f..(pageCount - 1).toFloat(), (pageCount - 2).coerceAtLeast(0))
-                        setProgress { to -> goTo(to.roundToInt().coerceIn(0, currentPageCount - 1)); true }
-                    }.graphicsLayer { alpha = seen.value * (1f - over.value) }
-                ) { if (seen.value > 0f) pageBar(config.pageLook, pageCount, pager.position, thick.value, upwards) }
-                val tells = animateFloatAsState(if (barTells) 1f else 0f, label = "page name")
-                if (barTells || tells.value > 0f) Text(
-                    pageName(shown.pageNames, pager.currentPage), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.layout { m, c ->
-                        val away = 8.dp.roundToPx()
-                        val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = (c.maxWidth * 0.6f).roundToInt()))
-                        layout(c.maxWidth, c.maxHeight) {
-                            val at = (pager.position + 0.5f) / pageCount
-                            if (!upwards) p.place((b.left + at * b.width - p.width / 2).roundToInt().coerceIn(away, maxOf(away, c.maxWidth - p.width - away)), b.top.roundToInt() - p.height - away)
-                            else p.place(if (turn == Turn.LEFT) b.left.roundToInt() - p.width - away else b.right.roundToInt() + away, (b.bottom - at * b.height - p.height / 2).roundToInt().coerceIn(away, maxOf(away, c.maxHeight - p.height - away)))
-                        }
-                    }.graphicsLayer { alpha = tells.value }.background(Color(0xE6101820), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp)
-                )
-            }
+            if (pageCount > 1) PageBarLayer(config, shown.pageNames, pageCount, pager, geo.bar, turn, { over.value }, barHeld, barTells, barUsed) { goTo(it) }
             (target as? DropTarget.Cell)?.takeIf { it.page == DOCK }?.let { t ->
                 drag?.let { LandingSpot(geo.rect(it.item.copy(page = DOCK, x = t.x, y = 0))) }
             }
@@ -1168,38 +1127,9 @@ fun HomeScreen(
             shown.items.firstOrNull { it.id == resizing && it.page == pager.currentPage }?.let { key(it.id) { ResizeFrame(geo.box(it), pulled) } }
 
           }
-            if (drag != null) Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .align(when (turn) { Turn.NONE -> Alignment.TopCenter; Turn.LEFT -> Alignment.CenterStart; Turn.RIGHT -> Alignment.CenterEnd })
-                    .offset { (statusTop + 2.dp.roundToPx()).let { when (turn) { Turn.NONE -> IntOffset(0, it); Turn.LEFT -> IntOffset(it, 0); Turn.RIGHT -> IntOffset(-it, 0) } } }
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (target == DropTarget.Remove) RemoveRed else Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = if (turn == Turn.NONE) 18.dp else 9.dp, vertical = 9.dp)
-            ) {
-                val what = if (drag?.item?.page == FROM_DRAWER && drag?.folder == null) "Cancel" else "Remove"
-                // at the side there is only room for the cross
-                Icon(Icons.Rounded.Close, if (turn == Turn.NONE) null else what, tint = Color.White, modifier = Modifier.size(18.dp))
-                if (turn == Turn.NONE) Spacer(Modifier.width(8.dp))
-                if (turn == Turn.NONE) Text(what, color = Color.White, fontSize = 14.sp)
-            }
+            drag?.let { RemoveChip(if (it.item.page == FROM_DRAWER && it.folder == null) "Cancel" else "Remove", target == DropTarget.Remove, turn, statusTop, Modifier.align(when (turn) { Turn.NONE -> Alignment.TopCenter; Turn.LEFT -> Alignment.CenterStart; Turn.RIGHT -> Alignment.CenterEnd })) }
 
-            drag?.let { d ->
-                val lift = remember(d.item.id) { Animatable(1f) }
-                LaunchedEffect(d.item.id) { lift.animateTo(1.12f, spring(dampingRatio = 0.5f, stiffness = 500f)) }
-                val sz = with(density) { androidx.compose.ui.unit.DpSize(d.size.width.toDp(), d.size.height.toDp()) }
-                Box(
-                    Modifier
-                        .offset { (d.at - d.grab).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
-                        .size(sz)
-                        .graphicsLayer { scaleX = lift.value; scaleY = scaleX; alpha = 0.92f }
-                ) {
-                    if (!d.item.isWidget) face(d.item, false, false, true)
-                    else if (d.item.widgetId < 0) Box(Modifier.fillMaxSize().padding(4.dp)) { OwnWidgetHost(d.item.widgetId) }
-                    else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { renderEffect = Veil.of(WidgetPlates.found[d.item.widgetId], layout.blurOf(d.item.widgetId).with(widgetStyle).solid / 100f) })
-                    else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
-                }
-            }
+            drag?.let { Dragged(it, layout, widgetStyle, face) }
         }
 
         if (screen != IntSize.Zero && (overview || overSeen)) HomeOverview(
@@ -1384,3 +1314,41 @@ private fun HomeMenuItem(icon: ImageVector, text: String, onClick: () -> Unit) =
 private fun View.scrollsVertically(): Boolean =
     canScrollVertically(1) || canScrollVertically(-1) ||
         (this is ViewGroup && (0 until childCount).any { getChildAt(it).scrollsVertically() })
+
+/** Where something that is dragged goes to be removed. */
+@Composable
+private fun RemoveChip(what: String, on: Boolean, turn: Turn, statusTop: Int, modifier: Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .offset { (statusTop + 2.dp.roundToPx()).let { when (turn) { Turn.NONE -> IntOffset(0, it); Turn.LEFT -> IntOffset(it, 0); Turn.RIGHT -> IntOffset(-it, 0) } } }
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (on) RemoveRed else Color.Black.copy(alpha = 0.55f))
+            .padding(horizontal = if (turn == Turn.NONE) 18.dp else 9.dp, vertical = 9.dp)
+    ) {
+        // at the side there is only room for the cross
+        Icon(Icons.Rounded.Close, if (turn == Turn.NONE) null else what, tint = Color.White, modifier = Modifier.size(18.dp))
+        if (turn == Turn.NONE) Spacer(Modifier.width(8.dp))
+        if (turn == Turn.NONE) Text(what, color = Color.White, fontSize = 14.sp)
+    }
+}
+
+/** What is under the finger while it is dragged. */
+@Composable
+private fun Dragged(d: Drag, layout: HomeLayout, widgetStyle: dev.an_dr.theapps.data.Style, face: @Composable (HomeItem, Boolean, Boolean, Boolean) -> Unit) {
+    val density = LocalDensity.current
+    val lift = remember(d.item.id) { Animatable(1f) }
+    LaunchedEffect(d.item.id) { lift.animateTo(1.12f, spring(dampingRatio = 0.5f, stiffness = 500f)) }
+    val sz = with(density) { androidx.compose.ui.unit.DpSize(d.size.width.toDp(), d.size.height.toDp()) }
+    Box(
+        Modifier
+            .offset { (d.at - d.grab).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+            .size(sz)
+            .graphicsLayer { scaleX = lift.value; scaleY = scaleX; alpha = 0.92f }
+    ) {
+        if (!d.item.isWidget) face(d.item, false, false, true)
+        else if (d.item.widgetId < 0) Box(Modifier.fillMaxSize().padding(4.dp)) { OwnWidgetHost(d.item.widgetId) }
+        else if (d.picture != null) Image(d.picture, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { renderEffect = Veil.of(WidgetPlates.found[d.item.widgetId], layout.blurOf(d.item.widgetId).with(widgetStyle).solid / 100f) })
+        else Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.3f)))
+    }
+}
