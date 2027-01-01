@@ -200,7 +200,7 @@ internal fun PageDeleteDialog(layout: HomeLayout, page: Int, onDelete: () -> Uni
                 }
             }
         },
-        confirmButton = { TextButton({ onDelete(); onDismiss() }, enabled = sure) { Text("Delete", color = if (sure) Color(0xFFE5484D) else TextSecondary.copy(alpha = 0.5f)) } },
+        confirmButton = { TextButton({ if (sure) { onDelete(); onDismiss() } }, enabled = sure) { Text("Delete", color = if (sure) Color(0xFFE5484D) else TextSecondary.copy(alpha = 0.5f)) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel", color = TextSecondary) } }
     )
 }
