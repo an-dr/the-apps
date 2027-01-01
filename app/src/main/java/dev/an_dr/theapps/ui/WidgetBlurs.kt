@@ -48,9 +48,11 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -108,6 +110,29 @@ internal object WidgetPlates {
     private fun pressed(v: View): Boolean = v.isPressed || (v is android.view.ViewGroup && (0 until v.childCount).any { pressed(v.getChildAt(it)) })
     private val drawn = HashMap<Int, Sample>()
 
+    /** What was found at other sizes: turning the phone goes back and forth between two. */
+    private class Known(val size: IntSize, val shape: WidgetShape?, val sample: Sample?)
+    private val known = HashMap<Int, List<Known>>()
+    private val sizes = HashMap<Int, IntSize>()
+    /** Made to fit from another size, so to be looked at soon. */
+    val rough = HashSet<Int>()
+    private fun near(a: IntSize, b: IntSize) = abs(a.width - b.width) < 4 && abs(a.height - b.height) < 4
+
+    /** Widget [id] has this size now. */
+    fun sized(id: Int, size: IntSize) {
+        if (id !in found || size.width < 1 || size.height < 1) return
+        val shape = found[id]
+        val was = sizes[id] ?: shape?.let { IntSize(it.outline.width, it.outline.height) } ?: return
+        if (near(was, size)) return
+        if (id !in rough) known[id] = (listOf(Known(was, shape, drawn[id])) + known[id].orEmpty().filterNot { near(it.size, was) }).take(3)
+        val k = known[id]?.firstOrNull { near(it.size, size) }
+        found[id] = if (k != null) k.shape else shape?.fitted(size.width, size.height)
+        k?.sample?.let { drawn[id] = it } ?: drawn.remove(id)
+        sizes[id] = size
+        if (k == null) rough += id else rough -= id
+        changed(id)
+    }
+
     /**
      * Looks at widget [id], which has to be on the screen with nothing over it. If its background [isVeiled], or the
      * wallpaper picture is behind it, the screen doesn't show what the widget itself looks like: it is seen without that
@@ -143,6 +168,7 @@ internal object WidgetPlates {
                 shapeOf(b.width, b.height, all).also { b.recycle() }
             }
             now?.let { drawn[id] = it } ?: drawn.remove(id)
+            sizes[id] = IntSize(view.width, view.height); rough -= id
             return
         }
     }
@@ -175,7 +201,7 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
         snapshotFlow { rest() to WidgetPlates.version(id) }.collectLatest { (still, _) ->
             if (!still) return@collectLatest
             // widgets draw late, and some change all the time
-            delay(if (WidgetPlates.found[id] == null) 300 else 1200)
+            delay(if (WidgetPlates.found[id] == null || id in WidgetPlates.rough) 300 else 1200)
             view()?.let { WidgetPlates.look(id, it, solid < 100) }
         }
     } }
@@ -185,7 +211,7 @@ internal fun BlurredWidget(id: Int, blur: WidgetBlur, look: Boolean, view: () ->
     val come by animateFloatAsState(if (on) 1f else 0f, tween(280), label = "widget blur")
     val density = LocalDensity.current
     Box(
-        Modifier.fillMaxSize().then(
+        Modifier.fillMaxSize().onSizeChanged { WidgetPlates.sized(id, it) }.then(
             if (!on) Modifier
             else with(density) {
                 val whole = blur.area == BlurArea.ALL

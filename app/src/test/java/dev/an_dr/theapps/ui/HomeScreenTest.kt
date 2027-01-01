@@ -758,6 +758,22 @@ class HomeScreenTest : ScreenTest() {
         } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
     }
 
+    @Test fun anotherSizeKeepsTheCorners() {
+        val copy = WidgetPlates.copy; val alone = WidgetPlates.alone; WidgetPlates.found.clear(); var looks = 0
+        WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), 255, 20)) }; WidgetPlates.alone = { v -> widgetPicture(v.width, v.height, 255, 20) }
+        try {
+            Phone.offerWidget(Phone.widget("com.maps", "Traffic")); withWidget(); layout = layout.withBlur(5, dev.an_dr.theapps.data.WidgetBlur(outline = 1f)); open()
+            fun rest() { for (i in 1..60) { if (WidgetPlates.found[5] != null && 5 !in WidgetPlates.rough && WidgetPlates.bare.isEmpty()) break; Thread.sleep(20); go(400) }; assertFalse(5 in WidgetPlates.rough) }
+            fun resize(w: Int) = ui.runOnUiThread { layout = layout.copy(items = layout.items.map { if (it.widgetId == 5) it.copy(w = w) else it }) }
+            rest(); go(4000); val first = WidgetPlates.found[5]!!; val w0 = layout.items.first { it.widgetId == 5 }.w
+            // at once: as wide as the widget is now, with the corners it had
+            resize(w0 - 1); go(100); val small = WidgetPlates.found[5]!!; assertTrue(small.outline.width < first.outline.width); assertTrue(5 in WidgetPlates.rough)
+            for (i in 0 until 30) assertEquals("at $i", first.outline.alphaAt(i, i), small.outline.alphaAt(i, i))
+            // looked at soon, without the app changing it; and back again without looking
+            rest(); go(4000); looks = 0; resize(w0); go(100); assertTrue(first === WidgetPlates.found[5]); go(4000); assertEquals(0, looks)
+        } finally { WidgetPlates.copy = copy; WidgetPlates.alone = alone; WidgetPlates.found.clear(); WidgetPlates.edges.clear() }
+    }
+
     @Test fun theSheetOfAnOpeningAppIsNotTakenForABackground() {
         val copy = WidgetPlates.copy; val alone = WidgetPlates.alone; WidgetPlates.found.clear(); var looks = 0; var sheets = 0; var back = 20
         WidgetPlates.copy = { _, at, done -> looks++; done(widgetPicture(at.width(), at.height(), 255, back).also { if (sheets-- > 0) it.eraseColor(android.graphics.Color.rgb(back, back, back)) }) }
